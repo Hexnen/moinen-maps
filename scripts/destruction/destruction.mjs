@@ -82,6 +82,8 @@ const SHOW_BATCH = 12, SHOW_PX = 1.2e6;     // (SHOW_PX: pixels of new looks one
 /** Strokes re-baked per idle pass in the background (a compatible older look being replaced). */
 const IDLE_BATCH = 3;
 let inflight = null, again = null, paramRev = 0, publishBackoff = 0, publishRetryAt = 0, editedHere = false, shownKey = "", shownMask = null, playedBlast = null, forceEntry = false, loaded = false, checkTimer = 0;
+// another GM's stroke save arrived while this GM had a save pending and was not loaded: read the scene again once our save is back
+let remoteSkipped = false;
 let strokes = [];                    // edits since the last bake started: { box (art px), a, b (art px) }
 const played = new Set();            // area hashes already shown on this client (they never enter again)
 const entryLog = new Map();          // GM: area hash -> { t (server time), o, d } of entries played here, for the flag
@@ -159,7 +161,7 @@ function teardown() {
   for ( const t of [bakeTimer, saveTimer, persistTimer, checkTimer, idleTimer, rebakeTimer, rimsTimer, warmTimer, warmHold, darkTimer] ) clearTimeout(t);
   rimsTimer = warmTimer = warmHold = darkTimer = 0; persisting = null;
   rebakeQueue = []; status.rebake = null; status.olderLook = null;
-  inflight = null; publishBackoff = 0; publishRetryAt = 0; editedHere = false;
+  inflight = null; publishBackoff = 0; publishRetryAt = 0; editedHere = false; remoteSkipped = false;
   bakeTimer = saveTimer = persistTimer = 0;
   Editor.teardown();
   clearTimeout(compositeTimer); compositeTimer = 0; compositeTries = 0; lastDark = null; clearTimeout(settleTimer); settleTimer = 0; settleTries = 0;
@@ -180,14 +182,19 @@ function onUpdateScene(scene, changed, _options, userId) {
   const f = changed.flags?.[MODULE_ID];
   // the main flag, a stroke (layout 3: one key per stroke) or a path changed (a deletion arrives under the key itself in v14)
   if ( !f || ![Model.FLAG, Model.OBJS, Store.PATHS].some((k) => k in f || `-=${k}` in f) ) return;
-  if ( userId === game.user.id ) return;                    // our own save: already shown
-  // another GM saved while this GM has strokes not saved yet: keep ours (our save follows and wins), never drop them
-  if ( game.user.isGM && saveTimer ) return;
+  const own = userId === game.user.id, pending = game.user.isGM && !!saveTimer;
+  // our own save: already shown - unless another GM's save was skipped meanwhile (below): then this echo (our save is in the scene now,
+  // next to that GM's strokes: flagUpdate keeps strokes it did not see) reads the scene again
+  if ( own && (!remoteSkipped || pending) ) return;
+  // another GM saved while this GM has strokes not saved yet: keep ours (our save follows and wins), never drop them; remember to
+  // read the scene again once our save is back, or that GM's stroke stays missing here (and from what this GM publishes)
+  if ( !own && pending ) { remoteSkipped = true; return; }
+  const reload = remoteSkipped; remoteSkipped = false;
   // only the manifest (and the entries that go with it) changed, while everything is on screen here and nothing waits for a chunk:
   // take them over, no bake pass (an echo of another client's publish must never start one)
   const d = f[Model.FLAG], manifestOnly = d && typeof d === "object" && !(Model.OBJS in f) && !(Store.PATHS in f) && !(`-=${Model.OBJS}` in f) && !(`-=${Store.PATHS}` in f)
     && Object.keys(d).length > 0 && Object.keys(d).every((k) => k === "baked" || k === "entries");   // (a v14 deletion operator has no keys: not a manifest)
-  if ( manifestOnly && S && shownKey && !status.waiting && !status.baking && !status.compat ) {
+  if ( manifestOnly && !reload && S && shownKey && !status.waiting && !status.baking && !status.compat ) {
     const F = scene.flags?.[MODULE_ID]?.[Model.FLAG];
     S.baked = F?.baked ?? S.baked; S.entries = Array.isArray(F?.entries) ? F.entries : S.entries;
     Trace.event("remote-manifest", { base: S.baked?.base ?? null });
@@ -1808,7 +1815,8 @@ async function persistOnce() {
     setChanged(upd, BK, stored, baked, ["v", "dir", "base", "key", "at", "path", "metaRows"]);
     syncMap(upd, `${BK}.c`, stored?.c, c);
     await scene.update(upd);
-    if ( S ) S.baked = { ...baked, c };
+    if ( my !== gen || !S ) return;   // the scene changed meanwhile: this manifest is the old scene's, never the new one's
+    S.baked = { ...baked, c };
     publishBackoff = 0; publishRetryAt = 0;
     Net.scheduleGc(scene.id);
     scheduleComposite(800);      // (soon: players whose shells lost their bands with this change take the new composite)

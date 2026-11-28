@@ -558,7 +558,9 @@ const bases = new WeakMap();
 const readList = () => { const l = foundry.utils.deepClone(storedList()), b = foundry.utils.deepClone(l); bases.set(l, b); return l; };
 const save = async (list) => {
   const scene = canvas.scene;
-  const upd = updateFor(scene.flags?.[MODULE_ID], list, bases.get(list) ?? null, `flags.${MODULE_ID}`);
+  // (the districts of a save still in flight: a district painted there and erased now is not in the scene yet, its deletion must go too)
+  const mine = pendingList ? new Set(pendingList.map((d) => d.id)) : null;
+  const upd = updateFor(scene.flags?.[MODULE_ID], list, bases.get(list) ?? null, `flags.${MODULE_ID}`, mine);
   pendingList = list; sync(true);
   try {
     const r = Object.keys(upd).length ? await scene.update(upd) : null;

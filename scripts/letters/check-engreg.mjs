@@ -159,6 +159,20 @@ export async function engineChecks(dir) {
       await k.ping();
       ok(Math.abs(k.offset() - off) <= 1.5 && k.state().resets === 1, `clock: a server restart is followed at the next answer (error ${(k.offset() - off).toFixed(2)} ms)`);
       ok(Math.abs(k.toPage(k.toServer(1234.5)) - 1234.5) < 1e-9 && Math.abs(k.serverNow() - (P + k.offset())) < 1e-9, "clock: toPage / toServer / serverNow are one clock");
+
+      /* the WALL clock steps (an OS time sync, 200 ms) while the page clock runs on: the true offset did not change. The kept answer
+         stays the fastest one; once a later answer agrees, the step must not stay in the offset (it did until the kept answer aged out) */
+      let Q = 0, W = 1.79e12, rtt = 1;
+      const off2 = 5e6;
+      const j = C.makeClock({ now: () => Q, wall: () => Q + W, ping: (cb) => { Q += rtt; const s = Q + off2; Q += rtt; cb(s); } });
+      await j.ping(); Q += 500;   // the fastest answer (rtt 2)
+      rtt = 3; await j.ping(); Q += 500;
+      W += 200;   // the wall clock jumps 200 ms, performance.now() does not
+      const during = j.offset() - off2;
+      await j.ping();   // an answer after the jump: it agrees with the kept one (rtt 6 > the kept 2, so the kept answer stays)
+      const after = j.offset() - off2;
+      ok(Math.abs(during - 200) <= 1.5, `clock: right after a wall jump, before any answer, the shift is assumed (${during.toFixed(1)} ms; a sleeping page looks the same)`);
+      ok(Math.abs(after) <= 1.5 && j.state().resets === 0, `clock: a wall-only jump leaves the offset once an agreeing answer comes (error ${after.toFixed(2)} ms, resets ${j.state().resets})`);
     }
   });
 

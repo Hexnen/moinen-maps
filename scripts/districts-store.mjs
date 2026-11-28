@@ -31,8 +31,10 @@ export function listOf(F) {
  * The scene update that saves `list`. `base`: the list the editor started from (what it read; null: the scene as it is now). Only the
  * districts that differ from the base are written (a new one, a changed one, a new place `s`), only the ones the base had and the list
  * lacks are deleted; a district another GM added or changed meanwhile is never touched. The legacy array is removed with the first save.
+ * `mine`: ids this client wrote in a save the server has not answered yet (they are not in F yet): one of them the list lacks is
+ * deleted too, or erasing a district right after painting it sends no deletion and it comes back with the first save's echo.
  */
-export function updateFor(F, list, base, prefix) {
+export function updateFor(F, list, base, prefix, mine = null) {
   const upd = {}, stored = F?.[MAP] && typeof F[MAP] === "object" ? F[MAP] : {}, legacy = Array.isArray(F?.[LEGACY]);
   const from = base ?? listOf(F);
   const was = new Map(from.map((d, i) => [d.id, { ...d, s: i }]));
@@ -44,7 +46,7 @@ export function updateFor(F, list, base, prefix) {
     // (no base entry, or a base that differs from the list: write; a district that is unchanged against the base is left alone)
     if ( !prev || !equal(prev, next) || (legacy && !(d.id in stored)) ) upd[`${prefix}.${MAP}.${d.id}`] = next;
   });
-  for ( const id of was.keys() ) if ( !ids.has(id) && (id in stored) ) addDeletion(upd, `${prefix}.${MAP}.${id}`);
+  for ( const id of was.keys() ) if ( !ids.has(id) && ((id in stored) || mine?.has(id)) ) addDeletion(upd, `${prefix}.${MAP}.${id}`);
   if ( legacy ) {
     // the first save in the new layout: every district the array held that this save keeps is already written above (it is not in
     // `stored`); the array goes

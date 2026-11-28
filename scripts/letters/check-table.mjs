@@ -123,7 +123,7 @@ function makeSeat(world, { name, gm, ls = {}, osReduced = false, modules = ["moi
       if ( !seat.gm ) { seat.ui.notifications.error("lacks permission"); throw new Error(`User ${name} lacks permission to ${had ? "update" : "create"} Setting`); }
       world.store.set(id, clone(v));
       world.writes.push([name, id, clone(v)]);
-      for ( const s of world.seats ) world.with(s, () => { s.reg.get(id)?.onChange?.(clone(v)); s.Hooks.callAll(had ? "updateSetting" : "createSetting", { key: id, value: clone(v) }, {}, name); });
+      for ( const s of world.seats ) world.with(s, () => { s.reg.get(id)?.onChange?.(clone(v)); const d = { key: id, value: clone(v) }; if ( had ) s.Hooks.callAll("updateSetting", d, { value: clone(v) }, {}, name); else s.Hooks.callAll("createSetting", d, {}, name); });   /* v14: create (doc, options, userId), update (doc, change, options, userId) */
       return v;
     },
     /* a reset (Foundry deletes the document; no onChange) */
@@ -356,6 +356,26 @@ async function situations(ok, { P, D, fontsApi }) {
       ok(!pl.reg.has(`${NS}.enabled`) && !pl.notes.some((m) => /^ERR/.test(m)) && !gm.notes.some((m) => /^ERR/.test(m)), `table ${label}: the older mirror finds no engine client key to write (inert, no error)`);
       const n = world.writes.length; await tick(20);
       ok(world.writes.length === n && !world.writes.some(([who]) => who === "Player"), `table ${label}: no write loop; the player's seat writes nothing`);
+    }
+
+    {
+      /* two GM seats; the older plus-ultra CREATES its copy's document (none yet) on one of them: createSetting carries the writer's
+         id as its third argument (not the fourth, like updateSetting), so only the writing GM's seat may take the change */
+      const label = "older plus-ultra creates its copy, two GM seats";
+      const world = makeWorld(); world.writes = [];
+      world.store.set(`${NS}.table`, { ...Object.fromEntries(P.TABLE_OBJECT.map((k) => [k, P.TABLE_DEFAULTS[k]])), scale: 1.3 }); world.store.set(`${NS}.tableMigrated`, 1);
+      const modules = ["moinen-maps", PU];
+      const g1 = makeSeat(world, { name: "GM", gm: true, modules }), g2 = makeSeat(world, { name: "GM2", gm: true, modules });
+      for ( const s of [g1, g2] ) s.game.settings.register(PU, "lettersTable", { scope: "world", config: false, type: Object, default: {} });
+      await bootSeat(world, g1, D, fontsApi); await bootSeat(world, g2, D, fontsApi);
+      await readyAll(world);
+      const w0 = world.writes.length;
+      /* the SECOND seat writes: the first seat's hook runs first, so a seat that ignored the writer would write before the writer */
+      await world.run(g2, () => g2.game.settings.set(PU, "lettersTable", { ...OLD, scale: 0.8 }));
+      await tick(10);
+      const tw = world.writes.slice(w0).filter(([, id]) => id.startsWith(`${NS}.`));
+      ok(world.store.get(`${NS}.table`)?.scale === 0.8, `table ${label}: the created copy's change reaches the table`);
+      ok(tw.length >= 1 && tw.every(([who]) => who === "GM2"), `table ${label}: only the writing GM's seat writes the table (${JSON.stringify(tw.map(([who, id]) => `${who} ${id}`))})`);
     }
   } finally {
     await tick(600);   /* each booted seat says hello 500 ms after ready: let it run on the fake table, not on the restored globals */

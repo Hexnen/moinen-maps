@@ -55,8 +55,13 @@ export function makeClock({ now = () => globalThis.performance?.now?.() ?? Date.
   function add(s) {
     if ( !s ) return;
     /* a clock that jumped: the kept answer and the new one cannot both be right; the newer one wins, the old ones go */
-    if ( est && !agree(est, s) ) { samples = []; resets++; }
+    const agreed = !!est && agree(est, s);
+    if ( est && !agreed ) { samples = []; resets++; }
     s.wp ??= wp();
+    /* an answer that agrees with the kept one: this page's clock did not stand still, so a wall-minus-page shift since then was the
+       WALL clock stepping (an OS time sync), not a true offset change: rebase every kept answer on the new wall-minus-page, or
+       drift() would keep adding that step to the offset (and keep asking for bursts) until the old answer ages out */
+    if ( agreed ) for ( const x of samples ) x.wp = s.wp;
     samples.push(s);
     samples = samples.filter((x) => s.at - x.at <= KEEP_MS).slice(-40);
     est = estimate(samples, s.at);

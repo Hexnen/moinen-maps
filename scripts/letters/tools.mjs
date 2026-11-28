@@ -271,7 +271,9 @@ function registerSettings() {
   Hooks.on("deleteSetting", (doc) => { const k = doc?.key ?? ""; if ( k.startsWith(`${NS}.`) ) readPrefs(); });
   Hooks.on("preCreateSetting", guardWrite);
   Hooks.on("preUpdateSetting", guardWrite);
-  for ( const h of ["createSetting", "updateSetting"] ) Hooks.on(h, adoptOld);
+  /* createSetting gets (doc, options, userId), updateSetting (doc, change, options, userId): the writer's id must reach adoptOld on both */
+  Hooks.on("createSetting", (doc, options, userId) => adoptOld(doc, null, options, userId));
+  Hooks.on("updateSetting", adoptOld);
   Hooks.on("clientSettingChanged", (key) => { if ( key === "core.photosensitiveMode" ) readPrefs(); });
   try { globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", () => readPrefs()); } catch {}
   const { ApplicationV2 } = foundry.applications.api;

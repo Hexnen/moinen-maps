@@ -65,4 +65,25 @@ ok(listOf(F()).find((d) => d.id === "dB").attrs[0].name === "x" && listOf(F()).l
 const legacy = { flags: { [MID]: { districts: [dist("q", 0)] } } };
 const lu = patchFor(legacy.flags[MID], "q", { attrs: [] }, P);
 ok(Array.isArray(lu[`${P}.districts`]), "attrs on a scene from before: the array way");
+// a district painted and erased before the first save's echo: the second save (built on the unsaved list) must delete it
+for ( const layout of ["keys", "array"] ) {
+  const sc = { flags: { [MID]: layout === "keys" ? { districtsById: { dA: { ...dist("dA", 0), s: 0 } } } : { districts: [dist("dA", 0)] } } };
+  const G = () => sc.flags[MID];
+  const b1x = structuredClone(listOf(G())), l1x = [...structuredClone(b1x), dist("X", 300)];
+  const u1 = updateFor(G(), l1x, b1x, P);                                   // in flight: the scene does not hold X yet
+  const b2x = structuredClone(l1x), l2x = structuredClone(l1x).filter((d) => d.id !== "X");
+  const u2 = updateFor(G(), l2x, b2x, P, new Set(l1x.map((d) => d.id)));  // erased before the echo
+  const u2old = updateFor(G(), l2x, b2x, P);
+  apply(sc, u1); apply(sc, u2);                                             // the server applies them in order
+  ok(!listOf(G()).some((d) => d.id === "X") && listOf(G()).some((d) => d.id === "dA"), `${layout}: a district erased before its save's echo stays erased`);
+  ok(!Object.keys(u2old).some((k) => k.endsWith(".X")), `${layout}: (without the in-flight ids no deletion would be sent: the case is real)`);
+}
+// the in-flight ids never delete a district the list still has, nor one the base never had (another GM's)
+{
+  const sc = { flags: { [MID]: { districtsById: { dA: { ...dist("dA", 0), s: 0 }, other: { ...dist("other", 90), s: 1 } } } } };
+  const G = () => sc.flags[MID];
+  const b = structuredClone(listOf(G())).filter((d) => d.id !== "other"), l = structuredClone(b);
+  const u = updateFor(G(), l, b, P, new Set(["dA", "Y", "other"]));
+  ok(Object.keys(u).length === 0, "in-flight ids: nothing deleted that the list keeps or the base never had");
+}
 console.log(`districts-merge: ${n} checks ok`);

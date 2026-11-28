@@ -143,6 +143,7 @@ export function teardown() {
   shelter?.texture?.destroy(true); shelter = null; shelterKey = "";
   lastState = null;
   wetCache = { t: -1, v: null }; wetSince = null;
+  clearInterval(outTimer); outTimer = 0;
 }
 
 function onUpdateScene(scene, changed) {
@@ -164,6 +165,7 @@ export function refresh() {
   clearTimeout(timer); timer = 0;
   if ( !canvas.ready || !canvas.scene ) return;
   syncTornadoes();
+  syncFireOut();
   const now = sharedNow(), st = shown() ? clientState(now) : null;
   const live = !!st && (Object.keys(st.fx).length > 0 || st.wet > 0.002 || st.cover > 0.002);
   lastState = st;
@@ -370,7 +372,15 @@ function fireWetNow() {
  * at levels 1 / 2 / 3, presence at least 0.5), the active GM puts every burning fire stroke out through the fire API (one write; the
  * fire goes out on every client with its own out animation; undoable). Checked at most once a second; one writer, idempotent.
  */
-let wetSince = null, outChecked = 0;
+let wetSince = null, outChecked = 0, outTimer = 0;
+/* the check runs on its own 1 s timer, not on the display's ticker: a world rule must not depend on this client's weather detail
+   setting (no display at "off"), on its performance mode or on the ticker (paused with the tab); fireOutCheck itself keeps it to the
+   active GM */
+function syncFireOut() {
+  const want = !!(P.on && P.fire?.out);
+  if ( want && !outTimer ) { outTimer = setInterval(() => { try { fireOutCheck(); } catch ( err ) { console.warn(`${MODULE_ID} | weather: rain puts fire out`, err); } }, 500); }   // (fireOutCheck keeps it to once a second)
+  else if ( !want && outTimer ) { clearInterval(outTimer); outTimer = 0; wetSince = null; }
+}
 function fireOutCheck(now = sharedNow()) {
   if ( now - outChecked < 1000 ) return;
   outChecked = now;
@@ -395,7 +405,6 @@ function step() {
   syncLens(st);
   syncClouds(st);
   syncStorm(st);
-  fireOutCheck();
   const s1 = Math.floor(Date.now() / 1000);
   if ( s1 !== stateTold ) { stateTold = s1; tell("state"); }   // (the dock's status line, once a second)
 }
