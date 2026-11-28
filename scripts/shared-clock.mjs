@@ -35,19 +35,43 @@ export function refine(samples, serverMs, clientMs, keep = 8) {
   return Math.max(...samples);
 }
 
-let skew = 0, coarse = null, wired = false, held = false;
+/** A wall-clock step (Date.now moved against the page's monotonic clock) larger than this (ms) measures the skew again. */
+export const STEP_MS = 1000;
+/**
+ * `Date.now() - performance.now()` was `base` and is `wall` now: whether the client's wall clock was STEPPED in between (a time sync
+ * that steps, a VM resuming, a manual fix). A sleeping page whose monotonic clock paused reads the same: measuring again is right
+ * for both, so no guess is made about which it was.
+ */
+export const stepped = (base, wall, limit = STEP_MS) => Number.isFinite(base) && Number.isFinite(wall) && Math.abs(wall - base) > limit;
+
+let skew = 0, coarse = null, wired = false, held = false, wallBase = null;
 /** Hold the skew as it is (dev/fire-rec.mjs: a recording runs Date.now on a virtual clock, which would read as a drifting client). */
-export function holdClock(on) { held = !!on; }
+export function holdClock(on) { held = !!on; wallBase = null; }
 const samples = [];
 
+/**
+ * After a step every kept sample and the coarse estimate are off by the step (each new sample was thrown away against the stale
+ * coarse one, so the skew stayed wrong until a reload): forget them and calibrate again. Slow drift (a slewing clock) moves the base.
+ */
+function checkStep() {
+  if ( held || typeof performance === "undefined" ) return;
+  const wall = Date.now() - performance.now();
+  if ( stepped(wallBase, wall) ) {
+    samples.length = 0; coarse = null;
+    if ( wired ) calibrate({ reset: true });
+  }
+  wallBase = wall;
+}
+
 /** Now on the shared clock (ms since 1970, server time). The first call wires the calibration. */
-export const sharedNow = () => { if ( !wired ) initSharedClock(); return Date.now() + skew; };
+export const sharedNow = () => { if ( !wired ) initSharedClock(); checkStep(); return Date.now() + skew; };
 export const clockInfo = () => ({ skew, coarse, samples: [...samples] });
 
 /** A modifiedTime stamped by the server just now (an update hook): refine the skew. Ignored when it disagrees with the coarse
  * estimate by more than the Date header's resolution plus a generous latency (an old stamp, a document not just written). */
 export function sample(serverMs) {
   if ( !Number.isFinite(serverMs) || held ) return;
+  checkStep();
   const s = serverMs - Date.now();
   if ( coarse !== null && Math.abs(s - coarse) > 3000 ) return;
   const v = refine(samples, serverMs, Date.now());
@@ -55,14 +79,16 @@ export function sample(serverMs) {
 }
 
 /** The coarse correction: the server's HTTP Date header (1 s resolution). Only a client off by more than ~1.5 s is corrected. */
-export async function calibrate() {
+export async function calibrate({ reset = false } = {}) {
   try {
     const t0 = Date.now();
     const r = await fetch(`${foundry.utils.getRoute("icons/svg/d20.svg")}?mm=${t0}`, { method: "HEAD", cache: "no-store" });
     const t1 = Date.now(), d = Date.parse(r.headers.get("date") ?? "");
     if ( !Number.isFinite(d) ) return;
     coarse = d + 500 - (t0 + t1) / 2;                 // the header truncates to the second: its middle
-    if ( Math.abs(coarse) > 1500 + (t1 - t0) && !samples.length ) skew = Math.round(coarse);
+    // (`reset`: after a wall-clock step the old skew means nothing - a client that is now right within the header's resolution gets 0,
+    // the scene's stamps refine it again)
+    if ( !samples.length && (Math.abs(coarse) > 1500 + (t1 - t0) || reset) ) skew = Math.abs(coarse) > 1500 + (t1 - t0) ? Math.round(coarse) : 0;
   } catch ( err ) { /* offline / blocked: the client clock as it is */ }
 }
 

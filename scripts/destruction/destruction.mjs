@@ -84,6 +84,8 @@ const IDLE_BATCH = 3;
 let inflight = null, again = null, paramRev = 0, publishBackoff = 0, publishRetryAt = 0, editedHere = false, shownKey = "", shownMask = null, playedBlast = null, forceEntry = false, loaded = false, checkTimer = 0;
 // another GM's stroke save arrived while this GM had a save pending and was not loaded: read the scene again once our save is back
 let remoteSkipped = false;
+// saves of this GM on their way to the server (save() / flushSave between scene.update and its answer): they count as pending too
+let savesInFlight = 0;
 let strokes = [];                    // edits since the last bake started: { box (art px), a, b (art px) }
 const played = new Set();            // area hashes already shown on this client (they never enter again)
 const entryLog = new Map();          // GM: area hash -> { t (server time), o, d } of entries played here, for the flag
@@ -182,10 +184,13 @@ function onUpdateScene(scene, changed, _options, userId) {
   const f = changed.flags?.[MODULE_ID];
   // the main flag, a stroke (layout 3: one key per stroke) or a path changed (a deletion arrives under the key itself in v14)
   if ( !f || ![Model.FLAG, Model.OBJS, Store.PATHS].some((k) => k in f || `-=${k}` in f) ) return;
-  const own = userId === game.user.id, pending = game.user.isGM && !!saveTimer;
+  // pending: a save on its timer, or one on its way to the server (scene.flags holds it only once the server answers). On our own
+  // echo that save is still counted (the hooks run before scene.update resolves), so only ANOTHER save in flight keeps it pending.
+  const own = userId === game.user.id, gm = game.user.isGM;
+  const pending = gm && (!!saveTimer || savesInFlight > 0), ownPending = gm && (!!saveTimer || savesInFlight > 1);
   // our own save: already shown - unless another GM's save was skipped meanwhile (below): then this echo (our save is in the scene now,
   // next to that GM's strokes: flagUpdate keeps strokes it did not see) reads the scene again
-  if ( own && (!remoteSkipped || pending) ) return;
+  if ( own && (!remoteSkipped || ownPending) ) return;
   // another GM saved while this GM has strokes not saved yet: keep ours (our save follows and wins), never drop them; remember to
   // read the scene again once our save is back, or that GM's stroke stays missing here (and from what this GM publishes)
   if ( !own && pending ) { remoteSkipped = true; return; }
@@ -2153,7 +2158,8 @@ function flushSave() {
   const scene = saveFor, upd = Store.flagUpdate(S, scene);
   saveFor = null;
   if ( !Object.keys(upd).length ) return;
-  scene.update(upd).catch((err) => console.warn(`${MODULE_ID} | destruction: could not save`, err));
+  savesInFlight++;
+  scene.update(upd).catch((err) => console.warn(`${MODULE_ID} | destruction: could not save`, err)).finally(() => { savesInFlight = Math.max(0, savesInFlight - 1); });
 }
 
 export async function save(extra = null) {
@@ -2162,7 +2168,8 @@ export async function save(extra = null) {
   // (`extra`: other keys written in the SAME update - a preset firing writes its fire strokes, its record and its damage at once)
   const upd = extra ? { ...Store.flagUpdate(S, canvas.scene), ...extra } : Store.flagUpdate(S, canvas.scene);
   if ( !Object.keys(upd).length ) return;                            // nothing changed: no write
-  await canvas.scene.update(upd);
+  savesInFlight++;
+  try { await canvas.scene.update(upd); } finally { savesInFlight = Math.max(0, savesInFlight - 1); }
   if ( Store.snapshotIn(upd) ) integrity(canvas.scene);               // a drop nobody asked for: say it (the snapshot is in the scene)
 }
 

@@ -391,7 +391,9 @@ function fireOutCheck(now = sharedNow()) {
   if ( now - wetSince < w.outAfter * 1000 ) return;
   wetSince = null;
   const F = moduleApi.fire; if ( !F?.list ) return;
-  const ids = F.list().filter((x) => x.k === "fire" && x.o === undefined).map((x) => x.id);
+  // every fire stroke burning now: list() already holds timed preset fires whose out time is still to come; a stroke that has not
+  // caught yet (q ahead) is left alone - the next check after it catches puts it out
+  const ids = F.list().filter((x) => x.k === "fire" && !(x.q > now)).map((x) => x.id);
   if ( ids.length ) F.remove(ids);
 }
 

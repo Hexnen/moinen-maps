@@ -577,6 +577,8 @@ export const fireApi = {
   erase(x, y, radius = 50) { return add({ k: "erase", r: radius, s: 1, p: [x, y] }); },
   remove: (id) => remove(id), clear, undo, redo,
   list: () => list().map((s) => ({ ...s, p: [...s.p] })),
+  /** Whether the fire layer shows on this client (on, and not GM-only for a player). */
+  shownHere: () => shownHere(),
   params: () => ({ ...params }), setParams,
   /** How it stands: strokes, areas, what is drawn, particles, lights, the last tick's ms. */
   status: () => ({ pending: running.size + queued.size + (display?.pending?.size ?? 0), adopting: display?.pending?.size ?? 0, strokes: strokes.size, out: [...strokes.values()].filter((s) => s.o !== undefined).length, animating: lastAreas.filter((a) => Object.values(a.phases ?? {}).some((p) => p !== "on")).length, areas: lastAreas.length, shown: shown(), on: params.on, who: params.who, ...(display?.stats ?? { visible: 0, particles: 0, lights: 0, tickMs: 0 }), display: !!display }),

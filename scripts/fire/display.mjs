@@ -294,7 +294,11 @@ export class FireDisplay {
       const list = M.lightsOf([a], geo, P, { max }), tm = a.area.tm;
       return tm ? list.map((L) => ({ ...L, G: (tm[0] ?? P.grow) * 1000, O: (tm[1] ?? P.out) * 1000 })) : list;
     };
+    const lu = this.lights.stats.updates;
     const r = this.lights.syncAreas([...this.areas].filter(([, a]) => a.area.style !== "dust").map(([id, a]) => ({ id, key: a.key, listOf: (max) => listOf(a, max) })), P, sharedNow(), geo);
+    // a forced write there (a light made or moved, reduced motion) put undamped uniforms back: damp them now, or rain's damping is
+    // lost until the next 12 fps frame (and never comes back under reduced motion, which has no ticker)
+    dampLights(this.lights, fireWet(), this.lights.stats.updates !== lu);
     this.stats.lightsMade += r.made;
     this.stats.lights = this.lights.count;
   }

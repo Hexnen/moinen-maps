@@ -195,15 +195,31 @@ export async function bringBack(token, sceneId = null, alt = "ground") {
   } finally { busyIds.delete(doc.uuid); }
 }
 
+/**
+ * A scene a player's request names is taken only if that player may land there (the scenes the player's picker offers: the token's
+ * own map, the active scene, a scene the player can see); otherwise null (the default target). A GM's request is taken as it is.
+ * `userId` unknown (a request found by the sweep): the token's non-GM owners decide.
+ */
+function askedScene(doc, sceneId, userId = null) {
+  if ( !sceneId || typeof sceneId !== "string" ) return null;
+  const s = game.scenes.get(sceneId);
+  if ( !s || isOrbit(s) ) return null;
+  const by = userId ? game.users.get(userId) : null;
+  if ( by?.isGM ) return sceneId;
+  if ( s.active || s.id === doc.getFlag(MODULE_ID, "orbitFrom")?.scene ) return sceneId;
+  const users = by ? [by] : game.users.filter((u) => !u.isGM && doc.testUserPermission(u, "OWNER"));
+  return users.length && users.every((u) => s.testUserPermission(u, "LIMITED")) ? sceneId : null;
+}
+
 /** The GM's client answers the players' requests (flags on their own tokens). */
-function onUpdateToken(doc, changed) {
+function onUpdateToken(doc, changed, _options, userId) {
   const fm = changed.flags?.[MODULE_ID];
   if ( isOrbit(doc.parent) ) queueMicrotask(() => strip.refresh());
   if ( !fm || !iAmTheGM() || !enabled() ) return;
-  if ( fm.orbitReq ) return void serve(doc);
+  if ( fm.orbitReq ) return void serve(doc, userId);
   if ( !isOrbit(doc.parent) ) { if ( fm.alt === "orbit" ) guarded(doc, () => sendToOrbit(doc)); return; }
   // (v14 reports a removed key as the key itself holding a deletion operator, not as "-=key": only a string or null is a request)
-  if ( "land" in fm && (fm.land === null || typeof fm.land === "string") ) return void guarded(doc, () => bringBack(doc, fm.land || null));
+  if ( "land" in fm && (fm.land === null || typeof fm.land === "string") ) return void guarded(doc, () => bringBack(doc, askedScene(doc, fm.land, userId)));
   const alt = "-=alt" in fm || ("alt" in fm && typeof fm.alt !== "string") ? "ground" : fm.alt;
   if ( alt && alt !== "orbit" ) guarded(doc, () => bringBack(doc, null, alt));
 }
@@ -216,11 +232,11 @@ async function guarded(doc, fn) {
   catch ( err ) { console.error(`${MODULE_ID} | orbit`, err); ui.notifications.error(T("failed", { name: doc.name })); await clearReq(doc); }
 }
 /** A player's request (a one-off value: asking again always changes it, so it never sticks). */
-function serve(doc) {
+function serve(doc, userId = null) {
   const r = doc.getFlag(MODULE_ID, "orbitReq");
   if ( !r ) return;
   if ( r.dir === "up" && !isOrbit(doc.parent) ) return void guarded(doc, () => sendToOrbit(doc, { thrown: !!r.thrown }));
-  if ( r.dir === "down" && isOrbit(doc.parent) ) return void guarded(doc, () => bringBack(doc, r.scene || null, r.alt || "ground"));
+  if ( r.dir === "down" && isOrbit(doc.parent) ) return void guarded(doc, () => bringBack(doc, askedScene(doc, r.scene, userId), r.alt || "ground"));
   clearReq(doc);
 }
 /** Requests made while no GM was online: the GM who comes in serves them. */

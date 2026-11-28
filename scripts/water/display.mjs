@@ -94,7 +94,9 @@ export class WaterDisplay {
 
   /** Starts a new set of frames for a baked box (scene pixel size `px`, scene top-left `origin`, `ms` per frame). */
   begin(box, px, origin, ms) {
-    this.next = { box, px, origin, ms, levels: [], textures: [] };
+    // a set still being baked when a new one starts (a superseded bake): its frames are never shown, free them
+    if ( this.next && this.next !== this.set ) this.free(this.next);
+    this.next ={ box, px, origin, ms, levels: [], textures: [] };
     if ( !this.set ) { this.set = this.next; this.place(); }
   }
 

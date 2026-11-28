@@ -75,6 +75,47 @@ export async function run(ok, ctx = {}) {
     const tsrc = code(fs.readFileSync(new URL("tools.mjs", HERE), "utf8"));
     ok(!/bridgeOut|bridgeIn|bridged|PU_MOD|puTable/.test(tsrc) && !/settings\.set\(\s*(PU|["']invincible-plus-ultra)/.test(tsrc), "table: no bridge to plus-ultra's old mirror, no write into its namespace (ENGDROP)");
   }
+
+  /* ---------------- 8. the settings window follows the table without piling listeners on its form ---------------- */
+  await windowListeners(ok, { P });
+}
+
+/* v14's ApplicationV2: the root element (here the <form>) is built on the FIRST render only (_onFirstRender then _onRender); every later
+   render replaces the content and calls _onRender alone. A window that adds listeners to this.element in _onRender gains a copy per
+   re-render (each table change re-renders a following window: tools refreshWindow -> follow). */
+async function windowListeners(ok, { P }) {
+  const saved = { game: globalThis.game, foundry: globalThis.foundry, document: globalThis.document };
+  try {
+    const counts = { input: 0, change: 0 }, handlers = { input: [], change: [] };
+    const form = { addEventListener(type, fn) { counts[type] = (counts[type] ?? 0) + 1; (handlers[type] ??= []).push(fn); }, querySelector: () => null };
+    class ApplicationV2 {
+      async render() { if ( !this.element ) { this.element = form; this.rendered = true; await this._onFirstRender?.(); } await this._onRender?.(); return this; }
+      bringToFront() {}
+    }
+    globalThis.foundry = { applications: { api: { ApplicationV2, DialogV2: class {} } }, utils: { escapeHTML: (s) => s } };
+    let isGM = true;
+    globalThis.game = { user: { get isGM() { return isGM; } }, i18n: { localize: (k) => k, format: (k) => k, has: () => false } };
+    globalThis.document ??= { getElementById: () => null };
+    const ui = await import("./ui.mjs?window");
+    for ( const gm of [false, true] ) {
+      isGM = gm; counts.input = counts.change = 0; handlers.input = []; handlers.change = [];
+      const state = { table: { ...P.TABLE_DEFAULTS }, seat: {} };
+      const app = ui.openSettings(state);
+      await tick(0);
+      const first = { ...counts };
+      for ( let i = 0; i < 6; i++ ) { state.table = { ...state.table, scale: 1 + i / 10 }; app.follow(); await tick(0); }
+      ok(first.input > 0 && counts.input === first.input && counts.change === first.change, `table: the settings window adds its form listeners once, not per re-render (${gm ? "GM" : "player"}: input ${first.input} -> ${counts.input}, change ${first.change} -> ${counts.change})`);
+      ok(state.settingsApp === app && app.v.scale === 1.5, `table: the ${gm ? "GM's" : "player's"} window still follows the table`);
+      if ( gm ) {
+        for ( const fn of handlers.input ) fn({ target: { type: "checkbox" } });
+        state.table = { ...state.table, scale: 0.7 }; app.follow();
+        ok(app.dirty === true && app.v.scale === 1.5, "table: a GM's edit still stops his window following the table");
+      }
+      app.element = null; app.rendered = false; app._onClose?.();   /* closed: the next open builds a new window */
+    }
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 }
 
 /* =============================================================== the fake Foundry */

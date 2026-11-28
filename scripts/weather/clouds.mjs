@@ -196,7 +196,8 @@ export class CloudDisplay {
     if ( now - this.fireAt > 250 || now < this.fireAt ) {
       this.fireAt = now;
       let list = [];
-      try { list = game.modules.get("moinen-maps")?.api?.fire?.list?.() ?? []; } catch { list = []; }
+      // (only fire this client is shown: holes over a GM-only or switched-off fire layer would give its strokes away)
+      try { const F = game.modules.get("moinen-maps")?.api?.fire; list = F?.shownHere?.() === false ? [] : F?.list?.() ?? []; } catch { list = []; }
       for ( const h of H.values() ) h.want = 0;
       for ( const f of list ) {
         if ( f.k !== "fire" || !Array.isArray(f.p) || f.p.length < 2 ) continue;

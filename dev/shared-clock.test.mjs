@@ -45,4 +45,35 @@ ok(C.refine(s, NOW + 2000, NOW + 2200) === -10, "more delayed sample does not lo
 ok(C.refine(s, 6957084, NOW) === -10 && s.length === 3, "legacy stamp ignored");
 for ( let i = 0; i < 20; i++ ) C.refine(s, NOW + i, NOW + i + 50);
 ok(s.length === 8 && C.refine(s, NOW, NOW + 50) === -50, "history bounded, old best forgotten");
+// 4. a wall-clock STEP after load: the kept samples and the coarse estimate are forgotten and measured again (before, every new
+//    sample was thrown away against the stale coarse estimate and the skew stayed off by the step until a reload)
+ok(!C.stepped(null, 5) && !C.stepped(100, 900) && C.stepped(100, 1200) && C.stepped(100, -1000), "stepped: only moves over STEP_MS");
+{
+  let wall = NOW - 10000, mono = 1000;                 // this client's clock 10 s behind the server
+  const server = () => wall + 10000 + (stepFix ? -10000 : 0);
+  let stepFix = false;
+  const realNow = Date.now, realPerf = performance.now;
+  Date.now = () => wall;
+  performance.now = () => mono;
+  globalThis.foundry = { utils: { getRoute: (p) => p } };
+  globalThis.fetch = async () => ({ headers: { get: () => new Date(server()).toUTCString() } });
+  const tick = (ms) => { wall += ms; mono += ms; };
+  C.sharedNow();                                       // wires the clock (calibration from the Date header)
+  await new Promise((r) => setTimeout(r, 0));
+  ok(Math.abs(C.clockInfo().coarse - 10000) <= 1000, "coarse estimate ~10 s");
+  for ( let i = 0; i < 3; i++ ) { tick(500); C.sample(server() - 20); }
+  ok(Math.abs(C.sharedNow() - server()) <= 30, "before the step: shared clock on the server's");
+  // the OS fixes the clock: Date.now jumps 10 s ahead, the monotonic clock does not
+  wall += 10000; stepFix = true;
+  tick(500); C.sample(server() - 20);
+  ok(Math.abs(C.sharedNow() - server()) <= 30, `after the step: back on the server's clock at the next stamp (off ${C.sharedNow() - server()})`);
+  await new Promise((r) => setTimeout(r, 0));
+  ok(Math.abs(C.clockInfo().coarse) <= 1000, "coarse estimate measured again");
+  tick(500); C.sample(server() - 20);
+  ok(Math.abs(C.sharedNow() - server()) <= 30 && C.clockInfo().samples.length === 2, "later stamps refine as usual");
+  // slow drift between the clocks (a slewing wall clock) is no step
+  for ( let i = 0; i < 20; i++ ) { tick(1000); wall += 90; C.sharedNow(); }
+  ok(C.clockInfo().samples.length === 2, "slow drift keeps the samples");
+  Date.now = realNow; performance.now = realPerf;
+}
 console.log(`shared-clock: ${n} checks ok`);

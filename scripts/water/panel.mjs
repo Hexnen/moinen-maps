@@ -54,6 +54,7 @@ class WaterSettings {
   #palTimer = 0;
   #listeners = null;
   #offFolds = null;
+  #loading = false;          // the body shows the 'loading' hint (the engine's tables were not there yet)
 
   /** @param {HTMLElement} host */
   constructor(host, tab) {
@@ -66,7 +67,8 @@ class WaterSettings {
     host.addEventListener("change", this.#listeners.input);
     host.addEventListener("keydown", this.#listeners.key);
     this.#offFolds = keepFolds(host, folds);
-    this.#hook = (kind) => { if ( kind === "status" ) this.#updateStatus(); else if ( kind === "loaded" ) this.render(); };
+    // (the engine's tables can arrive after 'loaded' - the GM's lite start only tells 'status' then: a body still loading is drawn again)
+    this.#hook = (kind) => { if ( kind === "status" ) { if ( this.#loading && Water.waterInfo() ) this.render(); else this.#updateStatus(); } else if ( kind === "loaded" ) this.render(); };
     this.#rodHook = () => { if ( this.tab === "rods" ) this.render(); };
     Hooks.on("moinenMapsRods", this.#rodHook);
     Hooks.on("moinenMapsWater", this.#hook);
@@ -99,6 +101,7 @@ class WaterSettings {
 
   #html() {
     const S = Water.state(), info = Water.waterInfo();
+    this.#loading = !!S && !info;
     const body = !S ? this.#emptyHtml() : !info ? `<p class="hint">${esc(T("Water.loading"))}</p>` : this.#tabHtml(S, info);
     const tabs = TABS.map((id) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${this.tab === id}"${this.tab === id ? "" : ' tabindex="-1"'}>${esc(T(`Water.tab.${id}`))}</button>`).join("");
     return `<div class="mm-water-head"><div class="mm-wp-status" role="status" aria-live="polite">${esc(this.#statusText())}</div>

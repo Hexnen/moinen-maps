@@ -58,10 +58,13 @@ export async function onCanvasReady() {
 export function teardown() {
   flushSave();
   gen++; life++;
-  clearTimeout(bakeTimer); clearTimeout(saveTimer); clearTimeout(repaintTimer); clearTimeout(releaseTimer); clearTimeout(publishTimer); bakeTimer = saveTimer = repaintTimer = releaseTimer = publishTimer = 0;
+  clearTimeout(bakeTimer); clearTimeout(saveTimer); clearTimeout(repaintTimer); clearTimeout(publishTimer); bakeTimer = saveTimer = repaintTimer = publishTimer = 0;
   publishBackoff = 0; publishRetryAt = 0;        // a failed upload on the last scene does not hold up the next one
   display?.destroy(); display = null;
   S = null; status.baking = false; status.progress = 0; status.error = "";
+  // the worker is let go as after a bake (never just kept: a scene without water never calls releaseWorker again); a bake on the
+  // next scene clears this timer and keeps it
+  releaseWorker();
 }
 
 /** Another client saved the water: take it over. */

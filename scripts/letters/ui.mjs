@@ -489,11 +489,13 @@ class Settings extends ApplicationV2 {
     return root;
   }
   _replaceHTML(result, content) { content.replaceChildren(result); }
-  _onRender() {
-    this.letr.settingsApp = this;
+  _onRender() { this.letr.settingsApp = this; }
+  /* the root <form> stays the same element across renders (only the content is replaced): its listeners are added ONCE here, or
+     every re-render (each table change follows) would add four more */
+  _onFirstRender() {
     /* a GM's edit stops the window following the table until he saves or resets */
-    this.element.addEventListener("input", () => { this.dirty = true; }, { once: true });
-    this.element.addEventListener("change", () => { this.dirty = true; }, { once: true });
+    this.element.addEventListener("input", () => { this.dirty = true; });
+    this.element.addEventListener("change", () => { this.dirty = true; });
     /* a slider's value follows it; lettering off lets the rest of the window step back */
     this.element.addEventListener("input", (e) => {
       const el = e.target;
