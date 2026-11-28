@@ -1763,6 +1763,44 @@ export class DestructionDisplay {
     for ( const g of L.groups ) { cull(g.rim?.pool); cull(g.light?.pool); }
   }
 
+  /* ---------------------------------------------------------------- read-only views for other modules (destruction.mjs depthLink) */
+
+  /**
+   * Scene px rect {x, y, w, h} holding everything the damage layer (`objs`) draws whose cull rect meets `view` (a scene px rect;
+   * none: every area): the union of the areas' and erasers' cull rects (rect + 48 art px, the room `build` gives flying pieces).
+   * null when none. Read-only; a walk of the shown areas.
+   */
+  depthBounds(view = null) {
+    const ap = this.ap, o = this.origin, m = 48;
+    const v = view ? { x0: (view.x - o.x) / ap - m, y0: (view.y - o.y) / ap - m, x1: (view.x + view.w - o.x) / ap + m, y1: (view.y + view.h - o.y) / ap + m } : null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (g) => {
+      const r = g?.info?.rect; if ( !r || g.dead ) return;
+      if ( v && (r.x0 > v.x1 || r.y0 > v.y1 || r.x1 < v.x0 || r.y1 < v.y0) ) return;
+      if ( r.x0 < x0 ) x0 = r.x0; if ( r.y0 < y0 ) y0 = r.y0; if ( r.x1 > x1 ) x1 = r.x1; if ( r.y1 > y1 ) y1 = r.y1;
+    };
+    for ( const g of this.order ) add(g);
+    for ( const g of this.dying ) add(g);
+    for ( const e of this.erasers.values() ) add(e);
+    if ( !(x1 > x0 && y1 > y0) ) return null;
+    return { x: o.x + (x0 - m) * ap, y: o.y + (y0 - m) * ap, w: (x1 - x0 + 2 * m) * ap, h: (y1 - y0 + 2 * m) * ap };
+  }
+
+  /** Is an entry playing or about to (its effects live in `fx`)? */
+  isEntering() {
+    if ( this.enterQueue?.size || this.pending?.size ) return true;
+    for ( const g of this.order ) if ( g.anim ) return true;
+    return false;
+  }
+
+  /** The latest start (performance.now ms) of the entries playing or waiting to; 0 when none. */
+  entryStart() {
+    let t = 0;
+    for ( const g of this.order ) { const s = g.anim?.start ?? g.fade?.start ?? 0; if ( s > t ) t = s; }
+    for ( const M of [this.pending, this.enterQueue] ) for ( const w of M?.values() ?? [] ) { const s = w.opts?.start ?? w.start ?? 0; if ( s > t ) t = s; }
+    return t;
+  }
+
   /** Is the live layer sampled by the one sampler (edge mode and the plugin installed)? */
   sharpLive() {
     const m = globalThis.CONFIG?.moinenMaps?.zoomAA;

@@ -93,6 +93,12 @@ const ENTRY_WINDOW = 8000;           // an entry older than this (server time) i
 const status = { baking: false, waiting: false, progress: 0, error: "", warning: "", source: "", stats: null, hash: "", ms: 0, areas: [], perf: {} };
 
 export const tell = (kind) => Hooks.callAll("moinenMapsDestruction", kind);
+/**
+ * The areas / mask on screen changed (a show, a cinematic show, everything faded out): for depthLink readers only. Its own hook, so
+ * the listeners of "moinenMapsDestruction" (flood sync, the panels) see no new calls.
+ */
+let shownRev = 0;
+const tellShown = () => { shownRev++; Hooks.callAll("moinenMapsDepthLink", "shown"); };
 export const state = () => S;
 export const getStatus = () => status;
 const origin = () => { const r = Model.sceneRect(); return { x: r.x, y: r.y }; };
@@ -321,6 +327,7 @@ async function bakeOnce({ awaitPublish = true, force = false, idle = false, all 
   const my = gen, scene = canvas.scene, T = { t0: performance.now() }, rev = paramRev;
   if ( !Model.hasPaint(S) || !S.enabled ) {
     display?.fadeAll(); shownKey = ""; shownMask = null;   // erased or cleared: the damage fades out, it does not vanish
+    tellShown();
     loaded = true;   // the scene's state is known: what is painted from now on is new and enters
     Object.assign(status, { baking: false, waiting: false, progress: 0, areas: [] }); tell("status"); return;
   }
@@ -372,6 +379,7 @@ async function bakeOnce({ awaitPublish = true, force = false, idle = false, all 
     // after the scene's reveal (or without one) a stroke that comes in during the load fades in by itself (no pop, no entry)
     showRecs(list, objs, taken, mask, first, firstLoad && !Reveal.holding("destruction"), allow);
     first = false; loaded = true; shownMask = mask;
+    tellShown();
     T.show = (T.show ?? 0) + performance.now() - t;
     slow("showOnce", t, { n: list.length, allow: allow?.size ?? null, ...showParts });
   };
@@ -2022,7 +2030,7 @@ export function setEnabled(on) {
   if ( !game.user.isGM || (S ? S.enabled : true) === !!on ) return;
   if ( !S ) ensureState();
   S.enabled = !!on;
-  if ( on ) rebake(); else { gen++; display?.clear(); shownKey = ""; shownMask = null; }
+  if ( on ) rebake(); else { gen++; display?.clear(); shownKey = ""; shownMask = null; tellShown(); }
   scheduleSave(); tell("params");
 }
 
@@ -2221,6 +2229,7 @@ function cineShow() {
   const go = () => {
     if ( !S || !lastShow || !display ) return;
     showRecs(lastShow.want, lastShow.objs, [], shownMask ?? lastShow.mask, false, true);
+    tellShown();
     const t = performance.now();
     for ( const [id, p] of cinePlays ) if ( display.order.some((g) => g.objId === id) || p.until < t ) cinePlays.delete(id);
     scheduleComposite(4000);
@@ -2246,7 +2255,29 @@ function cineRefresh() {
   if ( hs !== lastShow.held ) cineShow();
 }
 
+/**
+ * READ-ONLY view for a module that drapes the damage over a depth map (moinens-map-parallax, its dev/destruction.md). Versioned:
+ * the display's inside may change, these answers keep their meaning. Nothing here changes what moinen-maps does.
+ * - layers(): { objs, fx } the damage layer (sortLayer 247) and the entries' effects layer (249), or null;
+ * - bounds(view?): scene px rect holding everything `objs` draws (of the areas meeting the scene px rect `view`), or null;
+ * - entering(): an entry is playing or waiting to (its effects are in `fx`);
+ * - holes(): the mask on screen { mask (bytes as model.mjs), mw, mh, mpx, ox, oy (scene px of cell 0), rev, start (performance.now
+ *   ms of the latest entry start, 0: none) }, or null. Changes are told by Hooks "moinenMapsDepthLink" ("shown").
+ */
+const depthLink = Object.freeze({
+  v: 1,
+  layers: () => (display && !display.objs?.destroyed ? { objs: display.objs, fx: display.fx } : null),
+  bounds: (view = null) => display?.depthBounds(view) ?? null,
+  entering: () => !!display?.isEntering(),
+  holes: () => {
+    if ( !S || !shownMask || shownMask.length !== S.mw * S.mh ) return null;
+    const o = origin();
+    return { mask: shownMask, mw: S.mw, mh: S.mh, mpx: S.mpx, ox: o.x, oy: o.y, rev: shownRev, start: display?.entryStart() ?? 0 };
+  }
+});
+
 export const destructionApi = {
+  depthLink,
   cinematic: Cine._api,
   /** The scene's cinematic block, changed by a partial ({ mode, preview, preset, over }); a live setting: nothing is baked. */
   setCinematic: (patch) => setParams({ cinematic: { ...Cin.sanitize(S?.params?.cinematic), ...patch } }),
