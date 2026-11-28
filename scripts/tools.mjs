@@ -184,6 +184,17 @@ export async function openPinEditor(doc) {
   const draw = () => { const n = doc.object; n?.renderFlags?.set({ refresh: true }); };
   const draft = (v) => { doc.updateSource({ text: v.text, global: v.global, "texture.src": findPinType(v.pin)?.icon ?? snap.src, [`flags.${MODULE_ID}.pin`]: v.pin, ...colorEntry(v.color) }); draw(); };
   let committed = false, reopen = false, dlgRef = null, done = false;
+  // another GM's save of this pin while the editor is open: what it changed becomes what Cancel goes back to (else Cancel put the
+  // values from the opening back into this client's copy only, out of step with the database and every other client)
+  const follow = Hooks.on("updateNote", (d, changed) => {
+    if ( d.id !== doc.id ) return;
+    const has = (k) => foundry.utils.hasProperty(changed, k), F = changed.flags?.[MODULE_ID];
+    if ( has("text") ) snap.text = d.text;
+    if ( has("global") ) snap.global = d.global;
+    if ( has("texture.src") ) snap.src = d.texture.src;
+    if ( F && "pin" in F ) snap.pin = d.flags?.[MODULE_ID]?.pin ?? snap.pin;
+    if ( F && ("color" in F || "-=color" in F) ) snap.color = d.flags?.[MODULE_ID]?.color;
+  });
   const live = frameThrottle(() => {
     const form = dlgRef?.element?.querySelector("form"); if ( done || !form || !dlgRef.element.isConnected ) return;
     const f = form.elements; draft({ text: f.text.value.trim(), global: f.global.checked, pin: f.type.value, color: f.pick.value });
@@ -222,6 +233,7 @@ export async function openPinEditor(doc) {
   });
   } finally {
     done = true;
+    Hooks.off("updateNote", follow);
     if ( !committed && doc.collection?.has(doc.id) ) { doc.updateSource({ text: snap.text, global: snap.global, "texture.src": snap.src, [`flags.${MODULE_ID}.pin`]: snap.pin, ...colorEntry(snap.color) }); draw(); }
   }
   if ( reopen ) openPinEditor(doc);

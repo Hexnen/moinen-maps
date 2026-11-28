@@ -17,6 +17,7 @@ import { burstPrograms } from "./burst-art.mjs";
 import { fireballProgram } from "./shader.mjs";
 import { damperProgram } from "./rain-damp.mjs";
 import { fireWet } from "../wind.mjs";
+import { saveGate } from "../own-write.mjs";
 
 /**
  * FIRE AND SMOKE, the engine: the strokes of the open scene (scene flags, model.mjs), the display (display.mjs), the GM's edits
@@ -39,6 +40,10 @@ const UNDO_MAX = 100;
 let extra = new Map();              // other sources of fire (a destruction stroke later on): id -> { area, field }
 let phaseTimer = 0;                 // the next phase change (a stroke done growing / gone out): one redraw then
 let purging = false;
+// This page's saves in flight (own-write.mjs): the echo of an earlier save (or another client's save) arriving while a later save of
+// ours is still on its way must not rebuild `strokes` / `params` from the scene, which does not hold that later save yet (the stroke
+// blinked out, an undo in that gap found nothing to put out); the scene is read once the last save is back.
+const saves = saveGate({ reload: () => { if ( !canvas.scene ) return; load(canvas.scene); scheduleDraw(); tell("edited"); } });
 
 export const tell = (kind) => Hooks.callAll("moinenMapsFire", kind);
 export const params0 = () => params;
@@ -178,12 +183,15 @@ function teardown() {
   display?.destroy(); display = null;
   fields.clear(); lastAreas = []; lastItems = []; draft = null; ready.clear(); queued.clear();
   undoStack.length = redoStack.length = 0;
+  saves.reset();
 }
 
-function onUpdateScene(scene, changed) {
+function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed?.flags?.[MODULE_ID]; if ( !f ) return;
   if ( ![M.FLAG, M.STROKES, `-=${M.STROKES}`, `-=${M.FLAG}`].some((k) => k in f) ) return;
+  // (a later save of this page is still on its way: read the scene once it is back - own-write.mjs)
+  if ( saves.echo(options) === "keep" ) return;
   load(scene);
   // (the first fire on a scene that had none, painted by another client: its programs warmed as the edit arrives - the new areas'
   // adoption waits for them, the page stays responsive)
@@ -318,7 +326,7 @@ export function draw() {
 const sKey = (id) => `flags.${MODULE_ID}.${M.STROKES}.${id}`;
 async function write(upd) {
   if ( !game.user.isGM || !canvas.scene ) return;
-  try { await canvas.scene.update(upd); } catch ( err ) { console.warn(`${MODULE_ID} | fire: could not save`, err); }
+  try { await saves.send(canvas.scene, upd); } catch ( err ) { console.warn(`${MODULE_ID} | fire: could not save`, err); }
 }
 
 /** A new stroke id: short, unique enough (time + random). */

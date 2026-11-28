@@ -319,6 +319,9 @@ export class ZoneDisplay {
     // a badge can show on a zone's spot (numbers always / on hover, distances)
     this.canBadge = !!dist || look.numbers !== "never";
     this.#passMarks(Z, res, oldPass);
+    // (an empty passages container counted as showing: the unlit host ran its full-screen pass and its per-token cut every frame for
+    // nothing on every scene with zones and no passages)
+    this.over.visible = this.#shown && this.over.children.length > 0;
     if ( look.numbers === "never" && !dist ) { dropOld(); this.#passLayout(); this.follow(zoom, true); this.drawPass(zoom); return; }
     for ( const z of Z.zones ) {
       const d = dist ? dist.get(z.id) : null;
@@ -794,6 +797,8 @@ export class ZoneDisplay {
   #badgeCache = new Map();
   #iconCache = new Map();
   #passCache = new Map();
+  /** Shown to this user (refresh: visibleToMe); the passages' layer shows only while it holds a mark (unlit.mjs Host.showing). */
+  #shown = true;
 
   /** The style's wash for these zones (themes.mjs): baked again only when the zones or what the wash depends on changed. */
   #washKey = null;
@@ -979,7 +984,7 @@ export class ZoneDisplay {
     return null;
   }
 
-  set visible(v) { this.root.visible = v; this.over.visible = v; }
+  set visible(v) { this.#shown = !!v; this.root.visible = v; this.over.visible = !!v && this.over.children.length > 0; }
 
   destroy() {
     canvas.app?.ticker?.remove(this.watch);

@@ -136,7 +136,7 @@ let manager = null;   // the docked manager, so the palette can point it at a pr
 export function mountPresetManager(host, startId) {
   const DialogV2 = foundry.applications.api.DialogV2;
   const load = () => customPresets().map((p) => ({ id: p.id, name: p.name, types: p.types.map((t) => ({ ...t })) }));
-  let draft = load(), dirty = false;
+  let draft = load(), dirty = false, base = load();
   const all = () => [...allPresets().filter((p) => !p.custom), ...draft.map((p) => ({ ...p, custom: true }))];
   let sel = all().some((p) => p.id === startId) ? startId : currentPreset().id;
   host.classList.add("mm-pm");
@@ -194,16 +194,31 @@ export function mountPresetManager(host, startId) {
     if ( t.name === "glyph" ) row.querySelector('[name="name"]').placeholder = glyphLabel(type.glyph);
   };
 
-  const clean = () => draft.map((p) => ({
+  const cleanOne = (p) => ({
     id: p.id, name: p.name.trim() || T("Manager.newName"),
     types: p.types.map((t) => ({ id: t.id, glyph: t.glyph, color: t.color, name: t.name.trim() || glyphLabel(t.glyph) }))
-  }));
+  });
+  // what Apply writes: this draft's own changes (presets created, edited or deleted here since it was loaded: `base`) laid over the
+  // presets as stored NOW - another GM's preset saved meanwhile stays, one they deleted does not come back unless edited here
+  const clean = () => {
+    const key = (p) => JSON.stringify(cleanOne(p));
+    const mine = new Map(draft.map((p) => [p.id, p])), was = new Map(base.map((p) => [p.id, key(p)]));
+    const changed = (p) => !was.has(p.id) || was.get(p.id) !== key(p);
+    const out = [];
+    for ( const s of customPresets() ) {
+      const d = mine.get(s.id);
+      if ( d ) { out.push(changed(d) ? cleanOne(d) : s); mine.delete(s.id); }
+      else if ( !was.has(s.id) ) out.push(s);                         // added elsewhere since this draft was loaded
+    }
+    for ( const d of mine.values() ) if ( changed(d) ) out.push(cleanOne(d));   // new here (or edited here after a delete elsewhere)
+    return out;
+  };
 
   const onClick = async (ev) => {
     const b = ev.target.closest("[data-act]"); if ( !b || b.disabled ) return;
     const act = b.dataset.act, p = cur(), row = b.closest(".mm-pm-row"), i = row ? Number(row.dataset.i) : -1;
-    if ( act === "apply" ) { dirty = false; await game.settings.set(MODULE_ID, "pinPresets", clean()); draft = load(); return render(); }
-    if ( act === "discard" ) { dirty = false; draft = load(); if ( !all().some((x) => x.id === sel) ) sel = currentPreset().id; return render(); }
+    if ( act === "apply" ) { dirty = false; await game.settings.set(MODULE_ID, "pinPresets", clean()); draft = load(); base = load(); return render(); }
+    if ( act === "discard" ) { dirty = false; draft = load(); base = load(); if ( !all().some((x) => x.id === sel) ) sel = currentPreset().id; return render(); }
     if ( act === "new" ) {
       const np = { id: newId("cp"), name: T("Manager.newName"), types: [{ id: newId("ct"), glyph: "star", color: "#e5322d", name: "" }] };
       draft.push(np); sel = np.id;
@@ -237,7 +252,7 @@ export function mountPresetManager(host, startId) {
   manager = {
     select: (id) => { if ( all().some((x) => x.id === id) ) { sel = id; render(); } },
     // presets were saved (here or by another GM): follow them unless this draft holds unsaved edits
-    reload: () => { if ( !dirty ) { draft = load(); render(); } }
+    reload: () => { if ( !dirty ) { draft = load(); base = load(); render(); } }
   };
   render();
   return () => {

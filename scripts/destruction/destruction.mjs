@@ -2159,17 +2159,18 @@ function flushSave() {
   saveFor = null;
   if ( !Object.keys(upd).length ) return;
   savesInFlight++;
-  scene.update(upd).catch((err) => console.warn(`${MODULE_ID} | destruction: could not save`, err)).finally(() => { savesInFlight = Math.max(0, savesInFlight - 1); });
+  const St = S;
+  scene.update(upd).then(() => Store.committed(St, upd), (err) => console.warn(`${MODULE_ID} | destruction: could not save`, err)).finally(() => { savesInFlight = Math.max(0, savesInFlight - 1); });
 }
 
 export async function save(extra = null) {
   if ( !S || !game.user.isGM || !canvas.scene ) return;
   clearTimeout(saveTimer); saveTimer = 0;
   // (`extra`: other keys written in the SAME update - a preset firing writes its fire strokes, its record and its damage at once)
-  const upd = extra ? { ...Store.flagUpdate(S, canvas.scene), ...extra } : Store.flagUpdate(S, canvas.scene);
+  const St = S, mine = Store.flagUpdate(S, canvas.scene), upd = extra ? { ...mine, ...extra } : mine;
   if ( !Object.keys(upd).length ) return;                            // nothing changed: no write
   savesInFlight++;
-  try { await canvas.scene.update(upd); } finally { savesInFlight = Math.max(0, savesInFlight - 1); }
+  try { await canvas.scene.update(upd); Store.committed(St, mine); } finally { savesInFlight = Math.max(0, savesInFlight - 1); }
   if ( Store.snapshotIn(upd) ) integrity(canvas.scene);               // a drop nobody asked for: say it (the snapshot is in the scene)
 }
 

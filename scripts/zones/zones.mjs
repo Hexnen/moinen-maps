@@ -22,6 +22,7 @@ import * as DestMod from "../destruction/destruction.mjs";
 import { interactApi, registerInteract } from "./interact.mjs";
 import { boardApi, registerBoard, flashToken } from "./board.mjs";
 import { methodOf, byHandOf } from "./room.mjs";
+import { saveGate } from "../own-write.mjs";
 
 /**
  * Zones of the open scene. The GM draws loose pencil lines (scripts/zones/editor.mjs); every area the lines close off is a zone
@@ -410,6 +411,7 @@ function onCanvasReady() {
 function teardown() {
   flushSave();
   clearTimeout(saveTimer); saveTimer = 0;
+  saves.reset();
   Editor.teardown();
   canvas.app?.view?.removeEventListener("pointermove", onHoverMove);
   canvas.app?.view?.removeEventListener("pointerleave", onHoverLeave);
@@ -423,15 +425,23 @@ function teardown() {
   undo.length = redo.length = 0;
 }
 
-function onUpdateScene(scene, changed, _o, userId) {
+function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id || !S ) return;
   const f = changed.flags?.[MODULE_ID];
   if ( !f || !(Model.FLAG in f || `-=${Model.FLAG}` in f) ) return;
-  if ( userId === game.user.id ) return;
+  // our own save is known by THIS page's tag, not by the user id: the same GM in a second tab has the same id, its saves were never
+  // read here and our next save (the whole set) wrote the stale one over them. An edit of ours still waiting for its save (or on its
+  // way) is kept; the scene is read once it is back (own-write.mjs).
+  if ( saves.echo(options) !== "load" ) return;
+  reloadZones(scene);
+}
+function reloadZones(scene = canvas.scene) {
+  if ( !scene || !S ) return;
   S = Model.load(scene);
   lastSaved = JSON.stringify(Model.encode(S));
   rebuild(); refresh(); tell("loaded"); announce("sync");
 }
+const saves = saveGate({ reload: () => reloadZones(), waiting: () => !!saveTimer });
 
 /* ---------------------------------------------------------------- editing (GM) */
 
@@ -582,10 +592,10 @@ export async function save() {
   const scene = game.scenes.get(saveSceneId) ?? canvas.scene;
   if ( !scene ) return;
   const payload = Model.encode(S), text = JSON.stringify(payload);
-  if ( text === lastSaved ) return;
+  if ( text === lastSaved ) { saves.idle(); return; }
   lastSaved = text;
   // (keys the set no longer has - the last door record, the last zone state - are deleted, not left to the merge: Model.saveUpdate)
-  try { await scene.update(Model.saveUpdate(S, scene)); }
+  try { await saves.send(scene, Model.saveUpdate(S, scene)); }
   catch ( err ) { lastSaved = ""; console.warn(`${MODULE_ID} | could not save the zones`, err); }
 }
 

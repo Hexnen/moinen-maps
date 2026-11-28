@@ -436,6 +436,9 @@ class Rig {
     startTicker();
   }
 
+  /** Stop the running effect without its end callback (the cracks and the token's own children come back as #endFx leaves them). */
+  cutFx() { if ( !this.fx ) return; this.fx.onEnd = null; this.#endFx(true); }
+
   #endFx(cut = false) {
     const fx = this.fx; this.fx = null;
     if ( this.crackBox && !this.crackBox.destroyed ) this.crackBox.destroy({ children: true });
@@ -774,7 +777,7 @@ function syncDeath(token, animate, delay = 0) {
   // alive
   if ( !rig ) return;
   if ( change === "revive" && animate && c.revive === "stand" && (rig.corpse || rig.fx?.kind === "death") && mayAnimate(token, c) ) return reviveFx(token, c);
-  if ( rig.fx?.kind === "death" ) rig.fx = null;
+  if ( rig.fx?.kind === "death" ) rig.cutFx();   // not just dropped: its cracks and the hidden children must come back
   rig.corpse = null;
 }
 

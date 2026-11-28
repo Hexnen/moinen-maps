@@ -1950,6 +1950,9 @@ export class FireArt extends PIXI.Container {
     if ( !own ) this.smoke.parent?.removeChild(this.smoke);
     if ( !ownF ) this.front.parent?.removeChild(this.front);
     for ( const g of new Set([this.pass, this.fuelPass, this.embPass, this.tilePass, this.occPass, this.ground, this.show, this.glow, this.smoke, this.front].map((m) => m.geometry)) ) g?.destroy();
+    // (the rain damper, rain-damp.mjs, is a child of fuelPass with its own geometry: fuelPass.destroy() only unparents it)
+    if ( this.wxDamper && !this.wxDamper.destroyed ) { this.wxDamper.geometry?.destroy(); this.wxDamper.destroy(); }
+    this.wxDamper = null;
     this.passS.destroy(); this.pass.destroy(); this.fuelPass.destroy(); this.embPass.destroy(); this.tilePass.destroy(); this.occPass.destroy(); this.glow.destroy();
     if ( !own ) this.smoke.destroy();
     if ( !ownF ) this.front.destroy();

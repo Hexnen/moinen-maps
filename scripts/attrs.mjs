@@ -96,14 +96,21 @@ function diffAndFire(districtId, before, after) {
 /** Normalise raw editor rows the way they will be stored (used for the live preview as well as for saving). */
 export const cleanAttrs = (attrs) => attrs.map((a) => ({ id: a.id || foundry.utils.randomID(), name: norm(a.name), value: toNum(a.value), players: !!a.players })).filter((a) => a.name);
 
-/** Replace the complete attribute list of one district (GM only). Updates the hidden store, then publishes the player-visible subset. */
+/**
+ * Replace the complete attribute list of one district (GM only). Updates the hidden store, then publishes the player-visible subset.
+ * `attrs` the new list, or a function (the list as it stands when this write's turn comes, a copy) -> the new list (null: no write):
+ * an edit of ONE value must be read inside the queue, or two quick edits (two steps, a chip typed then another stepped) build their
+ * lists from the same old store and the second writes the first one's change away.
+ */
 export function writeAttrs(districtId, attrs) {
   if ( !game.user.isGM ) return Promise.resolve(false);
   return queued(async () => {
     const scene = canvas.scene, d = districtById(districtId);
     if ( !scene || !d ) return false;
     const before = attrsOf(d).map((a) => ({ ...a }));
-    const clean = attrs.map((a) => ({ id: a.id || foundry.utils.randomID(), name: norm(a.name), value: toNum(a.value), players: !!a.players })).filter((a) => a.name);
+    const next = typeof attrs === "function" ? attrs(before.map((a) => ({ ...a }))) : attrs;
+    if ( !Array.isArray(next) ) return false;
+    const clean = next.map((a) => ({ id: a.id || foundry.utils.randomID(), name: norm(a.name), value: toNum(a.value), players: !!a.players })).filter((a) => a.name);
     if ( JSON.stringify(before) === JSON.stringify(clean) ) return true;
     const store = await ensureStore();
     await store.update({ [`flags.${MODULE_ID}.store.${scene.id}.${districtId}`]: clean });
@@ -128,15 +135,13 @@ export function pruneStore(list, scene = canvas.scene) {
 
 /** Set one attribute's value by id (the panel stepper). */
 export function setAttrById(districtId, attrId, value) {
-  const d = districtById(districtId); if ( !d ) return Promise.resolve(false);
-  const all = attrsOf(d).map((a) => ({ ...a }));
-  const a = all.find((x) => x.id === attrId); if ( !a ) return Promise.resolve(false);
-  a.value = toNum(value);
-  return writeAttrs(districtId, all);
+  if ( !districtById(districtId) ) return Promise.resolve(false);
+  return writeAttrs(districtId, (all) => { const a = all.find((x) => x.id === attrId); if ( !a ) return null; a.value = toNum(value); return all; });
 }
+/** Step one attribute's value by id: read when its write's turn comes (two quick steps add up). */
 export const stepAttrById = (districtId, attrId, delta) => {
-  const a = attrsOf(districtById(districtId)).find((x) => x.id === attrId);
-  return setAttrById(districtId, attrId, round((a?.value ?? 0) + delta));
+  if ( !districtById(districtId) ) return Promise.resolve(false);
+  return writeAttrs(districtId, (all) => { const a = all.find((x) => x.id === attrId); if ( !a ) return null; a.value = toNum(round((a.value ?? 0) + delta)); return all; });
 };
 
 /* ------------------------------------------------------------------ public API (macros, other modules) */
@@ -158,15 +163,27 @@ export const api = {
     if ( !game.user.isGM ) { console.warn(`${MODULE_ID} | setAttr is GM only`); return null; }
     const d = districtById(districtId), nm = norm(name);
     if ( !d || !nm ) return null;
-    const all = attrsOf(d).map((a) => ({ ...a })), cur = all.find((a) => sameName(a.name, nm));
-    if ( cur ) { cur.value = toNum(value); if ( players !== undefined ) cur.players = !!players; }
-    else all.push({ id: foundry.utils.randomID(), name: nm, value: toNum(value), players: !!players });
-    return (await writeAttrs(districtId, all)) ? toNum(value) : null;
+    return (await writeAttrs(districtId, (all) => {
+      const cur = all.find((a) => sameName(a.name, nm));
+      if ( cur ) { cur.value = toNum(value); if ( players !== undefined ) cur.players = !!players; }
+      else all.push({ id: foundry.utils.randomID(), name: nm, value: toNum(value), players: !!players });
+      return all;
+    })) ? toNum(value) : null;
   },
-  /** Add `delta` to an attribute (a missing or empty one counts as 0). GM only. Resolves to the new value. */
+  /** Add `delta` to an attribute (a missing or empty one counts as 0). GM only. Resolves to the new value. Read inside the write queue:
+   *  two calls without await both count. */
   async addToAttr(districtId, name, delta) {
-    const cur = api.getAttr(districtId, name);
-    return api.setAttr(districtId, name, round((cur ?? 0) + Number(delta)));
+    if ( !game.user.isGM ) { console.warn(`${MODULE_ID} | addToAttr is GM only`); return null; }
+    const d = districtById(districtId), nm = norm(name);
+    if ( !d || !nm ) return null;
+    let out = null;
+    const ok = await writeAttrs(districtId, (all) => {
+      const cur = all.find((a) => sameName(a.name, nm)), v = toNum(round((cur?.value ?? 0) + Number(delta)));
+      if ( cur ) cur.value = v; else all.push({ id: foundry.utils.randomID(), name: nm, value: v, players: false });
+      out = v;
+      return all;
+    });
+    return ok ? out : null;
   }
 };
 

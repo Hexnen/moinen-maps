@@ -297,10 +297,10 @@ class Carry {
     this.moved = true;
     const doc = this.doc, scene = doc?.parent;
     if ( !game.user.isGM || !scene?.tokens?.has(doc.id) ) return;
-    const ups = [{ _id: doc.id, x: this.tk.x1, y: this.tk.y1, action: "displace" }];
-    for ( const h of this.hits ?? [] ) { if ( pushable(scene, h) ) ups.push({ _id: h.id, x: h.x1, y: h.y1, action: "displace" }); else stats.skipped++; }
+    const ups = [{ _id: doc.id, x: this.tk.x1, y: this.tk.y1 }];
+    for ( const h of this.hits ?? [] ) { if ( pushable(scene, h) ) ups.push({ _id: h.id, x: h.x1, y: h.y1 }); else stats.skipped++; }
     stats.moved++;
-    Promise.resolve(scene.updateEmbeddedDocuments("Token", ups, { animate: false, diff: false })).catch((err) => { stats.unmoved++; console.warn("moinen-maps | carry: the token did not move", err); }).finally(() => PENDING.delete(this.objId));
+    Promise.resolve(scene.updateEmbeddedDocuments("Token", ups, displaceOpts(ups))).catch((err) => { stats.unmoved++; console.warn("moinen-maps | carry: the token did not move", err); }).finally(() => PENDING.delete(this.objId));
   }
 
   /** `commit`: the carry ran its course (or the scene went away): a pending real move is made first. */
@@ -373,6 +373,15 @@ export const started = (objId) => SEEN.has(objId);
 export function cancelAll() { for ( const c of [...ACTIVE.values()] ) c.end(false); SEEN.clear(); PENDING.clear(); }
 
 /**
+ * The update options of a carry / plough / undo move: each token's move is a DISPLACEMENT (Foundry v14 reads the movement action only
+ * from options.movement[id].waypoints - an `action` key in the change itself is dropped, and the move counted as the token's own walk
+ * in its movement history and costs).
+ */
+function displaceOpts(ups) {
+  return { animate: false, diff: false, movement: Object.fromEntries(ups.map((u) => [u._id, { waypoints: [{ x: u.x, y: u.y, action: "displace" }] }])) };
+}
+
+/**
  * Undo of a stroke (GM): the carry stops and every token that is still where the stroke took it (the carried one and the ploughed ones)
  * goes back to its start, in one batched update. A token the GM moved meanwhile, or that is gone, stays.
  */
@@ -382,10 +391,10 @@ export function undo(tk, objId) {
   const scene = canvas.scene; if ( !scene ) return false;
   const ups = [], at = (d, x, y) => Math.abs(d.x - x) <= 2 && Math.abs(d.y - y) <= 2;
   const doc = scene.tokens.get(tk.id);
-  if ( doc && at(doc, tk.x1, tk.y1) ) ups.push({ _id: doc.id, x: tk.x0, y: tk.y0, action: "displace" });
-  for ( const h of X.hitsOf(tk) ) { const d = scene.tokens.get(h.id); if ( d && !d.locked && at(d, h.x1, h.y1) && !dragged(d.object) ) ups.push({ _id: d.id, x: h.x0, y: h.y0, action: "displace" }); }
+  if ( doc && at(doc, tk.x1, tk.y1) ) ups.push({ _id: doc.id, x: tk.x0, y: tk.y0 });
+  for ( const h of X.hitsOf(tk) ) { const d = scene.tokens.get(h.id); if ( d && !d.locked && at(d, h.x1, h.y1) && !dragged(d.object) ) ups.push({ _id: d.id, x: h.x0, y: h.y0 }); }
   if ( !ups.length ) return false;
-  scene.updateEmbeddedDocuments("Token", ups, { animate: false, diff: false }).catch((err) => console.warn("moinen-maps | carry: undo", err));
+  scene.updateEmbeddedDocuments("Token", ups, displaceOpts(ups)).catch((err) => console.warn("moinen-maps | carry: undo", err));
   return true;
 }
 

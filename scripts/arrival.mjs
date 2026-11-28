@@ -37,7 +37,15 @@ const providers = [];
 /** A layer names the programs it will draw a scene with: `fn(scene)` -> Program[] (or a promise of them); called at canvasInit. */
 export function arrivalPrograms(fn) { providers.push(fn); }
 
-let life = 0, held = false, holdT0 = 0, initT0 = 0, last = null;
+let life = 0, held = false, holdT0 = 0, initT0 = 0, last = null, skips = 0;
+
+/**
+ * A pass skipped by the hold is skipped SILENTLY for its caller: a one-shot baker (the destruction band cache draws a band once and keeps
+ * it) would keep a blank texture. Such a baker reads `arrivalSkips()` around its draw and, when it moved, draws again once the hold is
+ * over (`arrivalHeld()` false). A per-frame pass needs nothing: its next frame draws.
+ */
+export const arrivalSkips = () => skips;
+export const arrivalHeld = () => held;
 
 /** The renderer's display render of the stage is skipped while holding (render-texture renders - a layer's own passes - are not). */
 function hookRender() {
@@ -49,7 +57,7 @@ function hookRender() {
       if ( obj === canvas.stage && !rt ) { if ( last ) last.skipped++; return; }
       // a layer's own pass (into its render texture) that would draw with a program still linking in the background: not now - PIXI
       // would wait for that link in this frame (seconds on a cold cache: a lens pass held one frame 4.5 s); nothing is shown meanwhile
-      if ( obj !== canvas.stage && usesWarming(obj) ) { if ( last ) last.passSkipped++; return; }
+      if ( obj !== canvas.stage && usesWarming(obj) ) { skips++; if ( last ) last.passSkipped++; return; }
     }
     return render.call(this, obj, options, ...rest);
   };

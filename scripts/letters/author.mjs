@@ -92,10 +92,14 @@ export function makeStyles() {
   /* LOOK: two built-in styles name the engine's lettering traditions (design.mjs STYLES): the book's own and the general comic one */
   /* LOOK2: "expressive" = the legacy look from before the Invincible pass (frozen; the same hand as "comic") */
   const table = { invincible: { label: "Invincible", look: { style: "invincible" } }, comic: { label: "Comic", look: { style: "comic" } }, expressive: { label: "Expressive", look: { style: "expressive" } } };
+  /* BUGFIX3: the built-ins are neither replaced nor removed (a Designer save or delete of one wiped it for the whole table) */
+  const BUILTIN = new Set(Object.keys(table));
   return {
     table,
+    builtin: (name) => BUILTIN.has(name),
     register(name, style) {
       if ( typeof name !== "string" || !STYLE_NAME.test(name) || RESERVED.has(name) ) throw new Error(`LETR | style name "${name}"`);
+      if ( BUILTIN.has(name) ) throw new Error(`LETR | "${name}" is a built-in style: save it under another name`);
       const s = cleanStyle(style);
       if ( !s ) throw new Error(`LETR | style "${name}": give an object`);
       if ( s.mood && s.mood !== "auto" && !Object.hasOwn(MOODS, s.mood) ) throw new Error(`LETR | style "${name}": unknown mood "${s.mood}"`);
@@ -104,12 +108,12 @@ export function makeStyles() {
       table[name] = s;
       return name;
     },
-    remove(name) { const had = Object.hasOwn(table, name); delete table[name]; return had; },
-    list() { return Object.entries(table).map(([name, s]) => ({ name, ...s })); },
+    remove(name) { if ( BUILTIN.has(name) ) return false; const had = Object.hasOwn(table, name); delete table[name]; return had; },
+    list() { return Object.entries(table).map(([name, s]) => ({ name, ...s, ...(BUILTIN.has(name) ? { builtin: true } : {}) })); },
     get(name) { return Object.hasOwn(table, name) ? table[name] : null; },
     /* replace the styles that came from the world setting (the others, registered by code, stay) */
     syncWorld(obj, fromWorld) {
-      for ( const n of fromWorld ) if ( !obj?.[n] ) delete table[n];
+      for ( const n of fromWorld ) if ( !obj?.[n] && !BUILTIN.has(n) ) delete table[n];
       fromWorld.clear();
       for ( const [n, s] of Object.entries(obj ?? {}) ) { try { this.register(n, s); fromWorld.add(n); } catch ( e ) { console.warn(e.message); } }
     }

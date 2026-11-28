@@ -298,6 +298,7 @@ async function saveStyle(name, style) {
 }
 async function deleteStyle(name) {
   if ( !game.user.isGM ) throw new Error(`${LOG} only a GM deletes world styles`);
+  if ( state.styles.builtin(name) ) return;   // a built-in style is never deleted
   const all = { ...(game.settings.get(NS, "styles") ?? {}) };
   delete all[name];
   await game.settings.set(NS, "styles", all);

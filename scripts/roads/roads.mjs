@@ -10,6 +10,7 @@ import { destroyTextures } from "./art.mjs";
 import * as Editor from "./editor.mjs";
 import { openRoadsPanel, mountRoadControls } from "./panel.mjs";
 import { roadsSection } from "./section.mjs";
+import { saveGate } from "../own-write.mjs";
 
 /**
  * Roads of the open scene: loads them from the scene flag, shows the baked roads and the traffic, takes the GM's edits (undo,
@@ -78,6 +79,7 @@ function onCanvasReady() {
 function teardown() {
   flushSave();                                   // before R goes: an edit made just before leaving the scene is not lost
   clearTimeout(saveTimer); saveTimer = 0;
+  saves.reset();
   Editor.teardown();
   display?.destroy(); traffic?.destroy();
   destroyTextures();                // after the cars that used them (the next scene makes them again when it needs them)
@@ -85,16 +87,25 @@ function teardown() {
   undo.length = redo.length = 0;
 }
 
-function onUpdateScene(scene, changed, _options, userId) {
+function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id || !R ) return;
   const f = changed.flags?.[MODULE_ID];
   if ( !f || !(Model.FLAG in f || `-=${Model.FLAG}` in f) ) return;
-  if ( userId === game.user.id ) return;          // our own save: already shown
+  // our own save: already shown. Known by THIS page's tag, not by the user id: the same GM on a second client (a tablet, another tab)
+  // has the same id, and its save was taken for ours, never read here, and deleted by our next save (own-write.mjs). An edit of ours
+  // still waiting for its save (or on its way) is kept; the scene is read once it is back.
+  if ( saves.echo(options) !== "load" ) return;
+  reloadRoads(scene);
+}
+
+function reloadRoads(scene = canvas.scene) {
+  if ( !scene || !R ) return;
   R = Model.load(scene);
   lastSaved = JSON.stringify(Model.encode(R));
   apply();
   tell("loaded");
 }
+const saves = saveGate({ reload: () => reloadRoads(), waiting: () => !!saveTimer });
 
 /** Show what changed since the last time: the baked roads, the traffic network, or only the cars' look. */
 function apply() {
@@ -211,10 +222,10 @@ export async function save() {
   const scene = game.scenes.get(saveSceneId) ?? canvas.scene;
   if ( !scene ) return;
   const payload = Model.encode(R), text = JSON.stringify(payload);
-  if ( text === lastSaved ) return;
+  if ( text === lastSaved ) { saves.idle(); return; }
   lastSaved = text;
   // (put: the stored object is REPLACED - a key the new value lacks is deleted, not kept by the merge; flag-diff.mjs)
-  try { await scene.update(put({}, `flags.${MODULE_ID}.${Model.FLAG}`, scene.flags?.[MODULE_ID]?.[Model.FLAG], payload)); }
+  try { await saves.send(scene, put({}, `flags.${MODULE_ID}.${Model.FLAG}`, scene.flags?.[MODULE_ID]?.[Model.FLAG], payload)); }
   catch ( err ) { lastSaved = ""; console.warn(`${MODULE_ID} | could not save the roads`, err); }
 }
 

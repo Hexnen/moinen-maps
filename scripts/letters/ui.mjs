@@ -102,7 +102,7 @@ class Designer extends ApplicationV2 {
           <button type="button" class="letr-ib" data-action="drawWord" data-el="draw" data-tooltip="${esc(T("Designer.DrawWord"))}" aria-label="${esc(T("Designer.DrawWord"))}"${f.kind ? "" : " disabled"}><i class="fa-solid fa-shuffle"></i></button></div>
         <div class="letr-row letr-style-row"><label>${esc(T("Designer.Style"))}</label>${sel("style", styles.map((s) => [s.name, s.label ?? s.name]), f.style, T("Designer.StyleNone"))}
           <button type="button" class="letr-ib" data-action="saveStyle" data-tooltip="${esc(T("Designer.SaveStyleHint"))}" aria-label="${esc(T("Designer.SaveStyle"))}"><i class="fa-solid fa-floppy-disk"></i></button>
-          <button type="button" class="letr-ib letr-danger" data-action="deleteStyle" data-el="delstyle" data-tooltip="${esc(T("Designer.DeleteStyle"))}" aria-label="${esc(T("Designer.DeleteStyle"))}"${f.style ? "" : " disabled"}><i class="fa-solid fa-trash"></i></button></div>
+          <button type="button" class="letr-ib letr-danger" data-action="deleteStyle" data-el="delstyle" data-tooltip="${esc(T("Designer.DeleteStyle"))}" aria-label="${esc(T("Designer.DeleteStyle"))}"${f.style && !L.styles().find((s) => s.name === f.style)?.builtin ? "" : " disabled"}><i class="fa-solid fa-trash"></i></button></div>
         <fieldset><legend>${esc(T("Designer.Sound"))}</legend>
           <div class="letr-row"><label>${esc(T("Designer.Mood"))}</label>${sel("mood", MOOD_IDS.map((m) => [m, moodLabel(m)]), f.mood, null).replace("<select name=\"mood\">", `<select name="mood"><option value="auto"${f.mood === "auto" ? " selected" : ""}>${esc(moodLabel("auto"))}</option>`)}</div>
           <label class="letr-check"><input type="checkbox" name="own"${f.own ? " checked" : ""}> ${esc(T("Designer.OwnSound"))}</label>
@@ -210,7 +210,7 @@ class Designer extends ApplicationV2 {
     else if ( ["tempo", "magnitude", "scale"].includes(n) ) f[n] = Number(t.value);
     else if ( n === "space" ) { if ( !t.checked ) return; f.space = t.value; this.$("layer").innerHTML = this.layerSelect(); }
     else if ( n === "kind" ) { f.kind = t.value; this.$("draw").disabled = !f.kind; if ( f.kind ) return this.drawWord(); return; }
-    else if ( n === "style" ) { f.style = t.value; this.$("delstyle").disabled = !f.style; this.applyStyle(t.value); }
+    else if ( n === "style" ) { f.style = t.value; this.$("delstyle").disabled = !f.style || !!this.L.styles().find((s) => s.name === f.style)?.builtin; this.applyStyle(t.value); }
     else f[n] = t.value;
     const out = t.closest(".letr-range")?.querySelector("output"); if ( out ) out.textContent = fmt(t.value);
     clearTimeout(this.rt); this.rt = setTimeout(() => this.replan(), n === "text" ? 120 : 40);
@@ -354,7 +354,7 @@ class Designer extends ApplicationV2 {
     ui.notifications.info(T("Designer.Sent"));
   }
   static async #saveStyle() {
-    const cur = this.f.style;
+    const cur = this.L.styles().find((s) => s.name === this.f.style)?.builtin ? "" : this.f.style;   // a built-in is not saved over
     const r = await DialogV2.prompt({
       window: { title: T("Designer.SaveStyle"), icon: "fa-solid fa-floppy-disk" }, classes: ["letr-app", "letr-dialog"],
       content: `<div class="letr-dlg"><label>${esc(T("Designer.StyleName"))}<input type="text" name="name" value="${esc(cur || (this.f.text || T("Designer.Untitled")).slice(0, 40))}" maxlength="48" autofocus required></label>

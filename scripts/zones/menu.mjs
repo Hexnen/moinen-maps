@@ -49,11 +49,13 @@ export function open(client, at) {
   el = document.createElement("div");
   el.className = "mm-z-menu";
   document.body.append(el);
+  // (this menu's own element: a write that answers after the menu was closed or another one opened must not draw into that one)
+  const mine = el;
   let which = border ? "border" : "zone";
   const here = () => Zones.borderAt(at.x, at.y, tol);
   const bkey = () => { const q = here(); return q ? [q.a, q.b] : null; };
   const draw = (w = which) => {
-    if ( !el ) return;
+    if ( !el || el !== mine ) return;
     which = w;
     // (the control in hand keeps the focus through a redraw)
     const f = document.activeElement, sel = f && el.contains(f) ? f.dataset.focus ?? null : null;

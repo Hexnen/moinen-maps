@@ -282,6 +282,19 @@ function endStroke() {
   host.edited(s.box, { buf, a: s.first, b: s.last, path: s.path, erase: mode === "erase", type: brush().type, cause: brush().cause, carry });
 }
 
+/** Escape: the stroke being painted is dropped - nothing stored, the pixels it painted put back, a grabbed token let go. */
+function cancelStroke() {
+  if ( !stroke ) return;
+  const s = stroke; stroke = null;
+  if ( s.grab ) Front.release(s.grab.id, "grab", 0);
+  const S = host?.state();
+  if ( S && s.box && s.before?.length === S.mask.length ) {
+    const W = S.mw;
+    for ( let y = s.box.y0; y <= s.box.y1; y++ ) for ( let x = s.box.x0; x <= s.box.x1; x++ ) { const i = y * W + x; S.mask[i] = s.before[i]; }
+    paintOverlay(s.box);
+  }
+}
+
 /** Undo: the last stroke object goes, nothing else changes. */
 function undoStroke() {
   if ( stroke ) return;
@@ -321,7 +334,7 @@ export function onCanvasReady() {
       const k = e.key.toLowerCase();
       if ( (e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "y") && (mode || ours) ) { e.preventDefault(); e.stopPropagation(); if ( k === "y" || e.shiftKey ) redoStroke(); else undoStroke(); return; }
       if ( !mode ) return;
-      if ( e.key === "Escape" && stroke ) { e.preventDefault(); e.stopPropagation(); endStroke(); }
+      if ( e.key === "Escape" && stroke ) { e.preventDefault(); e.stopPropagation(); cancelStroke(); }
       else if ( !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "[" || e.key === "]") ) {
         e.preventDefault(); e.stopPropagation();
         const v = clamp(brush().size + (e.key === "]" ? 0.25 : -0.25), 0.25, 10);

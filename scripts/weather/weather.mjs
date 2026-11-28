@@ -21,6 +21,7 @@ import * as SM from "./storm-model.mjs";
 import { StormDisplay, stormPrograms } from "./storm.mjs";
 import { LOOK_KEY, LOOKS, DEFAULT_LOOK, cleanLook } from "./lens-look.mjs";
 import * as LookUI from "./lens-look-ui.mjs";
+import { saveGate } from "../own-write.mjs";
 
 /**
  * WEATHER, the engine: the scene's weather flag (model.mjs), the display (display.mjs) and the lens (lens.mjs), the GM's changes
@@ -90,6 +91,11 @@ function load(scene = canvas.scene) {
   P = M.cleanParams(scene?.flags?.[MODULE_ID]?.[M.FLAG]);
 }
 
+// This page's saves in flight (own-write.mjs): the echo of an earlier save (or another client's save) arriving while a later save of
+// ours is still on its way must not reset P to the scene, which does not hold that later save yet - the next edit would be built on
+// the older P and its save (put: arrays replaced) would drop the change in flight for good. The scene is read once the last is back.
+const saves = saveGate({ reload: () => { if ( !canvas.scene ) return; const stormWas = !!P.storm?.on; load(); refresh(); if ( P.storm?.on && !stormWas ) prewarm(); tell("changed"); } });
+
 function onCanvasReady() {
   teardown();
   if ( !canvas.scene ) return;
@@ -144,12 +150,15 @@ export function teardown() {
   lastState = null;
   wetCache = { t: -1, v: null }; wetSince = null;
   clearInterval(outTimer); outTimer = 0;
+  saves.reset();
 }
 
-function onUpdateScene(scene, changed) {
+function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed?.flags?.[MODULE_ID]; if ( !f ) return;
   if ( ![M.FLAG, `-=${M.FLAG}`, VIEW_FLAG, `-=${VIEW_FLAG}`].some((k) => k in f) ) return;
+  // (a later save of this page is still on its way: read the scene once it is back - own-write.mjs)
+  if ( saves.echo(options) === "keep" ) return;
   const stormWas = !!P.storm?.on;
   load(scene);
   refresh();
@@ -387,7 +396,9 @@ function fireOutCheck(now = sharedNow()) {
   if ( !P.fire.out || !P.on || game.users?.activeGM !== game.user ) { wetSince = null; return; }
   const w = M.fireWet(M.resolve(P, now));
   if ( !Number.isFinite(w.outAfter) ) { wetSince = null; return; }
-  wetSince ??= now;
+  // (since when it has rained hard enough, read from the weather's own timeline the first time - not from when this client began to
+  // look: a GM who comes back to the scene, or a new active GM, does not start the wait again)
+  wetSince ??= wetStart(now, w.outAfter * 1000);
   if ( now - wetSince < w.outAfter * 1000 ) return;
   wetSince = null;
   const F = moduleApi.fire; if ( !F?.list ) return;
@@ -395,6 +406,17 @@ function fireOutCheck(now = sharedNow()) {
   // caught yet (q ahead) is left alone - the next check after it catches puts it out
   const ids = F.list().filter((x) => x.k === "fire" && !(x.q > now)).map((x) => x.id);
   if ( ids.length ) F.remove(ids);
+}
+
+/** The start of the wet spell that holds at `now`, looked back on the timeline in 1 s steps (at most `upTo` ms back). */
+function wetStart(now, upTo) {
+  let t = now;
+  for ( let back = 1000; back <= upTo + 1000; back += 1000 ) {
+    const at = now - back;
+    if ( !Number.isFinite(M.fireWet(M.resolve(P, at)).outAfter) ) break;
+    t = at;
+  }
+  return t;
 }
 
 /** At most 12 times a second (the display's ticker): the state moves along the timeline. */
@@ -467,7 +489,7 @@ function shelterSoon() {
 
 async function write(upd) {
   if ( !game.user.isGM || !canvas.scene ) return false;
-  try { await canvas.scene.update(upd); return true; } catch ( err ) { console.warn(`${MODULE_ID} | weather: could not save`, err); return false; }
+  try { await saves.send(canvas.scene, upd); return true; } catch ( err ) { console.warn(`${MODULE_ID} | weather: could not save`, err); return false; }
 }
 const flagKey = `flags.${MODULE_ID}.${M.FLAG}`;
 // (the stored params are REPLACED: a base without the drift or an effect the old one had, a storm gone - deleted, not kept by the merge)
@@ -493,7 +515,9 @@ export function dryNow() {
   const now = Math.round(sharedNow());
   const started = P.keys.filter((k) => k.t <= now), later = P.keys.filter((k) => k.t > now), keep = started[started.length - 1];
   const from = keep ? M.stateAt(P, keep.t) : M.stateAt(P, now);
-  P = M.cleanParams({ ...P, keys: [...(keep ? [keep] : []), ...later], base: { t: now, fx: from.fx, wind: from.wind, wet: 0, cover: 0 } });
+  // (the cloud drift built up so far goes into the new base, as withKey's fold does: else the clouds jump back to drift 0 on every client)
+  const drift = M.cloudDrift(P, now);
+  P = M.cleanParams({ ...P, keys: [...(keep ? [keep] : []), ...later], base: { t: now, fx: from.fx, wind: from.wind, wet: 0, cover: 0, drift } });
   refresh(); tell("changed");
   save();
 }

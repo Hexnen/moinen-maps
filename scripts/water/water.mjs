@@ -11,6 +11,7 @@ import * as Reveal from "../net/reveal.mjs";
 import "../net/preload.mjs";   // reads a scene's chunks ahead (canvasInit) and warms the codec workers
 import { CODES } from "./codes-table.mjs";
 import * as Progress from "../progress.mjs";
+import { saveGate } from "../own-write.mjs";
 
 /**
  * The water of the open scene: loads its masks and settings from the scene flag, bakes them in the worker, plays the result, and
@@ -62,18 +63,37 @@ export function teardown() {
   publishBackoff = 0; publishRetryAt = 0;        // a failed upload on the last scene does not hold up the next one
   display?.destroy(); display = null;
   S = null; status.baking = false; status.progress = 0; status.error = "";
+  saves.reset();
   // the worker is let go as after a bake (never just kept: a scene without water never calls releaseWorker again); a bake on the
   // next scene clears this timer and keeps it
   releaseWorker();
 }
 
-/** Another client saved the water: take it over. */
-export async function onUpdateScene(scene, changed, options, userId) {
-  if ( scene.id !== canvas.scene?.id || userId === game.user.id ) return;
+/**
+ * Another client saved the water: take it over. This page's own saves are known by its tag, not by the user id (the same GM on a
+ * second client has the same id: its saves were never read here, and our next save wrote the stale masks back over them); an edit of
+ * ours still waiting for its save (or on its way) is kept, and the scene read once it is back (own-write.mjs).
+ */
+export async function onUpdateScene(scene, changed, options) {
+  if ( scene.id !== canvas.scene?.id ) return;
   if ( !foundry.utils.hasProperty(changed, `flags.${MODULE_ID}.${Model.FLAG}`) ) return;
+  if ( saves.echo(options) !== "load" ) return;
+  await reloadWater(scene);
+}
+async function reloadWater(scene = canvas.scene) {
+  if ( !scene ) return;
   S = Model.load(scene);
-  if ( S?.enabled && Model.hasPaint(S) ) { await start(); } else { display?.clear(); }
+  if ( S?.enabled && Model.hasPaint(S) ) { await start(); } else { stopBake(); display?.clear(); }
   tell("loaded");
+}
+const saves = saveGate({ reload: () => { reloadWater().catch((err) => console.warn(`${MODULE_ID} | water reload`, err)); }, waiting: () => !!saveTimer });
+
+/** The water is off (or gone): a bake still running is cut off and what it held ends with it (its status, its progress job, the worker). */
+function stopBake() {
+  gen++;
+  if ( status.baking ) { status.baking = false; status.progress = 0; tell("status"); }
+  if ( Progress.current("water") ) Progress.end("water", false);
+  releaseWorker();
 }
 
 async function start() {
@@ -132,7 +152,7 @@ function schedulePublish(key, bake) {
       const baked = await publishBake(scene.id, key, bake);
       // the upload belongs to that scene even when we have left it; the bake counts as published only once the flag is written (set
       // before the write, a failed write left S.baked matching the key and every retry returned at once: the players baked for ever)
-      await scene.update(put({}, `flags.${MODULE_ID}.${Model.FLAG}.baked`, scene.flags?.[MODULE_ID]?.[Model.FLAG]?.baked, baked));
+      await saves.send(scene, put({}, `flags.${MODULE_ID}.${Model.FLAG}.baked`, scene.flags?.[MODULE_ID]?.[Model.FLAG]?.baked, baked));
       if ( my === life && S ) S.baked = baked;
       publishBackoff = 0; publishRetryAt = 0;
       scheduleGc(scene.id);                                      // tiles no manifest names any more go, much later
@@ -271,7 +291,8 @@ export async function rebake({ awaitPublish = true } = {}) {
       onFrame: (i, levels) => { if ( my === gen ) { display.addFrame(i, levels); frames[i - 1] = levels; fr?.set(i); pj.stage("MOINENMAPS.Prog.st.waterFrames", { done: i, total: nFrames }); } },
       onProgress: (p) => { if ( my === gen ) { status.progress = p; tell("status"); } }
     });
-    if ( my !== gen || res?.superseded ) return;
+    // (cut off - the water switched off, a newer bake, a scene change: the job this bake opened ends with it, if it is still its)
+    if ( my !== gen || res?.superseded ) { if ( Progress.current("water") === pj ) Progress.end("water", false); return; }
     if ( res?.empty ) display?.clear();
     else {
       display?.commit();
@@ -353,7 +374,7 @@ export async function colorsFrom(hex, hue, sat, range) {
 export function setEnabled(on) {
   if ( !S ) return;
   S.enabled = !!on;
-  if ( on ) start(); else { gen++; display?.clear(); }
+  if ( on ) start(); else { stopBake(); display?.clear(); }
   scheduleSave(); tell("params");
 }
 
@@ -388,12 +409,13 @@ function flushSave() {
   if ( !saveTimer || !S || !game.user.isGM ) return;
   const scene = game.scenes.get(saveSceneId);
   const upd = scene && Model.flagUpdate(S, scene);
-  if ( upd && Object.keys(upd).length ) scene.update(upd).catch((err) => console.warn(`${MODULE_ID} | could not save the water`, err));
+  if ( upd && Object.keys(upd).length ) saves.send(scene, upd).catch((err) => console.warn(`${MODULE_ID} | could not save the water`, err));
 }
 
 export async function save() {
   if ( !S || !game.user.isGM || !canvas.scene ) return;
   const scene = canvas.scene;
   const upd = Model.flagUpdate(S, scene);
-  if ( Object.keys(upd).length ) await scene.update(upd);           // only the changed masks and fields; nothing changed, no write
+  if ( Object.keys(upd).length ) await saves.send(scene, upd);      // only the changed masks and fields; nothing changed, no write
+  else saves.idle();
 }

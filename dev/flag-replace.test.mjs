@@ -189,7 +189,7 @@ check(!warnings.some((w) => /deletion|ForcedDeletion|no longer supported/i.test(
 /* ---------------------------------------------------------------- 5. source pins */
 const src = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const zs = src("scripts/zones/zones.mjs"), save = zs.slice(zs.indexOf("export async function save()"), zs.indexOf("function flushSave()"));
-check(/scene\.update\(Model\.saveUpdate\(S, scene\)\)/.test(save) && !/\[`flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`\]: payload/.test(save), "zones save() writes Model.saveUpdate (not the bare payload)");
+check(/(?:scene\.update\(|saves\.send\(scene, )Model\.saveUpdate\(S, scene\)\)/.test(save) && !/\[`flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`\]: payload/.test(save), "zones save() writes Model.saveUpdate (not the bare payload)");
 const pins = {
   "scripts/roads/roads.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`/,
   "scripts/weather/weather.mjs": /function save\(\) \{ return write\(put\(\{\}, flagKey,/,

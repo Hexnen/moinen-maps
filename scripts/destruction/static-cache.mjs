@@ -3,6 +3,7 @@ import { perfLow } from "../perf-mode.mjs";
 import { cachedSetting } from "../setting-cache.mjs";
 import { bandKey as bandKeyOf } from "../net/chunks.mjs";
 import { SHARP_SAMPLER_GLSL, BLEND0 } from "./sharp-sampler.mjs";
+import { arrivalSkips, arrivalHeld } from "../arrival.mjs";
 
 /**
  * STATIC CACHE of the destruction layer (PERF). Every damage object (map patch + ruin + shards, an erase stroke, ...) is a container in
@@ -389,6 +390,8 @@ export class StaticCache {
 
   /** Once per frame, after the display's tick. */
   update() {
+    // a band drawn while the scene's arrival hold skipped a pass of it is blank: drawn again (all of it) once the hold is over
+    if ( this.redrawAfterHold && !arrivalHeld() ) { this.redrawAfterHold = false; this.dirty = true; }
     // the zoom softening: is the scale moving?
     if ( globalThis.CONFIG?.moinenMaps?.zoomAA !== false ) zoomSoft = 0;
     else { const sc = canvas.stage?.scale?.x ?? 0, t = performance.now();
@@ -530,7 +533,8 @@ export class StaticCache {
     // with the ruin only - and stayed so, nothing re-drew it when the pieces came: the warm player's cache short of the GM's by those
     // areas' shards (shown.max 67-96 against live 1; "warm player stuck", 2026-11-02). Uploaded now, in the draw.
     const cm = (globalThis.CONFIG.moinenMaps ??= {}), nowWas = cm.atlasNow; if ( !cm.noBandAtlasNow ) cm.atlasNow = true;   // (noBandAtlasNow: dev knob, A/B)
-    try { return this.bakeBands(U, lv, sr, res, mips, win); } finally { cm.atlasNow = nowWas; }
+    const skips0 = arrivalSkips();
+    try { return this.bakeBands(U, lv, sr, res, mips, win); } finally { cm.atlasNow = nowWas; if ( arrivalSkips() !== skips0 ) this.redrawAfterHold = true; }
   }
 
   bakeBands(U, lv, sr, res, mips, win = null) {

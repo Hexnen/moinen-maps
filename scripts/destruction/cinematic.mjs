@@ -87,6 +87,14 @@ function onKey(ev) {
 
 /** The scene changed (teardown) or was cleared: nothing of this client's show stays. */
 export function reset() {
+  // the show's owner leaving the scene while it runs (still connected: nobody else counts as the owner, and its timers stop here):
+  // with no other GM on this scene to take it over, its strokes are written as played and the record goes before it is dropped -
+  // else a reload or a late joiner finds them still pending (hidden) until this GM comes back
+  const r = run;
+  if ( r && !r.ended && gm() && canvas.scene && owner(r.show) && !heirOf(r.show) ) {
+    try { settleIds(new Set(r.show.snap.ids)); canvas.scene.update({ [`flags.${MODULE_ID}.${FLAG}.-=${r.show.by}`]: null }).catch(() => {}); }
+    catch ( err ) { console.warn(`${MODULE_ID} | cinematic: settle on leaving`, err); }
+  }
   stopRun(false);
   revealed.clear(); scheduled.clear();
   clearOutlines();
@@ -253,12 +261,23 @@ function impact(q) {
   Hooks.callAll(HOOK, "impact", { id: q.id, x: g.x, y: g.y, size: g.size, t: q.startAt });
 }
 const currentId = () => run?.show?.id;
-/** Is this client the one that writes the flags and moves the real tokens? The show's GM while they are here, else the active GM. */
+/**
+ * Is this client the one that writes the flags and moves the real tokens? The show's GM while they are connected AND on this scene,
+ * else the active GM if on it, else the first GM on it (by id): a show's GM who opened another scene while still connected kept the
+ * show on every other client, and nobody wrote it (strokes left pending, carried tokens not moved, the record left behind).
+ */
+const onScene = (uid) => { const u = game.users.get(uid); return !!u?.active && (u.isSelf || u.viewedScene === canvas.scene?.id); };
+function fallbackGM(skip = null) {
+  const a = game.users.activeGM;
+  if ( a && a.id !== skip && onScene(a.id) ) return a.id;
+  return game.users.filter((u) => u.isGM && u.id !== skip && onScene(u.id)).map((u) => u.id).sort()[0] ?? null;
+}
 function owner(show = run?.show) {
   if ( !gm() || !show ) return false;
-  const who = Cin.ownerOf(show, (uid) => !!game.users.get(uid)?.active, game.users.activeGM?.id);
-  return who === game.user.id;
+  return Cin.ownerOf(show, onScene, fallbackGM()) === game.user.id;
 }
+/** The GM who takes a show over when this one leaves the scene (another GM on it), or null. */
+const heirOf = (show) => fallbackGM(game.user.id);
 
 /** Writes one stroke's `cin.s` forward (GM), saved at once: p -> y when it starts; the earlier y -> d. */
 function flip(id, to) {

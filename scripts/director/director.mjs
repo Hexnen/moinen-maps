@@ -108,6 +108,10 @@ const lastEvents = [];                   // the leader's last events (cut to: "t
 const states = new Map();                // user id -> { vis, since } as that client announced it
 const me = { since: null, graceUntil: 0 };
 let lastLeader = null, formerLeader = null;
+// the handover this client waits for after the lead came to it: from the leader before it, ONE, within HANDOVER_MS - only that one
+// is taken as the leader's own (a player who once stood in must not send "handovers" for the rest of the session that pass as a GM's)
+let expectHandover = null;
+const HANDOVER_MS = 10000;
 const visNow = () => document.visibilityState !== "hidden";
 export function leaderId() {
   const users = (game.users?.contents ?? []).map((u) => ({ id: u.id, active: u.active, isGM: u.isGM, viewed: u.isSelf ? (canvas?.scene?.id ?? u.viewedScene ?? null) : (u.viewedScene ?? null) }));
@@ -118,7 +122,11 @@ export function leaderId() {
   if ( id === game.user?.id && performance.now() < me.graceUntil && users.some((u) => u.active && u.id !== id) ) {
     id = Dir.pickLeader(users.filter((u) => u.id !== game.user.id), { scene, states }) ?? id;
   }
-  if ( id !== lastLeader ) { const was = lastLeader; lastLeader = id; formerLeader = was; onLeaderChange(was, id); }
+  if ( id !== lastLeader ) {
+    const was = lastLeader; lastLeader = id; formerLeader = was;
+    expectHandover = was && id && id === game.user?.id ? { from: was, until: performance.now() + HANDOVER_MS } : null;
+    onLeaderChange(was, id);
+  }
   return id;
 }
 export const isLeader = () => !!game.user && leaderId() === game.user.id;
@@ -135,7 +143,10 @@ function onLeaderChange(was, now) {
 /** The new leader takes the old one's queue (values checked: a player's client may send this too). */
 function takeOver(q, sender) {
   if ( !q || typeof q !== "object" || !isLeader() ) return;
-  const now = sharedNow(), r = R(), gm = !!game.users.get(sender)?.isGM || (!!sender && sender === formerLeader);   // (the leader before me: its own events, lanes and all)
+  // (the leader before me, once, just after the lead came here: its own events, lanes and all; any other non-GM sender: a player's)
+  const expected = !!sender && expectHandover?.from === sender && performance.now() < expectHandover.until;
+  if ( expectHandover?.from === sender ) expectHandover = null;
+  const now = sharedNow(), r = R(), gm = !!game.users.get(sender)?.isGM || expected;
   const okH = (h) => h && typeof h === "object" && Number.isFinite(h.x) && Number.isFinite(h.y) && Number.isFinite(h.end) && (h.form === "take" || h.form === "soft");
   if ( Array.isArray(q.history) ) {
     for ( const h of q.history.slice(-24) ) if ( okH(h) ) queue.history.push({ form: h.form, x: h.x, y: h.y, scene: typeof h.scene === "string" ? h.scene : null, end: Math.min(h.end, now + r.maxShot) });

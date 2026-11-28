@@ -249,7 +249,7 @@ export function objectsFromMask(mask, mw, mh) {
 
 export function blank(scene = canvas.scene) {
   const ap = artPx(scene), g = grids(ap);
-  return { ap, ...g, mask: new Uint8Array(g.mw * g.mh), objects: [], seen: new Set(), dropOk: new Set(), seed: 1 + Math.floor(Math.random() * 99998), params: { ...PARAM_DEFAULTS, pin: true }, enabled: true, blast: null, baked: null, rev: nextRev(), entries: [] };
+  return { ap, ...g, mask: new Uint8Array(g.mw * g.mh), objects: [], seen: new Set(), base: new Map(), dropOk: new Set(), seed: 1 + Math.floor(Math.random() * 99998), params: { ...PARAM_DEFAULTS, pin: true }, enabled: true, blast: null, baked: null, rev: nextRev(), entries: [] };
 }
 
 export function load(scene = canvas.scene) {
@@ -264,6 +264,9 @@ export function load(scene = canvas.scene) {
   S.objects = objectsOf(f, scene?.flags?.[MODULE_ID]?.[OBJS], g);
   // the stroke ids this client has seen stored: a save deletes only those (never a stroke another client added meanwhile)
   S.seen = new Set(S.objects.map((o) => o.id));
+  // each stored stroke as this client last loaded (or wrote) it: a save writes a stroke only where this client changed it (store.mjs)
+  const stored = scene?.flags?.[MODULE_ID]?.[OBJS];
+  S.base = new Map(stored && typeof stored === "object" ? Object.entries(stored).filter(([, v]) => v != null) : []);
   S.dropOk = new Set();                                // strokes undone / cleared here on purpose (a save may delete them)
   pinStrokes(S);
   composite(S);

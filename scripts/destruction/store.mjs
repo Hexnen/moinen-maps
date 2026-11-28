@@ -4,7 +4,7 @@ import { decodePng } from "./png.mjs";
 import { fullSigsFrom, SUBSTRATE_VERSION } from "./substrate.mjs";
 import * as Model from "./model.mjs";
 import { PIN_DEFAULTS } from "./stroke-params.mjs";
-import { setChanged, syncMap } from "../flag-diff.mjs";
+import { setChanged, syncMap, equal } from "../flag-diff.mjs";
 
 /**
  * Where a bake is kept and how it travels (see scripts/net): every stroke's sprites are one CHUNK, a small immutable file named by a
@@ -309,9 +309,26 @@ export function flagUpdate(S, scene) {
     if ( Array.isArray(p) && p.length ) paths[o.id] = p;
     S.seen?.add(o.id);                               // written now: a later undo may delete it
   });
+  const storedObjs = F[Model.OBJS] && typeof F[Model.OBJS] === "object" ? F[Model.OBJS] : {};
+  // a stroke this client did NOT change since it last loaded or wrote it (S.base) is not written over what the scene holds now:
+  // another GM's undo of it (gone from the scene) or change of it (its cause, its pin) made while this save waited stays (it came
+  // back, or the old value went over the new one, on every client). What this update writes becomes the baseline only once the
+  // write has landed (`committed`): a failed save must not make a local change look like the scene's.
+  const wrote = new Map();
+  if ( S.base ) {
+    const storedPaths = F[PATHS] && typeof F[PATHS] === "object" ? F[PATHS] : {};
+    for ( const id of Object.keys(objs) ) {
+      const cur = storedObjs[id];
+      if ( equal(cur, objs[id]) ) { S.base.set(id, objs[id]); continue; }                              // the scene holds it already
+      if ( !S.base.has(id) || !equal(S.base.get(id), objs[id]) ) { wrote.set(id, objs[id]); continue; } // changed (or new) here
+      if ( cur == null ) { delete objs[id]; delete paths[id]; }          // deleted elsewhere: not brought back
+      else { objs[id] = cur; if ( id in storedPaths ) paths[id] = storedPaths[id]; else delete paths[id]; }   // changed elsewhere: kept
+    }
+  }
   // deletions only of strokes this client has seen stored or written itself: a stroke another GM added meanwhile stays
   const seen = S.seen ?? null, only = (map) => !seen || !map ? map : Object.fromEntries(Object.entries(map).filter(([id]) => seen.has(id) || id in objs));
-  const storedObjs = F[Model.OBJS] && typeof F[Model.OBJS] === "object" ? F[Model.OBJS] : {}, deletable = only(storedObjs);
+  const deletable = only(storedObjs);
+  if ( S.base ) { for ( const id of Object.keys(deletable ?? {}) ) if ( !(id in objs) ) wrote.set(id, null); WRITTEN.set(upd, wrote); }
   syncMap(upd, `${P}.${Model.OBJS}`, deletable, objs);
   syncMap(upd, `${P}.${PATHS}`, only(F[PATHS]), paths);
   const main = Model.encodeMain(S), old = F[Model.FLAG] ?? {};
@@ -335,6 +352,13 @@ export function flagUpdate(S, scene) {
     }
   }
   return upd;
+}
+
+const WRITTEN = new WeakMap();   // flagUpdate's result -> the strokes it writes (null: deletes), for `committed`
+/** `upd` (a flagUpdate result) has been written: the strokes it wrote are this client's baseline now, the ones it deleted leave it. */
+export function committed(S, upd) {
+  const w = WRITTEN.get(upd); if ( !w || !S?.base ) return;
+  for ( const [id, v] of w ) { if ( v == null ) S.base.delete(id); else S.base.set(id, v); }
 }
 
 /* ---------------------------------------------------------------- the first format (read only) */

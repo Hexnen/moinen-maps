@@ -1683,6 +1683,10 @@ function streamStep(grp, base) {
 
 function teardown(full = true) {
   gen++;
+  // events whose timers this cancels, or that still wait to be gathered, were never played: their keys go from seenEvent, or the same
+  // event rebuilt by the next refresh (canvasReady's, right after fire's "loaded" pass scheduled it) is taken as played (never lettered)
+  for ( const k of sched.keys() ) seenEvent.delete(k);
+  for ( const e of pending ) if ( e?.key ) seenEvent.delete(e.key);
   clearTimeout(gatherTimer); gatherTimer = 0; pending = [];
   for ( const s of sched.values() ) clearTimeout(s.id);
   sched.clear(); gated.clear(); if ( full ) shownAt.clear(); alive.clear(); seenEntry.clear(); fireSeen = new Map(); recent = []; shooters = [];
