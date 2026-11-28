@@ -40,7 +40,7 @@ const setRenderer = (gl) => {
   globalThis.canvas = { app: { renderer: { gl, CONTEXT_UID: 7, shader: {
     bind: (s) => { compiled.push(s.p.name); (s.p.glPrograms ??= {})[7] = {}; }, reset() {} } } } };
 };
-const { warmPrograms, warmLink } = await import("../scripts/gl-warm.mjs");
+const { warmPrograms, warmLink, warming, warmingCount, adoptStats } = await import("../scripts/gl-warm.mjs");
 const prog = (name, v300 = true) => ({ name, vertexSrc: `${v300 ? "#version 300 es\n" : ""}void main(){}`, fragmentSrc: name });
 const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => realTimeout(() => no(new Error(`${what}: stalled (> ${ms} ms)`)), ms))]);
 
@@ -102,4 +102,68 @@ const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => realTime
   assert.equal(gl.log.length, 0, "no background links without the extension");
 }
 
-console.log("gl-warm: 6 checks ok (no-rAF background tab, parallel links, GLSL 1 relink, skip/cancel, warmLink, no-KHR)");
+// 7. ADOPTION (zz-arrival): PIXI's own generateProgram is served the program linked in the background - no second compile or link, the
+// linked GL program kept (not deleted) and stored where PIXI stores it; warming() tells the programs in flight
+{
+  const gl = mockGl({ linkPolls: () => 2 }); setRenderer(gl); compiled.length = 0;
+  const S = canvas.app.renderer.shader; S.gl = gl;
+  const gen = [];
+  S.generateProgram = function (shader) {   // (PIXI 7's call order, enough of it)
+    const g = this.gl, p = shader.program;
+    const vs = g.createShader(g.VERTEX_SHADER); g.shaderSource(vs, p.vertexSrc); g.compileShader(vs);
+    const fs = g.createShader(g.FRAGMENT_SHADER); g.shaderSource(fs, p.fragmentSrc); g.compileShader(fs);
+    const prog = g.createProgram(); g.attachShader(prog, vs); g.attachShader(prog, fs); g.linkProgram(prog);
+    if ( !g.getProgramParameter(prog, g.LINK_STATUS) ) throw new Error("link");
+    g.deleteShader(vs); g.deleteShader(fs);
+    gen.push(p.name); (p.glPrograms ??= {})[7] = { program: prog };
+  };
+  S._mmGenerate2 = S.generateProgram;
+  const list = ["w1", "w2", "w3"].map((n) => prog(n));
+  const n0 = adoptStats.n;
+  const run = warmPrograms(list, () => true);
+  assert.ok(list.every((p) => warming(p)) && warmingCount() === 3, "in flight while linking");
+  await within(run, 3000, "adopt");
+  assert.equal(warmingCount(), 0);
+  assert.deepEqual(gen, ["w1", "w2", "w3"]);
+  assert.deepEqual(compiled, [], "no PIXI recompile after an adoption");
+  assert.equal(adoptStats.n - n0, 3);
+  assert.equal(gl.log.filter(([k]) => k === "link").length, 3, "one link each: the background one");
+  const kept = list.map((p) => p.glPrograms[7].program);
+  assert.ok(kept.every((g) => gl.live.has(g)), "the adopted GL programs stay alive");
+  assert.equal(gl.live.size, 3, "only the adopted programs remain (their shaders deleted)");
+  // a generateProgram that fails: the program is compiled by PIXI as before, nothing leaks
+  // PIXI wants a program while its background link still runs: its generateProgram waits for THAT link and adopts it (no new compile)
+  {
+    const gl2 = mockGl({ linkPolls: () => 1e9 }); setRenderer(gl2); const S2 = canvas.app.renderer.shader; S2.gl = gl2;
+    S2.generateProgram = S._mmGenerate2;
+    const p = prog("hurry"), w0 = adoptStats.waited; let alive = true;
+    const run2 = warmPrograms([p], () => alive);
+    const links0 = gl2.log.filter(([k]) => k === "link").length;
+    S2.generateProgram({ program: p });                     // (what ShaderSystem.bind does for an uncompiled program)
+    assert.equal(adoptStats.waited - w0, 1, "adopted the running link");
+    assert.equal(gl2.log.filter(([k]) => k === "link").length, links0, "no second link");
+    assert.ok(gl2.live.has(p.glPrograms[7].program));
+    alive = false; await within(run2, 3000, "hurry");
+    // two warm-ups of one program at once share one link
+    const gl3 = mockGl({ linkPolls: () => 3 }); setRenderer(gl3); const S3 = canvas.app.renderer.shader; S3.gl = gl3; S3.generateProgram = S._mmGenerate2;
+    const q = prog("twice");
+    await within(Promise.all([warmPrograms([q], () => true), warmPrograms([q], () => true)]), 3000, "shared");
+    assert.equal(gl3.log.filter(([k, src]) => k === "link" && src === "twice").length, 1, "one link for two warm-ups");
+    assert.ok(q.glPrograms?.[7], "adopted");
+    setRenderer(gl); canvas.app.renderer.shader = S;
+  }
+  S.generateProgram = S._mmGenerate = () => { throw new Error("boom"); };
+  gl.live.clear(); compiled.length = 0;
+  await within(warmPrograms([prog("f1")], () => true), 3000, "adopt fail");
+  assert.deepEqual(compiled, ["f1"]);
+  assert.equal(gl.live.size, 0);
+  // the A/B switch: CONFIG.moinenMaps.warmAdopt = false -> the old path (PIXI compile)
+  S.generateProgram = S._mmGenerate = () => { throw new Error("not called"); };
+  globalThis.CONFIG = { moinenMaps: { warmAdopt: false } }; compiled.length = 0;
+  await within(warmPrograms([prog("off1")], () => true), 3000, "adopt off");
+  assert.deepEqual(compiled, ["off1"]);
+  delete globalThis.CONFIG;
+  delete S.generateProgram; delete S._mmGenerate; delete S.gl;
+}
+
+console.log("gl-warm: 7 checks ok (no-rAF background tab, parallel links, GLSL 1 relink, skip/cancel, warmLink, no-KHR, adoption + wait-for-link + shared link)");

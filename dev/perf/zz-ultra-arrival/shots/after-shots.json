@@ -1,0 +1,890 @@
+{
+ "label": "after",
+ "at": "2026-11-28T17:55:55.202Z",
+ "mode": "switch",
+ "to": "ZZ-ultra",
+ "back": null,
+ "info": {
+  "scene": "Test pixel-vfx",
+  "active": "Test pixel-vfx",
+  "user": "Gamemaster",
+  "isGM": true,
+  "dpr": 1,
+  "screen": [
+   1904,
+   985
+  ],
+  "mm": "0.7.12",
+  "gl": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002482) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+ },
+ "readyMs": 3644,
+ "throttle": 1,
+ "w": 1920,
+ "h": 1080,
+ "after": {
+  "scene": "ZZ-ultra",
+  "destr": {
+   "baking": false,
+   "waiting": false
+  },
+  "fire": {
+   "pending": 0
+  },
+  "heapMB": 1050,
+  "marks": [
+   [
+    "water:early",
+    17
+   ],
+   [
+    "flood:ahead",
+    17
+   ],
+   [
+    "water:earlyMeta",
+    174
+   ],
+   [
+    "water:earlyBake",
+    180
+   ],
+   [
+    "flood:aheadDone",
+    260
+   ],
+   [
+    "canvasReady",
+    397
+   ],
+   [
+    "water:start",
+    615
+   ],
+   [
+    "water:boot",
+    615
+   ],
+   [
+    "water:booted",
+    616
+   ],
+   [
+    "damage:start",
+    889
+   ],
+   [
+    "reveal:extended",
+    890
+   ],
+   [
+    "water:meta",
+    911
+   ],
+   [
+    "composite:loaded",
+    1004
+   ],
+   [
+    "damage:inView",
+    1004
+   ],
+   [
+    "damage:first",
+    1012
+   ],
+   [
+    "damage:visible",
+    1012
+   ],
+   [
+    "damage:made",
+    1012
+   ],
+   [
+    "damage:uploaded",
+    1013
+   ],
+   [
+    "damage:prepared",
+    1013
+   ],
+   [
+    "ready:destruction",
+    1013
+   ],
+   [
+    "damage:all",
+    1013
+   ],
+   [
+    "flood:listed",
+    1016
+   ],
+   [
+    "flood:ready",
+    1400
+   ],
+   [
+    "water:tables",
+    1553
+   ],
+   [
+    "water:frames",
+    2183
+   ],
+   [
+    "water:shown",
+    2193
+   ],
+   [
+    "ready:water",
+    2200
+   ],
+   [
+    "reveal",
+    2200
+   ],
+   [
+    "fade:reveal:destruction+water",
+    2200
+   ]
+  ],
+  "arrival": {
+   "scene": "ZZ-ultra",
+   "early": 52,
+   "walked": 32,
+   "textures": 1075,
+   "uploadMs": 411,
+   "skipped": 9,
+   "passSkipped": 0,
+   "holdMs": 1046,
+   "why": "ready",
+   "leftLinking": 0,
+   "adopted0": 72,
+   "adopted": 15,
+   "waited0": 0,
+   "waited": 0,
+   "loadMs": 595,
+   "holding": false
+  }
+ },
+ "wall": 47818,
+ "a": {
+  "marks": {
+   "init": [
+    -32895
+   ],
+   "setup": [
+    -32507
+   ],
+   "ready": [
+    -31403
+   ],
+   "canvasTearDown": [
+    -638
+   ],
+   "canvasInit": [
+    -32007,
+    -610
+   ],
+   "canvasDraw": [
+    -31828,
+    -357
+   ],
+   "canvasReady": [
+    -31594,
+    0
+   ]
+  },
+  "loadMs": 610,
+  "windows": [
+   {
+    "from": -99999,
+    "to": 0,
+    "frames": 21,
+    "fps": 0.2,
+    "p50": 6,
+    "p95": 46.8,
+    "max": 75.8,
+    "over17": 5,
+    "over33": 2,
+    "over50": 1,
+    "over100": 0,
+    "lost": 178
+   },
+   {
+    "from": 0,
+    "to": 1000,
+    "frames": 11,
+    "fps": 11,
+    "p50": 34,
+    "p95": 676.6,
+    "max": 676.6,
+    "over17": 9,
+    "over33": 6,
+    "over50": 5,
+    "over100": 4,
+    "lost": 1239
+   },
+   {
+    "from": 1000,
+    "to": 2000,
+    "frames": 9,
+    "fps": 9,
+    "p50": 68.1,
+    "p95": 385.6,
+    "max": 385.6,
+    "over17": 9,
+    "over33": 8,
+    "over50": 5,
+    "over100": 4,
+    "lost": 935
+   },
+   {
+    "from": 2000,
+    "to": 3000,
+    "frames": 83,
+    "fps": 83,
+    "p50": 11.3,
+    "p95": 27.1,
+    "max": 94.7,
+    "over17": 13,
+    "over33": 4,
+    "over50": 3,
+    "over100": 0,
+    "lost": 643
+   },
+   {
+    "from": 3000,
+    "to": 5000,
+    "frames": 227,
+    "fps": 113.5,
+    "p50": 6.1,
+    "p95": 27,
+    "max": 52.7,
+    "over17": 24,
+    "over33": 9,
+    "over50": 1,
+    "over100": 0,
+    "lost": 750
+   },
+   {
+    "from": 5000,
+    "to": 10000,
+    "frames": 823,
+    "fps": 164.6,
+    "p50": 6.1,
+    "p95": 7.1,
+    "max": 15.5,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 200
+   },
+   {
+    "from": 10000,
+    "to": 15000,
+    "frames": 481,
+    "fps": 96.2,
+    "p50": 6,
+    "p95": 6.9,
+    "max": 11.9,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 103
+   },
+   {
+    "from": 15000,
+    "to": 20000,
+    "frames": 0,
+    "fps": 0,
+    "p50": null,
+    "p95": null,
+    "max": null,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 0
+   },
+   {
+    "from": 20000,
+    "to": 30000,
+    "frames": 0,
+    "fps": 0,
+    "p50": null,
+    "p95": null,
+    "max": null,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 0
+   },
+   {
+    "from": 30000,
+    "to": 60000,
+    "frames": 0,
+    "fps": 0,
+    "p50": null,
+    "p95": null,
+    "max": null,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 0
+   }
+  ],
+  "bins": [
+   [
+    -2000,
+    0,
+    0
+   ],
+   [
+    -1500,
+    0,
+    0
+   ],
+   [
+    -1000,
+    3,
+    76
+   ],
+   [
+    -500,
+    18,
+    26
+   ],
+   [
+    0,
+    2,
+    677
+   ],
+   [
+    500,
+    9,
+    169
+   ],
+   [
+    1000,
+    2,
+    386
+   ],
+   [
+    1500,
+    7,
+    135
+   ],
+   [
+    2000,
+    33,
+    95
+   ],
+   [
+    2500,
+    50,
+    78
+   ],
+   [
+    3000,
+    76,
+    16
+   ],
+   [
+    3500,
+    82,
+    10
+   ],
+   [
+    4000,
+    46,
+    45
+   ],
+   [
+    4500,
+    23,
+    53
+   ],
+   [
+    5000,
+    82,
+    13
+   ],
+   [
+    5500,
+    81,
+    16
+   ],
+   [
+    6000,
+    82,
+    8
+   ],
+   [
+    6500,
+    83,
+    12
+   ],
+   [
+    7000,
+    82,
+    9
+   ],
+   [
+    7500,
+    83,
+    12
+   ],
+   [
+    8000,
+    83,
+    7
+   ],
+   [
+    8500,
+    82,
+    11
+   ],
+   [
+    9000,
+    83,
+    7
+   ],
+   [
+    9500,
+    82,
+    8
+   ],
+   [
+    10000,
+    83,
+    10
+   ],
+   [
+    10500,
+    83,
+    7
+   ],
+   [
+    11000,
+    82,
+    11
+   ],
+   [
+    11500,
+    83,
+    7
+   ],
+   [
+    12000,
+    82,
+    12
+   ],
+   [
+    12500,
+    68,
+    12
+   ],
+   [
+    13000,
+    0,
+    0
+   ],
+   [
+    13500,
+    0,
+    0
+   ],
+   [
+    14000,
+    0,
+    0
+   ],
+   [
+    14500,
+    0,
+    0
+   ],
+   [
+    15000,
+    0,
+    0
+   ],
+   [
+    15500,
+    0,
+    0
+   ],
+   [
+    16000,
+    0,
+    0
+   ],
+   [
+    16500,
+    0,
+    0
+   ],
+   [
+    17000,
+    0,
+    0
+   ],
+   [
+    17500,
+    0,
+    0
+   ],
+   [
+    18000,
+    0,
+    0
+   ],
+   [
+    18500,
+    0,
+    0
+   ],
+   [
+    19000,
+    0,
+    0
+   ],
+   [
+    19500,
+    0,
+    0
+   ],
+   [
+    20000,
+    0,
+    0
+   ],
+   [
+    20500,
+    0,
+    0
+   ],
+   [
+    21000,
+    0,
+    0
+   ],
+   [
+    21500,
+    0,
+    0
+   ],
+   [
+    22000,
+    0,
+    0
+   ],
+   [
+    22500,
+    0,
+    0
+   ],
+   [
+    23000,
+    0,
+    0
+   ],
+   [
+    23500,
+    0,
+    0
+   ],
+   [
+    24000,
+    0,
+    0
+   ],
+   [
+    24500,
+    0,
+    0
+   ],
+   [
+    25000,
+    0,
+    0
+   ],
+   [
+    25500,
+    0,
+    0
+   ],
+   [
+    26000,
+    0,
+    0
+   ],
+   [
+    26500,
+    0,
+    0
+   ],
+   [
+    27000,
+    0,
+    0
+   ],
+   [
+    27500,
+    0,
+    0
+   ],
+   [
+    28000,
+    0,
+    0
+   ],
+   [
+    28500,
+    0,
+    0
+   ],
+   [
+    29000,
+    0,
+    0
+   ],
+   [
+    29500,
+    0,
+    0
+   ]
+  ],
+  "longs": [
+   {
+    "at": -597,
+    "ms": 75.8,
+    "glSum": 0,
+    "gl": [],
+    "loaf": [],
+    "prof": null
+   },
+   {
+    "at": -359,
+    "ms": 676.6,
+    "glSum": 71.9,
+    "gl": [
+     "texImage2D 4320x7680 71.9 @ Le.upload (scripts/pixi.min.js:381:9932) < 🎁call_wrapped [as call_wrapped] (modules/lib-wrapper/lib-wrapper.js:1:38018) < Le.PIXIUPLOAD (modules/sequencer/dist/sequencer.js:32304:12) < 🎁call_wrapper"
+    ],
+    "loaf": [
+     "event-listener:Worker.onmessage pixi.min.js: 669 layout10",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 44"
+    ],
+    "prof": null
+   },
+   {
+    "at": 317,
+    "ms": 152.5,
+    "glSum": 25.4,
+    "gl": [
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 23.3 @ vd (scripts/pixi.min.js:422:12258) < Wo (scripts/pixi.min.js:422:13259) < dn.generateProgram [as _mmGenerate] (scripts/pixi.min.js:492:2599) < adoptProgram (modules/moinen-maps/scripts/gl-warm.mjs:98:",
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 2.1"
+    ],
+    "loaf": [
+     "event-listener:Worker.onmessage pixi.min.js: 669 layout10",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 44",
+     "event-listener:Worker.onmessage stream.mjs: 11",
+     "user-callback:TimerHandler:setTimeout sfx.mjs: 28",
+     "user-callback:TimerHandler:setTimeout : 12",
+     "user-callback:TimerHandler:setTimeout arrival.mjs:poll 28",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 14"
+    ],
+    "prof": null
+   },
+   {
+    "at": 470,
+    "ms": 120.8,
+    "glSum": 81.2,
+    "gl": [
+     "readPixels  81.2 @ Ks._rawPixels (scripts/pixi.min.js:871:34452) < Ks.pixels (scripts/pixi.min.js:871:33576) < TextureLoader.getTextureAlphaData (scripts/foundry.mjs:104507:48) < #getTextureAlpha (scripts/foundry.mjs:10"
+    ],
+    "loaf": [
+     "event-listener:Worker.onmessage stream.mjs: 11",
+     "user-callback:TimerHandler:setTimeout sfx.mjs: 28",
+     "user-callback:TimerHandler:setTimeout : 12",
+     "user-callback:TimerHandler:setTimeout arrival.mjs:poll 28",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 14",
+     "user-callback:TimerHandler:setTimeout foundry.mjs: 98"
+    ],
+    "prof": null
+   },
+   {
+    "at": 591,
+    "ms": 70.2,
+    "glSum": 0,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout foundry.mjs: 98",
+     "user-callback:TimerHandler:setTimeout sound.mjs: 44",
+     "user-callback:TimerHandler:setTimeout : 13",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 12"
+    ],
+    "prof": null
+   },
+   {
+    "at": 773,
+    "ms": 168.7,
+    "glSum": 17.2,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout flood.mjs:poll 22",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 149",
+     "user-callback:TimerHandler:setTimeout : 6",
+     "user-callback:TimerHandler:setTimeout : 9",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 64"
+    ],
+    "prof": null
+   },
+   {
+    "at": 941,
+    "ms": 135.6,
+    "glSum": 5.4,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout : 6",
+     "user-callback:TimerHandler:setTimeout : 9",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 64",
+     "user-callback:TimerHandler:setTimeout flood.mjs:poll 14",
+     "user-callback:TimerHandler:setTimeout sfx.mjs: 6",
+     "user-callback:TimerHandler:setTimeout flood.mjs: 11",
+     "user-callback:TimerHandler:setTimeout : 31",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 358"
+    ],
+    "prof": null
+   },
+   {
+    "at": 1077,
+    "ms": 385.6,
+    "glSum": 21.2,
+    "gl": [
+     "texImage2D 1588x1892 2.6"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout flood.mjs:poll 14",
+     "user-callback:TimerHandler:setTimeout sfx.mjs: 6",
+     "user-callback:TimerHandler:setTimeout flood.mjs: 11",
+     "user-callback:TimerHandler:setTimeout : 31",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 358"
+    ],
+    "prof": null
+   },
+   {
+    "at": 1462,
+    "ms": 68.1,
+    "glSum": 2.2,
+    "gl": [],
+    "loaf": [
+     "user-callback:IdleRequestCallback weather.mjs:run 40",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 19"
+    ],
+    "prof": null
+   },
+   {
+    "at": 1677,
+    "ms": 118.6,
+    "glSum": 8.2,
+    "gl": [
+     "texImage2D 1119x2637 8.2 @ SliceResource.upload (scripts/pixi.min.js:15:4180) < SliceResource.upload (modules/moinen-maps/scripts/destruction/display.mjs:128:18) < fn.updateTexture (scripts/pixi.min.js:492:15634) < fn.bind (scr"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout destruction.mjs: 16",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 70",
+     "user-callback:TimerHandler:setTimeout flood.mjs: 42",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 76"
+    ],
+    "prof": null
+   },
+   {
+    "at": 1796,
+    "ms": 134.9,
+    "glSum": 4.1,
+    "gl": [
+     "texImage2D 809x1906 4.1"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout flood.mjs: 42",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 76",
+     "user-callback:TimerHandler:setTimeout zones.mjs: 37",
+     "user-callback:TimerHandler:setTimeout prewarm.mjs: 17",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 52"
+    ],
+    "prof": null
+   },
+   {
+    "at": 1931,
+    "ms": 94.7,
+    "glSum": 3.3,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout zones.mjs: 37",
+     "user-callback:TimerHandler:setTimeout prewarm.mjs: 17",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 52",
+     "user-callback:TimerHandler:setTimeout : 11",
+     "user-callback:TimerHandler:setTimeout flood.mjs: 26",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 79"
+    ],
+    "prof": null
+   },
+   {
+    "at": 2025,
+    "ms": 92.7,
+    "glSum": 7.4,
+    "gl": [
+     "texImage2D 1184x1762 5.6"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout : 11",
+     "user-callback:TimerHandler:setTimeout flood.mjs: 26",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 79"
+    ],
+    "prof": null
+   },
+   {
+    "at": 2609,
+    "ms": 77.5,
+    "glSum": 35.8,
+    "gl": [
+     "getProgramParameter in vec2 aVertexPosition; in vec2 aCorner; uniform mat3 projectionMatrix; uniform mat3 translationMat 24 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram [as _mmGenerate] (scripts/pixi.min.js:492:2599) < S.generateProgram (modules/moinen-maps/scripts/gl-warm.mjs:152:16) < dn.bind (scripts/pixi.min",
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 11.8 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram [as _mmGenerate] (scripts/pixi.min.js:492:2599) < S.generateProgram (modules/moinen-maps/scripts/gl-warm.mjs:152:16) < dn.bind (scripts/pixi.min"
+    ],
+    "loaf": [
+     "user-callback:FrameRequestCallback display.mjs: 18",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 58"
+    ],
+    "prof": null
+   },
+   {
+    "at": 4459,
+    "ms": 52.7,
+    "glSum": 7.7,
+    "gl": [
+     "texImage2D 788x1545 3.1",
+     "texImage2D 639x1738 2.8"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout : 36",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 23"
+    ],
+    "prof": null
+   }
+  ],
+  "glTotal": {
+   "upload": 275,
+   "link": 66,
+   "read": 81
+  },
+  "prof": null,
+  "errs": []
+ }
+}

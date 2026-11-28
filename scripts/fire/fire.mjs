@@ -10,6 +10,7 @@ import * as DModel from "../destruction/model.mjs";
 import * as D from "../destruction/destruction.mjs";
 import { reducedMotion } from "../config.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
+import { arrivalPrograms } from "../arrival.mjs";
 import { artPrograms, lvcArtPrograms } from "./art.mjs";
 import { dustPrograms } from "./dust-art.mjs";
 import { burstPrograms } from "./burst-art.mjs";
@@ -120,6 +121,17 @@ export function warmBurst() {
  * changes. `CONFIG.moinenMaps.firePrewarm = false` turns it off.
  */
 let warmJob = 0, warming = null;
+// ARRIVAL (scripts/arrival.mjs): the fire's programs from the incoming scene's flags at canvasInit, linked while the scene loads (the
+// same choice as prewarm below; the fire's own first display still waits for prewarm, which then finds them linked)
+arrivalPrograms((scene) => {
+  const F = scene?.flags?.[MODULE_ID] ?? {}, p = M.cleanParams(F[M.FLAG]), st = M.strokesOf(F[M.STROKES]);
+  if ( CONFIG.moinenMaps?.firePrewarm === false || !(p.on && (p.who !== "gm" || game.user.isGM)) || !st.length ) return [];
+  const list = [...artPrograms()];
+  if ( st.some((s) => s.k === "dust") ) list.push(...dustPrograms());
+  if ( st.some((s) => s.k === "burst") ) list.push(...burstPrograms());
+  if ( st.some((s) => s.st === "fireball") ) list.push(fireballProgram());
+  return list;
+});
 function prewarm(force = false) {
   if ( warming ) return;                                              // (one at a time: a second ask while it runs is the same warm-up)
   if ( CONFIG.moinenMaps?.firePrewarm === false || !canvas.ready || !shown() || (!force && !strokes.size && !draft) ) return;

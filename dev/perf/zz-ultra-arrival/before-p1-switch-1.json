@@ -1,0 +1,1612 @@
+{
+ "label": "before-p1-switch-1",
+ "at": "2026-11-28T17:09:39.114Z",
+ "mode": "switch",
+ "to": "ZZ-ultra",
+ "back": null,
+ "info": {
+  "scene": "Test pixel-vfx",
+  "active": "Test pixel-vfx",
+  "user": "Test Gracz 1",
+  "isGM": false,
+  "dpr": 1,
+  "screen": [
+   1904,
+   985
+  ],
+  "mm": "0.7.12",
+  "gl": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002482) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+ },
+ "readyMs": 3064,
+ "throttle": 1,
+ "w": 1920,
+ "h": 1080,
+ "after": {
+  "scene": "ZZ-ultra",
+  "destr": {
+   "baking": false,
+   "waiting": false
+  },
+  "fire": {
+   "pending": 0
+  },
+  "heapMB": 1139
+ },
+ "wall": 65894,
+ "a": {
+  "marks": {
+   "init": [
+    -32479
+   ],
+   "setup": [
+    -32107
+   ],
+   "ready": [
+    -31504
+   ],
+   "canvasTearDown": [
+    -421
+   ],
+   "canvasInit": [
+    -31703,
+    -407
+   ],
+   "canvasDraw": [
+    -31544,
+    -134
+   ],
+   "canvasReady": [
+    -31519,
+    0
+   ]
+  },
+  "loadMs": 407,
+  "windows": [
+   {
+    "from": -99999,
+    "to": 0,
+    "frames": 20,
+    "fps": 0.2,
+    "p50": 6.1,
+    "p95": 119.3,
+    "max": 119.3,
+    "over17": 4,
+    "over33": 1,
+    "over50": 1,
+    "over100": 1,
+    "lost": 190
+   },
+   {
+    "from": 0,
+    "to": 1000,
+    "frames": 1,
+    "fps": 1,
+    "p50": 683.9,
+    "p95": 683.9,
+    "max": 683.9,
+    "over17": 1,
+    "over33": 1,
+    "over50": 1,
+    "over100": 1,
+    "lost": 678
+   },
+   {
+    "from": 1000,
+    "to": 2000,
+    "frames": 20,
+    "fps": 20,
+    "p50": 21.2,
+    "p95": 742.8,
+    "max": 742.8,
+    "over17": 11,
+    "over33": 9,
+    "over50": 7,
+    "over100": 2,
+    "lost": 1294
+   },
+   {
+    "from": 2000,
+    "to": 3000,
+    "frames": 43,
+    "fps": 43,
+    "p50": 20,
+    "p95": 58,
+    "max": 91.6,
+    "over17": 27,
+    "over33": 10,
+    "over50": 4,
+    "over100": 0,
+    "lost": 793
+   },
+   {
+    "from": 3000,
+    "to": 5000,
+    "frames": 158,
+    "fps": 79,
+    "p50": 12,
+    "p95": 33.4,
+    "max": 85.9,
+    "over17": 36,
+    "over33": 7,
+    "over50": 4,
+    "over100": 0,
+    "lost": 1189
+   },
+   {
+    "from": 5000,
+    "to": 10000,
+    "frames": 744,
+    "fps": 148.8,
+    "p50": 6.1,
+    "p95": 7.1,
+    "max": 75.9,
+    "over17": 15,
+    "over33": 7,
+    "over50": 1,
+    "over100": 0,
+    "lost": 605
+   },
+   {
+    "from": 10000,
+    "to": 15000,
+    "frames": 825,
+    "fps": 165,
+    "p50": 6,
+    "p95": 6.5,
+    "max": 15.2,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 96
+   },
+   {
+    "from": 15000,
+    "to": 20000,
+    "frames": 826,
+    "fps": 165.2,
+    "p50": 6.1,
+    "p95": 6.6,
+    "max": 11.2,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 100
+   },
+   {
+    "from": 20000,
+    "to": 30000,
+    "frames": 1650,
+    "fps": 165,
+    "p50": 6.1,
+    "p95": 6.6,
+    "max": 16.3,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 210
+   },
+   {
+    "from": 30000,
+    "to": 60000,
+    "frames": 187,
+    "fps": 6.2,
+    "p50": 6,
+    "p95": 6.5,
+    "max": 10.9,
+    "over17": 0,
+    "over33": 0,
+    "over50": 0,
+    "over100": 0,
+    "lost": 23
+   }
+  ],
+  "bins": [
+   [
+    -2000,
+    0,
+    0
+   ],
+   [
+    -1500,
+    0,
+    0
+   ],
+   [
+    -1000,
+    0,
+    0
+   ],
+   [
+    -500,
+    20,
+    119
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    500,
+    1,
+    684
+   ],
+   [
+    1000,
+    3,
+    743
+   ],
+   [
+    1500,
+    17,
+    77
+   ],
+   [
+    2000,
+    14,
+    92
+   ],
+   [
+    2500,
+    29,
+    58
+   ],
+   [
+    3000,
+    37,
+    56
+   ],
+   [
+    3500,
+    42,
+    86
+   ],
+   [
+    4000,
+    53,
+    38
+   ],
+   [
+    4500,
+    26,
+    83
+   ],
+   [
+    5000,
+    20,
+    76
+   ],
+   [
+    5500,
+    65,
+    39
+   ],
+   [
+    6000,
+    81,
+    9
+   ],
+   [
+    6500,
+    83,
+    12
+   ],
+   [
+    7000,
+    83,
+    11
+   ],
+   [
+    7500,
+    82,
+    7
+   ],
+   [
+    8000,
+    83,
+    7
+   ],
+   [
+    8500,
+    82,
+    7
+   ],
+   [
+    9000,
+    83,
+    8
+   ],
+   [
+    9500,
+    82,
+    8
+   ],
+   [
+    10000,
+    83,
+    7
+   ],
+   [
+    10500,
+    82,
+    7
+   ],
+   [
+    11000,
+    83,
+    11
+   ],
+   [
+    11500,
+    83,
+    8
+   ],
+   [
+    12000,
+    82,
+    9
+   ],
+   [
+    12500,
+    82,
+    15
+   ],
+   [
+    13000,
+    82,
+    9
+   ],
+   [
+    13500,
+    83,
+    7
+   ],
+   [
+    14000,
+    83,
+    7
+   ],
+   [
+    14500,
+    82,
+    11
+   ],
+   [
+    15000,
+    83,
+    7
+   ],
+   [
+    15500,
+    82,
+    11
+   ],
+   [
+    16000,
+    83,
+    7
+   ],
+   [
+    16500,
+    83,
+    9
+   ],
+   [
+    17000,
+    82,
+    10
+   ],
+   [
+    17500,
+    83,
+    7
+   ],
+   [
+    18000,
+    82,
+    9
+   ],
+   [
+    18500,
+    83,
+    7
+   ],
+   [
+    19000,
+    82,
+    11
+   ],
+   [
+    19500,
+    83,
+    6
+   ],
+   [
+    20000,
+    82,
+    7
+   ],
+   [
+    20500,
+    83,
+    8
+   ],
+   [
+    21000,
+    83,
+    6
+   ],
+   [
+    21500,
+    82,
+    7
+   ],
+   [
+    22000,
+    83,
+    7
+   ],
+   [
+    22500,
+    82,
+    11
+   ],
+   [
+    23000,
+    82,
+    12
+   ],
+   [
+    23500,
+    83,
+    7
+   ],
+   [
+    24000,
+    82,
+    11
+   ],
+   [
+    24500,
+    83,
+    7
+   ],
+   [
+    25000,
+    82,
+    7
+   ],
+   [
+    25500,
+    83,
+    8
+   ],
+   [
+    26000,
+    83,
+    7
+   ],
+   [
+    26500,
+    82,
+    11
+   ],
+   [
+    27000,
+    83,
+    11
+   ],
+   [
+    27500,
+    81,
+    16
+   ],
+   [
+    28000,
+    83,
+    10
+   ],
+   [
+    28500,
+    82,
+    8
+   ],
+   [
+    29000,
+    83,
+    11
+   ],
+   [
+    29500,
+    83,
+    7
+   ]
+  ],
+  "longs": [
+   {
+    "at": -426,
+    "ms": 119.3,
+    "glSum": 0,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout foundry.mjs: 71 layout70"
+    ],
+    "prof": {
+     "busy": 117.4,
+     "by": {
+      "otherMod": 79.8,
+      "pixi": 5.7,
+      "foundry": 7.5,
+      "mm": 20.8,
+      "gc": 1.5,
+      "native": 0.9,
+      "program": 1.1
+     },
+     "mm": [
+      "composite moinen-maps/scripts/destruction/model.mjs:165 12.2",
+      "load moinen-maps/scripts/destruction/model.mjs:255 2.1",
+      "installSharpBatch moinen-maps/scripts/destruction/sharp-batch.mjs:39 1.0",
+      "anon moinen-maps/scripts/destruction/model.mjs:309 0.7",
+      "objStr moinen-maps/scripts/destruction/store.mjs:34 0.6",
+      "anon moinen-maps/scripts/weather/section.mjs:569 0.5",
+      "warmSigs moinen-maps/scripts/destruction/store.mjs:173 0.5"
+     ],
+     "om": [
+      "mouseNDC dice-so-nice/main.js:27 70.3",
+      "anon PolishCore/scripts/script.js:17 4.7",
+      "g.fetch moinen-pixel-vfx/scripts/sequencer.mjs:35 1.6",
+      "isChallengeToken invincible-plus-ultra/scripts/challenges/main.mjs:106 0.9",
+      "getUserSetting LockView/src/helpers.js:69 0.8"
+     ],
+     "self": [
+      "getBoundingClientRect native:0 70.3",
+      "composite moinen-maps/scripts/destruction/model.mjs:165 12.2",
+      "querySelectorAll native:0 4.2",
+      "load moinen-maps/scripts/destruction/model.mjs:255 2.1",
+      "(garbage collector) native:0 1.5",
+      "render http://127.0.0.52:30005/scripts/pixi.min.js:529 1.2",
+      "g.fetch moinen-pixel-vfx/scripts/sequencer.mjs:35 1.1",
+      "(program) native:0 1.1",
+      "#draw http://127.0.0.52:30005/scripts/foundry.mjs:115864 1.0",
+      "destroy http://127.0.0.52:30005/scripts/pixi.min.js:15 1.0"
+     ]
+    }
+   },
+   {
+    "at": -137,
+    "ms": 683.9,
+    "glSum": 72.7,
+    "gl": [
+     "texImage2D 4320x7680 72.7 @ Le.upload (scripts/pixi.min.js:381:9932) < 🎁call_wrapped [as call_wrapped] (modules/lib-wrapper/lib-wrapper.js:1:38018) < Le.PIXIUPLOAD (modules/sequencer/dist/sequencer.js:32304:12) < 🎁call_wrapper"
+    ],
+    "loaf": [
+     "event-listener:Worker.onmessage pixi.min.js: 676 layout3",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 676"
+    ],
+    "prof": {
+     "busy": 678.5,
+     "by": {
+      "program": 1.9,
+      "mm": 278,
+      "foundry": 59.6,
+      "gc": 30.9,
+      "pixi": 26.4,
+      "native": 5.7,
+      "otherMod": 261.6,
+      "other": 14.3
+     },
+     "mm": [
+      "render moinen-maps/scripts/weather/tornado.mjs:690 76.6",
+      "mapPixels moinen-maps/scripts/destruction/source.mjs:38 18.0",
+      "#icons moinen-maps/scripts/zones/display.mjs:664 17.1",
+      "debris moinen-maps/scripts/weather/tornado.mjs:508 14.1",
+      "BT.setResource moinen-maps/scripts/vram.mjs:115 11.0",
+      "distToSeg moinen-maps/scripts/zones/geometry.mjs:43 10.0",
+      "composite moinen-maps/scripts/destruction/model.mjs:165 9.5",
+      "buildLabel moinen-maps/scripts/labels.mjs:49 6.0",
+      "cornerPoint moinen-maps/scripts/zones/geometry.mjs:481 5.0",
+      "redraw moinen-maps/scripts/pin.mjs:86 4.9"
+     ],
+     "om": [
+      "anon moinen-pixel-vfx/scripts/engine/engine.js:421 89.3",
+      "anon moinen-pixel-vfx/scripts/engine/engine.js:228 40.1",
+      "post moinen-pixel-vfx/scripts/engine/engine.js:1074 20.4",
+      "field moinen-pixel-vfx/scripts/engine/engine.js:159 16.5",
+      "lookup moinen-pixel-vfx/scripts/engine/engine.js:95 14.3"
+     ],
+     "self": [
+      "anon moinen-pixel-vfx/scripts/engine/engine.js:421 89.3",
+      "texImage2D native:0 72.1",
+      "anon moinen-pixel-vfx/scripts/engine/engine.js:228 40.1",
+      "(garbage collector) native:0 30.9",
+      "post moinen-pixel-vfx/scripts/engine/engine.js:1074 20.4",
+      "getImageData native:0 18.0",
+      "field moinen-pixel-vfx/scripts/engine/engine.js:159 16.5",
+      "lookup moinen-pixel-vfx/scripts/engine/engine.js:95 14.3",
+      "debris moinen-maps/scripts/weather/tornado.mjs:508 14.1",
+      "renderFrame moinen-pixel-vfx/scripts/engine/engine.js:1017 12.3"
+     ]
+    }
+   },
+   {
+    "at": 546,
+    "ms": 742.8,
+    "glSum": 291.8,
+    "gl": [
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 65.6 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < PointSourceMesh._renderDefault (scripts/pixi.min.js:871:62633) < PointS",
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 37.6 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < PointSourceMesh._renderDefault (scripts/pixi.min.js:871:62633) < PointS",
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 37.6 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < PointSourceMesh._renderDefault (scripts/pixi.min.js:871:62633) < PointS",
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 36.6 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < PointSourceMesh._renderDefault (scripts/pixi.min.js:871:62633) < PointS",
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 25.8 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < PointSourceMesh._renderDefault (scripts/pixi.min.js:871:62633) < PointS",
+     "getProgramParameter in vec2 vW; uniform vec4 uL[3]; // x, y (scene px), reach (px), light uniform vec4 uA[3]; // the sha 24.8 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < fu._renderDefault (scripts/pixi.min.js:871:62633) < fu._render (scripts"
+    ],
+    "loaf": [
+     "event-listener:Worker.onmessage pixi.min.js: 676 layout3",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 676",
+     "user-callback:TimerHandler:setTimeout sfx.mjs: 24",
+     "event-listener:IDBTransaction.oncomplete cache.mjs: 19",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 25"
+    ],
+    "prof": {
+     "busy": 741.9,
+     "by": {
+      "mm": 713.6,
+      "program": 11.3,
+      "gc": 1.1,
+      "otherMod": 15.2,
+      "native": 0.2,
+      "pixi": 0.6
+     },
+     "mm": [
+      "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 650.6",
+      "anon moinen-maps/scripts/water/cache.mjs:56 7.0",
+      "paintFrame moinen-maps/scripts/water/paint.mjs:67 5.5",
+      "seg2 moinen-maps/scripts/sfx/sfx-burn.mjs:287 4.0",
+      "redraw moinen-maps/scripts/pin.mjs:86 3.5",
+      "texture moinen-maps/scripts/water/display.mjs:124 3.5",
+      "visit moinen-maps/scripts/sfx/sfx-core.mjs:771 2.9",
+      "render moinen-maps/scripts/zones/unlit.mjs:75 2.8",
+      "near moinen-maps/scripts/sfx/sfx-core.mjs:483 1.9",
+      "placeWaterTile moinen-maps/scripts/net/chunks.mjs:198 1.5"
+     ],
+     "om": [
+      "anon PolishCore/scripts/script.js:17 6.1",
+      "get invincible-plus-ultra/scripts/tokenhalo/main.mjs:28 1.5",
+      "q invincible-plus-ultra/scripts/tactics/ui/settle.mjs:24 1.0",
+      "lowerLimit invincible-plus-ultra/scripts/challenges/main.mjs:275 1.0",
+      "findPhrase moinen-pixel-vfx/scripts/engine/forms.js:472 1.0"
+     ],
+     "self": [
+      "getProgramParameter native:0 292.7",
+      "getUniformLocation native:0 253.8",
+      "(program) native:0 11.3",
+      "texImage2D native:0 9.8",
+      "querySelectorAll native:0 8.6",
+      "_calculateBounds http://127.0.0.52:30005/scripts/pixi-graphics-smooth.js:491 6.1",
+      "anon native:1 5.9",
+      "paintFrame moinen-maps/scripts/water/paint.mjs:67 5.5",
+      "Qc http://127.0.0.52:30005/scripts/pixi.min.js:288 4.3",
+      "put native:0 4.0"
+     ]
+    }
+   },
+   {
+    "at": 1289,
+    "ms": 134.2,
+    "glSum": 88.3,
+    "gl": [
+     "readPixels  80.7 @ Ks._rawPixels (scripts/pixi.min.js:871:34452) < Ks.pixels (scripts/pixi.min.js:871:33576) < TextureLoader.getTextureAlphaData (scripts/foundry.mjs:104507:48) < #getTextureAlpha (scripts/foundry.mjs:10",
+     "getProgramParameter varying vec2 vTextureCoord; uniform sampler2D uSampler; uniform float m[20]; uniform float uAlpha; v 5.1",
+     "getProgramParameter in vec2 aVertexPosition; in vec2 aTextureCoord; in vec4 aColor; in float aTextureId; uniform mat3 pr 2.5"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout sfx.mjs: 24",
+     "event-listener:IDBTransaction.oncomplete cache.mjs: 19",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 25",
+     "user-callback:TimerHandler:setTimeout foundry.mjs: 100",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 13"
+    ],
+    "prof": {
+     "busy": 133.8,
+     "by": {
+      "mm": 32.6,
+      "otherMod": 1.5,
+      "program": 0.5,
+      "foundry": 10.1,
+      "pixi": 8.2,
+      "native": 80.8
+     },
+     "mm": [
+      "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 16.5",
+      "pixi moinen-maps/scripts/gl-warm.mjs:68 3.5",
+      "filesOf moinen-maps/scripts/vram.mjs:78 1.3",
+      "redraw moinen-maps/scripts/pin.mjs:86 1.0",
+      "render moinen-maps/scripts/weather/tornado.mjs:690 0.9",
+      "decode moinen-maps/scripts/net/stream.mjs:217 0.7",
+      "iconAt moinen-maps/scripts/zones/display.mjs:969 0.6",
+      "distAt moinen-maps/scripts/weather/tornado-model.mjs:159 0.6",
+      "add moinen-maps/scripts/weather/clouds.mjs:207 0.5",
+      "burstTexture moinen-maps/scripts/pin-art.mjs:411 0.5"
+     ],
+     "om": [
+      "measure invincible-plus-ultra/scripts/party/main.mjs:214 1.0",
+      "get invincible-plus-ultra/scripts/combat/bar.mjs:68 0.5"
+     ],
+     "self": [
+      "readPixels native:0 80.8",
+      "getTextureAlphaData http://127.0.0.52:30005/scripts/foundry.mjs:104476 9.5",
+      "getProgramParameter native:0 8.5",
+      "_unpremultiplyAlpha http://127.0.0.52:30005/scripts/pixi.min.js:871 7.3",
+      "getUniformLocation native:0 4.6",
+      "update http://127.0.0.52:30005/scripts/pixi.min.js:529 1.5",
+      "filesOf moinen-maps/scripts/vram.mjs:78 1.3",
+      "decode moinen-maps/scripts/net/stream.mjs:217 0.7",
+      "#getTextureAlpha http://127.0.0.52:30005/scripts/foundry.mjs:109513 0.6",
+      "distAt moinen-maps/scripts/weather/tornado-model.mjs:159 0.6"
+     ]
+    }
+   },
+   {
+    "at": 1423,
+    "ms": 67.9,
+    "glSum": 1.5,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout foundry.mjs: 100",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 13",
+     "user-callback:TimerHandler:setTimeout sound.mjs: 41",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 18"
+    ],
+    "prof": {
+     "busy": 68.3,
+     "by": {
+      "program": 5.6,
+      "mm": 20.1,
+      "otherMod": 42,
+      "gc": 0.5
+     },
+     "mm": [
+      "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 8.2",
+      "tick moinen-maps/scripts/pin.mjs:252 1.8",
+      "pixi moinen-maps/scripts/gl-warm.mjs:68 1.5",
+      "sync moinen-maps/scripts/fire/display.mjs:149 1.4",
+      "draw moinen-maps/scripts/fire/fire.mjs:256 1.2",
+      "render moinen-maps/scripts/weather/tornado.mjs:690 1.1",
+      "anon moinen-maps/scripts/net/stream.mjs:152 1.0",
+      "look moinen-maps/scripts/fire/dust-model.mjs:123 0.8",
+      "frame moinen-maps/scripts/weather/tornado.mjs:291 0.5",
+      "tick moinen-maps/scripts/weather/display.mjs:350 0.5"
+     ],
+     "om": [
+      "audio moinen-pixel-vfx/scripts/sound.mjs:8 40.4",
+      "anon moinen-pixel-vfx/scripts/core.mjs:243 0.6",
+      "play moinen-pixel-vfx/scripts/player.mjs:244 0.6"
+     ],
+     "self": [
+      "audio moinen-pixel-vfx/scripts/sound.mjs:8 40.4",
+      "(program) native:0 5.6",
+      "uniform1fv native:0 2.8",
+      "get layer http://127.0.0.52:30005/scripts/foundry.mjs:54519 1.8",
+      "getProgramParameter native:0 1.5",
+      "sync moinen-maps/scripts/fire/display.mjs:149 1.4",
+      "draw moinen-maps/scripts/fire/fire.mjs:256 1.2",
+      "unbind http://127.0.0.52:30005/scripts/pixi.min.js:492 1.1",
+      "render http://127.0.0.52:30005/scripts/pixi.min.js:529 1.1",
+      "look moinen-maps/scripts/fire/dust-model.mjs:123 0.8"
+     ]
+    }
+   },
+   {
+    "at": 1491,
+    "ms": 60.2,
+    "glSum": 5,
+    "gl": [
+     "texImage2D 880x704 3.6"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout sound.mjs: 41",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 18",
+     "user-callback:TimerHandler:setTimeout zones.mjs: 33",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 28"
+    ],
+    "prof": {
+     "busy": 58.6,
+     "by": {
+      "mm": 52.9,
+      "program": 3.3,
+      "otherMod": 0.9,
+      "pixi": 1.1,
+      "native": 0.4
+     },
+     "mm": [
+      "#icons moinen-maps/scripts/zones/display.mjs:664 17.5",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 14.3",
+      "covers moinen-maps/scripts/zones/link.mjs:106 3.7",
+      "derive moinen-maps/scripts/zones/link.mjs:249 2.3",
+      "dropOld moinen-maps/scripts/zones/display.mjs:256 2.0",
+      "BT.setResource moinen-maps/scripts/vram.mjs:115 2.0",
+      "pixi moinen-maps/scripts/gl-warm.mjs:68 1.9",
+      "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 1.5",
+      "fireIn moinen-maps/scripts/zones/link.mjs:130 1.4",
+      "alongInto moinen-maps/scripts/weather/tornado-model.mjs:129 0.7"
+     ],
+     "om": [],
+     "self": [
+      "texImage2D native:0 4.0",
+      "scale native:0 3.9",
+      "covers moinen-maps/scripts/zones/link.mjs:106 3.7",
+      "(program) native:0 3.3",
+      "getContext native:0 2.6",
+      "derive moinen-maps/scripts/zones/link.mjs:249 2.3",
+      "measureText http://127.0.0.52:30005/scripts/pixi.min.js:928 2.0",
+      "BT.setResource moinen-maps/scripts/vram.mjs:115 2.0",
+      "ee.experimentalLetterSpacing http://127.0.0.52:30005/scripts/pixi.min.js:929 1.6",
+      "getProgramParameter native:0 1.6"
+     ]
+    }
+   },
+   {
+    "at": 1616,
+    "ms": 66.6,
+    "glSum": 0,
+    "gl": [],
+    "loaf": [
+     "user-callback:IdleRequestCallback weather.mjs:run 44",
+     "event-listener:Worker.onmessage stream.mjs: 8"
+    ],
+    "prof": {
+     "busy": 66.4,
+     "by": {
+      "mm": 64.4,
+      "gc": 0.5,
+      "program": 1.5
+     },
+     "mm": [
+      "withContrast moinen-maps/scripts/weather/sources.mjs:29 27.5",
+      "mapPixels moinen-maps/scripts/destruction/source.mjs:38 14.1",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 7.3",
+      "frame moinen-maps/scripts/weather/tornado.mjs:291 1.2",
+      "buildShell moinen-maps/scripts/destruction/composite.mjs:187 1.2",
+      "buildInfo moinen-maps/scripts/weather/sources.mjs:53 0.9",
+      "baseInto moinen-maps/scripts/weather/tornado-model.mjs:187 0.7",
+      "upload moinen-maps/scripts/net/reveal.mjs:111 0.5",
+      "textureOf moinen-maps/scripts/destruction/composite.mjs:49 0.5",
+      "landSample moinen-maps/scripts/weather/fields.mjs:48 0.5"
+     ],
+     "om": [],
+     "self": [
+      "withContrast moinen-maps/scripts/weather/sources.mjs:29 27.5",
+      "getImageData native:0 13.1",
+      "(program) native:0 1.5",
+      "frame moinen-maps/scripts/weather/tornado.mjs:291 1.2",
+      "fillRect native:0 1.0",
+      "buildInfo moinen-maps/scripts/weather/sources.mjs:53 0.9",
+      "bind http://127.0.0.52:30005/scripts/pixi.min.js:492 0.9",
+      "render http://127.0.0.52:30005/scripts/pixi.min.js:529 0.8",
+      "baseInto moinen-maps/scripts/weather/tornado-model.mjs:187 0.7",
+      "cleanEvents invincible-plus-ultra/scripts/tokenanim/pure.mjs:213 0.6"
+     ]
+    }
+   },
+   {
+    "at": 1687,
+    "ms": 50.5,
+    "glSum": 14.4,
+    "gl": [
+     "texImage2D 1074x1661 3.1",
+     "getProgramParameter varying vec2 vUV; uniform sampler2D uA; uniform sampler2D uB; uniform float uMix; uniform float uAlp 2.9"
+    ],
+    "loaf": [],
+    "prof": {
+     "busy": 50.5,
+     "by": {
+      "mm": 48.9,
+      "program": 1,
+      "pixi": 0.5
+     },
+     "mm": [
+      "render moinen-maps/scripts/destruction/static-cache.mjs:250 14.3",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 8.4",
+      "_render moinen-maps/scripts/water/display.mjs:65 6.6",
+      "get moinen-maps/scripts/sfx/sfx.mjs:141 1.6",
+      "visit moinen-maps/scripts/sfx/sfx-core.mjs:771 1.5",
+      "near moinen-maps/scripts/sfx/sfx-core.mjs:483 1.5",
+      "tick moinen-maps/scripts/destruction/display.mjs:1772 1.0",
+      "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 0.7",
+      "anon moinen-maps/scripts/zones/zones.mjs:363 0.5",
+      "vortex moinen-maps/scripts/weather/display.mjs:423 0.5"
+     ],
+     "om": [],
+     "self": [
+      "texImage2D native:0 12.7",
+      "getUniformLocation native:0 3.0",
+      "getProgramParameter native:0 3.0",
+      "visit moinen-maps/scripts/sfx/sfx-core.mjs:771 1.5",
+      "near moinen-maps/scripts/sfx/sfx-core.mjs:483 1.5",
+      "find http://127.0.0.52:30005/scripts/foundry.mjs:5819 1.5",
+      "get http://127.0.0.52:30005/scripts/foundry.mjs:202442 1.4",
+      "bind http://127.0.0.52:30005/scripts/pixi.min.js:381 1.2",
+      "isJSON http://127.0.0.52:30005/scripts/foundry.mjs:5760 1.0",
+      "(program) native:0 1.0"
+     ]
+    }
+   },
+   {
+    "at": 1880,
+    "ms": 77,
+    "glSum": 16.6,
+    "gl": [
+     "texImage2D 1119x2637 8.5 @ SliceResource.upload (scripts/pixi.min.js:15:4180) < SliceResource.upload (modules/moinen-maps/scripts/destruction/display.mjs:128:18) < fn.updateTexture (scripts/pixi.min.js:492:15634) < fn.bind (scr",
+     "texImage2D 1130x1947 8.1 @ SliceResource.upload (scripts/pixi.min.js:15:4180) < SliceResource.upload (modules/moinen-maps/scripts/destruction/display.mjs:128:18) < fn.updateTexture (scripts/pixi.min.js:492:15634) < fn.bind (scr"
+    ],
+    "loaf": [
+     "event-listener:Worker.onmessage stream.mjs: 37",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 27",
+     "user-callback:TimerHandler:setTimeout flood.mjs: 48",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 61"
+    ],
+    "prof": {
+     "busy": 76.8,
+     "by": {
+      "mm": 73.8,
+      "program": 2.6,
+      "gc": 0.5
+     },
+     "mm": [
+      "upload moinen-maps/scripts/destruction/display.mjs:113 17.0",
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 15.0",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 7.0",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 5.6",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 5.5",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 4.9",
+      "makeEntry moinen-maps/scripts/destruction/flood.mjs:237 4.0",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 2.4",
+      "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 1.6",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 1.6"
+     ],
+     "om": [],
+     "self": [
+      "texImage2D native:0 17.6",
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 15.0",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 7.0",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 5.6",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 5.5",
+      "makeEntry moinen-maps/scripts/destruction/flood.mjs:237 4.0",
+      "(program) native:0 2.6",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 2.4",
+      "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 1.6",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 1.6"
+     ]
+    }
+   },
+   {
+    "at": 1957,
+    "ms": 62.8,
+    "glSum": 0,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout flood.mjs: 48",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 61"
+    ],
+    "prof": {
+     "busy": 62.3,
+     "by": {
+      "program": 0.5,
+      "mm": 60.9,
+      "gc": 0.5,
+      "pixi": 0.4
+     },
+     "mm": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 19.4",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 7.5",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 7.0",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 6.2",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 2.6",
+      "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 2.5",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 2.4",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 2.1",
+      "repaintStep moinen-maps/scripts/destruction/flood.mjs:445 1.6",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 1.3"
+     ],
+     "om": [],
+     "self": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 19.4",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 7.5",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 7.0",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 2.6",
+      "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 2.5",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 2.4",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 2.1",
+      "repaintStep moinen-maps/scripts/destruction/flood.mjs:445 1.6",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 1.3",
+      "render http://127.0.0.52:30005/scripts/pixi.min.js:529 1.3"
+     ]
+    }
+   },
+   {
+    "at": 2192,
+    "ms": 53.8,
+    "glSum": 2.5,
+    "gl": [],
+    "loaf": [
+     "event-listener:Worker.onmessage stream.mjs: 32",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 24"
+    ],
+    "prof": {
+     "busy": 53.7,
+     "by": {
+      "mm": 50.6,
+      "gc": 0.5,
+      "program": 1,
+      "otherMod": 1,
+      "pixi": 0.5
+     },
+     "mm": [
+      "R.render moinen-maps/scripts/fire/display.mjs:88 12.7",
+      "anon moinen-maps/scripts/destruction/display.mjs:436 5.4",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 4.5",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 3.6",
+      "upload moinen-maps/scripts/destruction/display.mjs:113 3.0",
+      "build moinen-maps/scripts/destruction/display.mjs:430 2.3",
+      "_render moinen-maps/scripts/water/display.mjs:65 1.5",
+      "coverTexture moinen-maps/scripts/destruction/display.mjs:783 1.5",
+      "diffBox moinen-maps/scripts/destruction/model.mjs:392 1.1",
+      "BT.setResource moinen-maps/scripts/vram.mjs:115 1.1"
+     ],
+     "om": [
+      "anon moinen-pixel-vfx/scripts/core.mjs:243 0.5",
+      "worker.onmessage moinen-pixel-vfx/scripts/core.mjs:372 0.5"
+     ],
+     "self": [
+      "anon moinen-maps/scripts/destruction/display.mjs:436 5.4",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 4.5",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 3.6",
+      "texImage2D native:0 3.0",
+      "getBounds http://127.0.0.52:30005/scripts/pixi.min.js:529 1.6",
+      "find http://127.0.0.52:30005/scripts/foundry.mjs:5819 1.5",
+      "texSubImage2D native:0 1.5",
+      "coverTexture moinen-maps/scripts/destruction/display.mjs:783 1.5",
+      "ia http://127.0.0.52:30005/scripts/pixi.min.js:529 1.2",
+      "diffBox moinen-maps/scripts/destruction/model.mjs:392 1.1"
+     ]
+    }
+   },
+   {
+    "at": 2291,
+    "ms": 91.6,
+    "glSum": 5.2,
+    "gl": [
+     "texImage2D 949x818 2.4"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout flood.mjs: 18",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 75"
+    ],
+    "prof": {
+     "busy": 91.3,
+     "by": {
+      "mm": 87.8,
+      "gc": 1.5,
+      "otherMod": 1.5,
+      "program": 0.5
+     },
+     "mm": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 27.0",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 7.0",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 6.5",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 5.0",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 4.9",
+      "upload moinen-maps/scripts/destruction/display.mjs:113 4.0",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 2.5",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 2.5",
+      "anon moinen-maps/scripts/destruction/display.mjs:436 2.0",
+      "framePixels moinen-maps/scripts/destruction/flood.mjs:186 2.0"
+     ],
+     "om": [
+      "mk moinen-pixel-vfx/scripts/core.mjs:303 1.0"
+     ],
+     "self": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 27.0",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 7.0",
+      "texImage2D native:0 5.5",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 5.0",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 4.9",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 2.5",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 2.5",
+      "anon moinen-maps/scripts/destruction/display.mjs:436 2.0",
+      "framePixels moinen-maps/scripts/destruction/flood.mjs:186 2.0",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 1.5"
+     ]
+    }
+   },
+   {
+    "at": 2941,
+    "ms": 58,
+    "glSum": 2.4,
+    "gl": [],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout flood.mjs: 28",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 21"
+    ],
+    "prof": {
+     "busy": 57.9,
+     "by": {
+      "mm": 47.2,
+      "gc": 8.8,
+      "program": 2
+     },
+     "mm": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 13.5",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 6.1",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 5.6",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 4.5",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 3.5",
+      "_render moinen-maps/scripts/water/display.mjs:65 3.0",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 1.5",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 1.5",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 1.5",
+      "framePixels moinen-maps/scripts/destruction/flood.mjs:186 1.0"
+     ],
+     "om": [],
+     "self": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 13.5",
+      "(garbage collector) native:0 8.8",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 5.6",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 4.5",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 3.5",
+      "texImage2D native:0 2.5",
+      "(program) native:0 2.0",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 1.5",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 1.5",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 1.5"
+     ]
+    }
+   },
+   {
+    "at": 3032,
+    "ms": 55.5,
+    "glSum": 5.7,
+    "gl": [
+     "texImage2D 1184x1762 5.7"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout flood.mjs: 34",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 18"
+    ],
+    "prof": {
+     "busy": 55.6,
+     "by": {
+      "mm": 55.1,
+      "program": 0.5
+     },
+     "mm": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 19.1",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 6.9",
+      "upload moinen-maps/scripts/destruction/display.mjs:113 6.0",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 5.0",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 4.7",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 2.5",
+      "_render moinen-maps/scripts/water/display.mjs:65 2.0",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 2.0",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 1.5",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 1.0"
+     ],
+     "om": [],
+     "self": [
+      "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 19.1",
+      "anon moinen-maps/scripts/destruction/flood-core.mjs:114 6.9",
+      "texImage2D native:0 6.0",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 4.7",
+      "readArea moinen-maps/scripts/destruction/flood.mjs:195 2.5",
+      "texSubImage2D native:0 2.0",
+      "chamfer moinen-maps/scripts/destruction/flood-core.mjs:47 2.0",
+      "chamferPadded moinen-maps/scripts/destruction/flood-core.mjs:136 1.5",
+      "lvAt moinen-maps/scripts/destruction/flood.mjs:205 1.0",
+      "framePixels moinen-maps/scripts/destruction/flood.mjs:186 1.0"
+     ]
+    }
+   },
+   {
+    "at": 3549,
+    "ms": 85.9,
+    "glSum": 38.7,
+    "gl": [
+     "getProgramParameter in vec2 aVertexPosition; in vec2 aCorner; uniform mat3 projectionMatrix; uniform mat3 translationMat 24.9 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < fu._renderDefault (scripts/pixi.min.js:871:62633) < fu._render (scripts",
+     "getProgramParameter uniform int technique; uniform bool useSampler; uniform bool hasColor; uniform bool computeIlluminat 11.4 @ Wo (scripts/pixi.min.js:422:13193) < dn.generateProgram (scripts/pixi.min.js:492:2599) < dn.bind (scripts/pixi.min.js:492:557) < PointSourceMesh._renderDefault (scripts/pixi.min.js:871:62633) < PointS"
+    ],
+    "loaf": [
+     "user-callback:FrameRequestCallback display.mjs: 21",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 63"
+    ],
+    "prof": {
+     "busy": 85.8,
+     "by": {
+      "mm": 84.3,
+      "gc": 0.5,
+      "program": 0.5,
+      "pixi": 0.5
+     },
+     "mm": [
+      "R.render moinen-maps/scripts/fire/display.mjs:88 51.6",
+      "make moinen-maps/scripts/fire/lights.mjs:202 14.5",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 3.1",
+      "_render moinen-maps/scripts/water/display.mjs:65 2.5",
+      "dist moinen-maps/scripts/fire/model.mjs:1255 1.4",
+      "closestDown moinen-maps/scripts/fire/model.mjs:1253 1.1",
+      "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 1.0",
+      "row moinen-maps/scripts/fire/model.mjs:1256 0.9",
+      "anon moinen-maps/scripts/fire/model.mjs:1220 0.5",
+      "push moinen-maps/scripts/weather/tornado.mjs:100 0.5"
+     ],
+     "om": [],
+     "self": [
+      "getProgramParameter native:0 36.6",
+      "getUniformLocation native:0 9.5",
+      "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 3.1",
+      "texImage2D native:0 2.5",
+      "earcutLinked http://127.0.0.52:30005/scripts/earcut-edges/earcut-edges.js:97 1.5",
+      "dist moinen-maps/scripts/fire/model.mjs:1255 1.4",
+      "closestDown moinen-maps/scripts/fire/model.mjs:1253 1.1",
+      "ClipperLib.IntPoint0 http://127.0.0.52:30005/scripts/clipper/clipper.js:2232 1.0",
+      "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 1.0",
+      "flush http://127.0.0.52:30005/scripts/pixi.min.js:348 1.0"
+     ]
+    }
+   },
+   {
+    "at": 4597,
+    "ms": 83.4,
+    "glSum": 1.1,
+    "gl": [],
+    "loaf": [
+     "user-callback:FrameRequestCallback view-smooth.mjs: 82"
+    ],
+    "prof": {
+     "busy": 83.6,
+     "by": {
+      "program": 1.6,
+      "mm": 80.8,
+      "gc": 1.2
+     },
+     "mm": [
+      "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 36.7",
+      "rimSlice moinen-maps/scripts/destruction/display.mjs:518 19.8",
+      "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 4.5",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 4.2",
+      "_render moinen-maps/scripts/water/display.mjs:65 4.2",
+      "al moinen-maps/scripts/destruction/cause-fx.mjs:385 2.4",
+      "cut moinen-maps/scripts/destruction/display.mjs:525 1.4",
+      "vn moinen-maps/scripts/destruction/cause-fx.mjs:372 1.4",
+      "anon moinen-maps/scripts/destruction/cause-fx.mjs:394 1.1",
+      "hashU moinen-maps/scripts/destruction/pixel-fx.mjs:39 1.1"
+     ],
+     "om": [],
+     "self": [
+      "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 36.7",
+      "rimSlice moinen-maps/scripts/destruction/display.mjs:518 19.8",
+      "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 4.5",
+      "texImage2D native:0 3.7",
+      "al moinen-maps/scripts/destruction/cause-fx.mjs:385 2.4",
+      "(program) native:0 1.6",
+      "cut moinen-maps/scripts/destruction/display.mjs:525 1.4",
+      "vn moinen-maps/scripts/destruction/cause-fx.mjs:372 1.4",
+      "(garbage collector) native:0 1.2",
+      "anon moinen-maps/scripts/destruction/cause-fx.mjs:394 1.1"
+     ]
+    }
+   },
+   {
+    "at": 4775,
+    "ms": 59.7,
+    "glSum": 12.1,
+    "gl": [
+     "texImage2D 1020x3113 9.1 @ SliceResource.upload (scripts/pixi.min.js:15:4180) < SliceResource.upload (modules/moinen-maps/scripts/destruction/display.mjs:128:18) < fn.updateTexture (scripts/pixi.min.js:492:15634) < fn.bind (scr",
+     "texImage2D 639x1738 3"
+    ],
+    "loaf": [],
+    "prof": {
+     "busy": 59.6,
+     "by": {
+      "mm": 59.1,
+      "program": 0.5
+     },
+     "mm": [
+      "upload moinen-maps/scripts/destruction/display.mjs:113 12.6",
+      "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 9.1",
+      "anon moinen-maps/scripts/destruction/display.mjs:436 5.9",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 5.1",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 4.5",
+      "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 4.0",
+      "vn moinen-maps/scripts/destruction/cause-fx.mjs:372 2.0",
+      "lum moinen-maps/scripts/destruction/cause-fx.mjs:386 2.0",
+      "build moinen-maps/scripts/destruction/display.mjs:430 1.5",
+      "al moinen-maps/scripts/destruction/cause-fx.mjs:385 1.0"
+     ],
+     "om": [],
+     "self": [
+      "texImage2D native:0 12.6",
+      "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 9.1",
+      "anon moinen-maps/scripts/destruction/display.mjs:436 5.9",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 4.5",
+      "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 4.0",
+      "vn moinen-maps/scripts/destruction/cause-fx.mjs:372 2.0",
+      "lum moinen-maps/scripts/destruction/cause-fx.mjs:386 2.0",
+      "al moinen-maps/scripts/destruction/cause-fx.mjs:385 1.0",
+      "useProgram native:0 1.0",
+      "build moinen-maps/scripts/destruction/display.mjs:430 1.0"
+     ]
+    }
+   },
+   {
+    "at": 5025,
+    "ms": 75.9,
+    "glSum": 13.4,
+    "gl": [
+     "texImage2D 1068x1793 5.2",
+     "texImage2D 732x1893 3.8",
+     "texImage2D 727x1235 2.4"
+    ],
+    "loaf": [
+     "user-callback:TimerHandler:setTimeout : 49",
+     "user-callback:FrameRequestCallback view-smooth.mjs: 42"
+    ],
+    "prof": {
+     "busy": 75.7,
+     "by": {
+      "mm": 70.6,
+      "program": 0.7,
+      "gc": 4.4
+     },
+     "mm": [
+      "upload moinen-maps/scripts/destruction/display.mjs:113 14.5",
+      "anon moinen-maps/scripts/destruction/display.mjs:436 9.0",
+      "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 8.6",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 7.5",
+      "R.render moinen-maps/scripts/fire/display.mjs:88 5.9",
+      "coverTexture moinen-maps/scripts/destruction/display.mjs:783 5.4",
+      "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 2.5",
+      "flatten moinen-maps/scripts/destruction/display.mjs:574 2.1",
+      "vn moinen-maps/scripts/destruction/cause-fx.mjs:372 2.0",
+      "anon moinen-maps/scripts/destruction/debris.mjs:68 1.5"
+     ],
+     "om": [],
+     "self": [
+      "texImage2D native:0 14.0",
+      "anon moinen-maps/scripts/destruction/display.mjs:436 9.0",
+      "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 8.1",
+      "anon moinen-maps/scripts/net/chunks.mjs:388 7.5",
+      "coverTexture moinen-maps/scripts/destruction/display.mjs:783 5.4",
+      "(garbage collector) native:0 4.4",
+      "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 2.5",
+      "vn moinen-maps/scripts/destruction/cause-fx.mjs:372 2.0",
+      "anon moinen-maps/scripts/destruction/debris.mjs:68 1.5",
+      "hashU moinen-maps/scripts/destruction/pixel-fx.mjs:39 1.0"
+     ]
+    }
+   }
+  ],
+  "glTotal": {
+   "upload": 326,
+   "link": 343,
+   "read": 81
+  },
+  "prof": {
+   "load": {
+    "busy": 382.7,
+    "by": {
+     "foundry": 60.3,
+     "mm": 75.7,
+     "otherMod": 89.4,
+     "pixi": 33,
+     "gc": 19.7,
+     "program": 72.3,
+     "native": 18.6,
+     "other": 13.8
+    },
+    "mm": [
+     "anon moinen-maps/scripts/destruction/flood.mjs:127 12.7",
+     "composite moinen-maps/scripts/destruction/model.mjs:165 12.2",
+     "anon moinen-maps/scripts/net/stream.mjs:152 4.5",
+     "anon moinen-maps/scripts/net/stream.mjs:102 3.0",
+     "BT.setResource moinen-maps/scripts/vram.mjs:115 2.9",
+     "redraw moinen-maps/scripts/pin.mjs:86 2.9",
+     "placeWaterTile moinen-maps/scripts/net/chunks.mjs:198 2.5",
+     "Pin moinen-maps/scripts/pin.mjs:35 2.5",
+     "load moinen-maps/scripts/destruction/model.mjs:255 2.1",
+     "fnv moinen-maps/scripts/destruction/store.mjs:25 2.1"
+    ],
+    "om": [
+     "mouseNDC dice-so-nice/main.js:27 70.3",
+     "anon PolishCore/scripts/script.js:17 15.3",
+     "g.fetch moinen-pixel-vfx/scripts/sequencer.mjs:35 1.6",
+     "wrapped invincible-plus-ultra/scripts/hotpan-quiet.mjs:53 0.5",
+     "side invincible-plus-ultra/scripts/combat/chat-park.mjs:11 0.5"
+    ],
+    "self": [
+     "(program) native:0 72.3",
+     "getBoundingClientRect native:0 70.3",
+     "(garbage collector) native:0 19.7",
+     "querySelectorAll native:0 13.8",
+     "composite moinen-maps/scripts/destruction/model.mjs:165 12.2",
+     "drawImage native:0 10.0",
+     "Wn http://127.0.0.52:30005/scripts/pixi.min.js:929 9.1",
+     "anon moinen-maps/scripts/destruction/flood.mjs:127 8.2",
+     "put native:0 8.0",
+     "getContext native:0 4.0"
+    ]
+   },
+   "s0_2": {
+    "busy": 1988.9,
+    "by": {
+     "mm": 1480,
+     "gc": 30.9,
+     "otherMod": 318.7,
+     "other": 1,
+     "foundry": 14.2,
+     "native": 81.9,
+     "program": 49.2,
+     "pixi": 13
+    },
+    "mm": [
+     "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 681.6",
+     "R.render moinen-maps/scripts/fire/display.mjs:88 120.0",
+     "render moinen-maps/scripts/weather/tornado.mjs:690 79.7",
+     "#icons moinen-maps/scripts/zones/display.mjs:664 34.6",
+     "mapPixels moinen-maps/scripts/destruction/source.mjs:38 32.1",
+     "withContrast moinen-maps/scripts/weather/sources.mjs:29 27.5",
+     "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 26.5",
+     "upload moinen-maps/scripts/destruction/display.mjs:113 17.5",
+     "debris moinen-maps/scripts/weather/tornado.mjs:508 16.4",
+     "render moinen-maps/scripts/destruction/static-cache.mjs:250 14.3"
+    ],
+    "om": [
+     "anon moinen-pixel-vfx/scripts/engine/engine.js:421 89.3",
+     "audio moinen-pixel-vfx/scripts/sound.mjs:8 40.4",
+     "anon moinen-pixel-vfx/scripts/engine/engine.js:228 40.1",
+     "post moinen-pixel-vfx/scripts/engine/engine.js:1074 20.4",
+     "field moinen-pixel-vfx/scripts/engine/engine.js:159 16.5"
+    ],
+    "self": [
+     "getProgramParameter native:0 309.1",
+     "getUniformLocation native:0 261.4",
+     "texImage2D native:0 124.9",
+     "anon moinen-pixel-vfx/scripts/engine/engine.js:421 89.3",
+     "readPixels native:0 80.8",
+     "(program) native:0 49.2",
+     "audio moinen-pixel-vfx/scripts/sound.mjs:8 40.4",
+     "anon moinen-pixel-vfx/scripts/engine/engine.js:228 40.1",
+     "getImageData native:0 31.1",
+     "(garbage collector) native:0 30.9"
+    ]
+   },
+   "s2_5": {
+    "busy": 2835.6,
+    "by": {
+     "mm": 2557.9,
+     "pixi": 31.3,
+     "program": 166.6,
+     "otherMod": 29.1,
+     "gc": 40.7,
+     "native": 7.5,
+     "foundry": 2.4
+    },
+    "mm": [
+     "R.render moinen-maps/scripts/fire/display.mjs:88 639.5",
+     "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 508.7",
+     "_render moinen-maps/scripts/water/display.mjs:65 183.2",
+     "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 98.7",
+     "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 94.4",
+     "upload moinen-maps/scripts/destruction/display.mjs:113 72.8",
+     "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 51.1",
+     "rimSlice moinen-maps/scripts/destruction/display.mjs:518 32.9",
+     "anon moinen-maps/scripts/destruction/display.mjs:436 31.9",
+     "anon moinen-maps/scripts/destruction/flood-core.mjs:114 31.2"
+    ],
+    "om": [
+     "findPhrase moinen-pixel-vfx/scripts/engine/forms.js:472 7.0",
+     "anon PolishCore/scripts/script.js:17 4.0",
+     "mk moinen-pixel-vfx/scripts/core.mjs:303 3.2",
+     "worker.onmessage moinen-pixel-vfx/scripts/core.mjs:372 2.0",
+     "runPreset moinen-pixel-vfx/scripts/presets.mjs:302 2.0"
+    ],
+    "self": [
+     "paintFlood moinen-maps/scripts/destruction/flood-core.mjs:182 508.7",
+     "texImage2D native:0 223.9",
+     "(program) native:0 166.6",
+     "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 98.7",
+     "prepareFlood moinen-maps/scripts/destruction/flood-core.mjs:69 94.4",
+     "vnoise moinen-maps/scripts/destruction/flood-core.mjs:38 51.1",
+     "render http://127.0.0.52:30005/scripts/pixi.min.js:529 45.3",
+     "(garbage collector) native:0 40.7",
+     "updateTransform http://127.0.0.52:30005/scripts/pixi.min.js:529 37.6",
+     "getProgramParameter native:0 36.6"
+    ]
+   },
+   "s5_15": {
+    "busy": 4107.7,
+    "by": {
+     "gc": 36.9,
+     "mm": 3637.8,
+     "program": 386.4,
+     "otherMod": 20.7,
+     "foundry": 8,
+     "native": 15.8,
+     "other": 0.5,
+     "pixi": 1.6
+    },
+    "mm": [
+     "R.render moinen-maps/scripts/fire/display.mjs:88 1912.2",
+     "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 179.8",
+     "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 103.9",
+     "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 82.0",
+     "usableW moinen-maps/scripts/letters/engine.mjs:340 70.9",
+     "debris moinen-maps/scripts/weather/tornado.mjs:508 64.0",
+     "_render moinen-maps/scripts/water/display.mjs:65 55.3",
+     "render moinen-maps/scripts/zones/unlit.mjs:75 48.7",
+     "applyPose moinen-maps/scripts/pin.mjs:206 48.0",
+     "wanderInto moinen-maps/scripts/weather/tornado-model.mjs:176 41.5"
+    ],
+    "om": [
+     "anon PolishCore/scripts/script.js:17 18.8",
+     "layoutRelevant invincible-plus-ultra/scripts/party/main.mjs:240 0.9",
+     "_updateStatsFooter dice-so-nice/main.js:27 0.5"
+    ],
+    "self": [
+     "(program) native:0 386.4",
+     "addRim moinen-maps/scripts/destruction/cause-fx.mjs:377 178.3",
+     "updateTransform http://127.0.0.52:30005/scripts/pixi.min.js:529 146.5",
+     "render http://127.0.0.52:30005/scripts/pixi.min.js:529 128.2",
+     "isJSON http://127.0.0.52:30005/scripts/foundry.mjs:5760 117.6",
+     "bind http://127.0.0.52:30005/scripts/pixi.min.js:492 87.6",
+     "bufferSubData native:0 83.3",
+     "inC moinen-maps/scripts/destruction/cause-fx.mjs:384 82.0",
+     "getBoundingClientRect native:0 73.9",
+     "anon native:1 72.1"
+    ]
+   },
+   "s15_30": {
+    "busy": 5482.4,
+    "by": {
+     "mm": 4879,
+     "program": 524.4,
+     "native": 26,
+     "gc": 27.8,
+     "otherMod": 17.4,
+     "foundry": 7.8
+    },
+    "mm": [
+     "R.render moinen-maps/scripts/fire/display.mjs:88 2952.9",
+     "ticker._tick moinen-maps/scripts/view-smooth.mjs:121 152.9",
+     "debris moinen-maps/scripts/weather/tornado.mjs:508 127.1",
+     "usableW moinen-maps/scripts/letters/engine.mjs:340 120.2",
+     "applyPose moinen-maps/scripts/pin.mjs:206 82.4",
+     "_render moinen-maps/scripts/water/display.mjs:65 81.6",
+     "wanderInto moinen-maps/scripts/weather/tornado-model.mjs:176 72.1",
+     "render moinen-maps/scripts/zones/unlit.mjs:75 63.8",
+     "m._render moinen-maps/scripts/fire/dust-art.mjs:552 42.7",
+     "axisAt moinen-maps/scripts/weather/tornado.mjs:230 39.2"
+    ],
+    "om": [
+     "anon PolishCore/scripts/script.js:17 16.3",
+     "anon PolishCore/scripts/script.js:16 0.6"
+    ],
+    "self": [
+     "(program) native:0 524.4",
+     "updateTransform http://127.0.0.52:30005/scripts/pixi.min.js:529 242.5",
+     "render http://127.0.0.52:30005/scripts/pixi.min.js:529 211.2",
+     "isJSON http://127.0.0.52:30005/scripts/foundry.mjs:5760 181.3",
+     "debris moinen-maps/scripts/weather/tornado.mjs:508 127.1",
+     "bind http://127.0.0.52:30005/scripts/pixi.min.js:492 125.1",
+     "getBoundingClientRect native:0 122.0",
+     "anon native:1 119.6",
+     "bufferSubData native:0 115.7",
+     "bindVertexArray native:0 86.4"
+    ]
+   }
+  },
+  "errs": []
+ }
+}

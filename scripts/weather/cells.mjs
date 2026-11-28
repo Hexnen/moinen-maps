@@ -19,6 +19,7 @@
  * CONFIG.moinenMaps.weatherCells: false = always direct (the A/B switch); a number = the CELL_MIN override.
  */
 import { bindBack } from "./rt-bind.mjs";
+import { warming } from "../gl-warm.mjs";
 
 export const CELL_MIN = 1.6;
 /** At most this many cells cached (16 bytes each: ~48 MB; a 4K window at DPR 1 zoomed to just over CELL_MIN): more draws directly. */
@@ -135,8 +136,9 @@ export class CellCache {
     const gl = canvas.app.renderer.gl;
     this.ok = !!gl?.getExtension("EXT_color_buffer_float");
     this.stats = { on: false, cells: 0, w: 0, h: 0 };
-    // (both programs compiled now, with the pass's other programs, not on the first frame the view zooms in: a hitch otherwise)
-    if ( this.ok ) try { const r = canvas.app.renderer; r.shader.bind(this.cellShader, true); r.shader.bind(this.showShader, true); r.shader.reset(); } catch { /* compiled on first use */ }
+    // (both programs compiled now, with the pass's other programs, not on the first frame the view zooms in: a hitch otherwise; not
+    // while a background link of them runs - the arrival's or the pre-warm's, gl-warm.mjs - which PIXI then adopts: no blocking compile)
+    if ( this.ok && !warming(cellProg) && !warming(showProg) ) try { const r = canvas.app.renderer; r.shader.bind(this.cellShader, true); r.shader.bind(this.showShader, true); r.shader.reset(); } catch { /* compiled on first use */ }
   }
 
   /** The device px across one art cell now. */

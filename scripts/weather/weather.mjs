@@ -15,6 +15,7 @@ import { TornadoDisplay, tornadoPrograms } from "./tornado.mjs";
 import { SteamLayer } from "./steam.mjs";
 import { guardInfo } from "./guard.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
+import { arrivalPrograms } from "../arrival.mjs";
 import { CloudDisplay, cloudPrograms } from "./clouds.mjs";
 import * as SM from "./storm-model.mjs";
 import { StormDisplay, stormPrograms } from "./storm.mjs";
@@ -109,17 +110,24 @@ function onCanvasReady() {
  * the scene's lens is on.
  */
 let warmJob = 0;
+/** The programs the weather of params `p` draws with on this client (none where it cannot show here). */
+async function programsOf(p) {
+  if ( !(p.on && (p.who !== "gm" || game.user.isGM) && detailCap() > 0) ) return [];
+  const list = [...displayPrograms(), ...cloudPrograms(), ...tornadoPrograms()];
+  if ( p.lens?.on ) try { list.push(...(await import("./lens.mjs")).lensPrograms(lensLook())); } catch { /* compiled on first use */ }
+  if ( p.storm?.on ) {
+    list.push(...stormPrograms());
+    if ( p.storm.bolts ) try { list.push((await import("../presets/lightning.mjs")).strikeProgram()); } catch { /* compiled on first use */ }
+  }
+  return list;
+}
 async function prewarm() {
   const job = ++warmJob;
   if ( globalThis.CONFIG?.moinenMaps?.weatherPrewarm === false || !shown() ) return;
-  const list = [...displayPrograms(), ...cloudPrograms(), ...tornadoPrograms()];
-  if ( P.lens?.on ) try { list.push(...(await import("./lens.mjs")).lensPrograms(lensLook())); } catch { /* compiled on first use */ }
-  if ( P.storm?.on ) {
-    list.push(...stormPrograms());
-    if ( P.storm.bolts ) try { list.push((await import("../presets/lightning.mjs")).strikeProgram()); } catch { /* compiled on first use */ }
-  }
-  await warmPrograms(list, () => job === warmJob && canvas.ready);
+  await warmPrograms(await programsOf(P), () => job === warmJob && canvas.ready);
 }
+// ARRIVAL (scripts/arrival.mjs): the same list from the incoming scene's flag at canvasInit, linked while the scene loads
+arrivalPrograms((scene) => (globalThis.CONFIG?.moinenMaps?.weatherPrewarm === false ? [] : programsOf(M.cleanParams(scene?.flags?.[MODULE_ID]?.[M.FLAG]))));
 
 export function teardown() {
   clearTimeout(timer); timer = 0; clearTimeout(shelterTimer); shelterTimer = 0;

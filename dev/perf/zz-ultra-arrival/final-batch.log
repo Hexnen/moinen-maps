@@ -1,0 +1,75 @@
+final-gm-switch-1: Test pixel-vfx -> ZZ-ultra | load 628 ms | marks {"init":[-33654],"setup":[-33276],"ready":[-31686],"canvasTearDown":[-657],"canvasInit":[-32850,-628],"canvasDraw":[-32659,-384],"canvasReady":[-31793,0]}
+  -99999..0      frames   19 fps   0.2 p50 7 p95 77 max 77 >33 2 >50 1 >100 0 lost 186
+       0..1000   frames   17 fps    17 p50 16.4 p95 700.1 max 700.1 >33 6 >50 5 >100 5 lost 1287
+    1000..2000   frames   15 fps    15 p50 49.4 p95 201.7 max 201.7 >33 12 >50 7 >100 2 lost 889
+    2000..3000   frames   37 fps    37 p50 18.1 p95 82 max 87.6 >33 14 >50 7 >100 0 lost 811
+    3000..5000   frames  130 fps    65 p50 12.3 p95 40.8 max 78.2 >33 14 >50 5 >100 0 lost 1320
+    5000..10000  frames  825 fps   165 p50 6 p95 7.6 max 12.1 >33 0 >50 0 >100 0 lost 281
+   10000..15000  frames  824 fps 164.8 p50 6 p95 7.3 max 14.1 >33 0 >50 0 >100 0 lost 233
+   15000..20000  frames  826 fps 165.2 p50 6 p95 7.2 max 8.7 >33 0 >50 0 >100 0 lost 169
+   20000..30000  frames 1648 fps 164.8 p50 6 p95 6.9 max 15.3 >33 0 >50 0 >100 0 lost 288
+   30000..60000  frames  149 fps     5 p50 6.1 p95 6.6 max 11 >33 0 >50 0 >100 0 lost 23
+  gl {"upload":324,"link":40,"read":78} errs 0
+final-p1-switch-1: Test pixel-vfx -> ZZ-ultra | load 637 ms | marks {"init":[-33117],"setup":[-32751],"ready":[-32117],"canvasTearDown":[-666],"canvasInit":[-32344,-637],"canvasDraw":[-32198,-390],"canvasReady":[-32150,0]}
+  -99999..0      frames   19 fps   0.2 p50 6.4 p95 77.7 max 77.7 >33 2 >50 1 >100 0 lost 186
+       0..1000   frames   15 fps    15 p50 21.9 p95 704.4 max 704.4 >33 5 >50 3 >100 3 lost 1166
+    1000..2000   frames   25 fps    25 p50 32.3 p95 119.2 max 138.9 >33 12 >50 6 >100 3 lost 983
+    2000..3000   frames   70 fps    70 p50 14.4 p95 24.2 max 61.2 >33 2 >50 1 >100 0 lost 600
+    3000..5000   frames  159 fps  79.5 p50 10.1 p95 40.8 max 88 >33 9 >50 4 >100 0 lost 1218
+    5000..10000  frames  825 fps   165 p50 6 p95 6.9 max 11.1 >33 0 >50 0 >100 0 lost 158
+   10000..15000  frames  823 fps 164.6 p50 6.1 p95 7 max 17.2 >33 0 >50 0 >100 0 lost 170
+   15000..20000  frames  826 fps 165.2 p50 6 p95 6.9 max 13.3 >33 0 >50 0 >100 0 lost 144
+   20000..30000  frames 1650 fps   165 p50 6 p95 6.7 max 17.4 >33 0 >50 0 >100 0 lost 251
+   30000..60000  frames  147 fps   4.9 p50 6.1 p95 6.5 max 10.5 >33 0 >50 0 >100 0 lost 21
+  gl {"upload":309,"link":121,"read":6} errs 0
+final-gm-switch-2: Test pixel-vfx -> ZZ-ultra | load 657 ms | marks {"init":[-33580],"setup":[-33222],"ready":[-31689],"canvasTearDown":[-686],"canvasInit":[-32806,-657],"canvasDraw":[-32625,-396],"canvasReady":[-31788,0]}
+  -99999..0      frames   20 fps   0.2 p50 6.5 p95 81.6 max 81.6 >33 2 >50 2 >100 0 lost 196
+       0..1000   frames   13 fps    13 p50 43.8 p95 691.6 max 691.6 >33 7 >50 6 >100 3 lost 1312
+    1000..2000   frames   16 fps    16 p50 44.9 p95 158.2 max 158.2 >33 10 >50 7 >100 3 lost 894
+    2000..3000   frames   82 fps    82 p50 12 p95 23.2 max 105.5 >33 3 >50 2 >100 1 lost 596
+    3000..5000   frames  184 fps    92 p50 6.3 p95 34.9 max 58.9 >33 11 >50 1 >100 0 lost 979
+    5000..10000  frames  825 fps   165 p50 6 p95 7.1 max 11.6 >33 0 >50 0 >100 0 lost 190
+   10000..15000  frames  825 fps   165 p50 6 p95 7.3 max 12.8 >33 0 >50 0 >100 0 lost 246
+   15000..20000  frames  824 fps 164.8 p50 6 p95 7.3 max 12.8 >33 0 >50 0 >100 0 lost 224
+   20000..30000  frames 1649 fps 164.9 p50 6 p95 7.7 max 14.5 >33 0 >50 0 >100 0 lost 637
+   30000..60000  frames  143 fps   4.8 p50 6 p95 7.9 max 8.6 >33 0 >50 0 >100 0 lost 70
+  gl {"upload":299,"link":42,"read":74} errs 0
+final-p1-switch-2: Test pixel-vfx -> ZZ-ultra | load 652 ms | marks {"init":[-33107],"setup":[-32746],"ready":[-32114],"canvasTearDown":[-683],"canvasInit":[-32338,-652],"canvasDraw":[-32189,-399],"canvasReady":[-32142,0]}
+  -99999..0      frames   22 fps   0.2 p50 6.2 p95 51.8 max 76.3 >33 3 >50 2 >100 0 lost 188
+       0..1000   frames    6 fps     6 p50 102.5 p95 720.9 max 720.9 >33 6 >50 6 >100 3 lost 1182
+    1000..2000   frames   23 fps    23 p50 27.2 p95 125.8 max 272.1 >33 11 >50 7 >100 2 lost 1034
+    2000..3000   frames   68 fps    68 p50 14.5 p95 27.2 max 60.9 >33 1 >50 1 >100 0 lost 619
+    3000..5000   frames  125 fps  62.5 p50 11.7 p95 50.2 max 112.5 >33 12 >50 7 >100 1 lost 1323
+    5000..10000  frames  815 fps   163 p50 6.1 p95 6.5 max 42.5 >33 2 >50 0 >100 0 lost 195
+   10000..15000  frames  824 fps 164.8 p50 6.1 p95 6.5 max 16.3 >33 0 >50 0 >100 0 lost 105
+   15000..20000  frames  825 fps   165 p50 6.1 p95 6.3 max 11.1 >33 0 >50 0 >100 0 lost 64
+   20000..30000  frames 1651 fps 165.1 p50 6.1 p95 6.3 max 12.7 >33 0 >50 0 >100 0 lost 151
+   30000..60000  frames  145 fps   4.8 p50 6 p95 6.3 max 7 >33 0 >50 0 >100 0 lost 8
+  gl {"upload":354,"link":47,"read":78} errs 0
+"ZZ-ultra"
+final-gm-login-1: ZZ-ultra -> ZZ-ultra | load 2275 ms | marks {"init":[-3118],"setup":[-2713],"ready":[545],"canvasTearDown":[],"canvasInit":[-2275],"canvasDraw":[-1435],"canvasReady":[0]}
+  -99999..0      frames  155 fps   1.6 p50 6.1 p95 62.2 max 695.3 >33 11 >50 8 >100 4 lost 1856
+       0..1000   frames    2 fps     2 p50 2017.6 p95 2017.6 max 2017.6 >33 2 >50 2 >100 2 lost 2190
+    1000..2000   frames    9 fps     9 p50 29.3 p95 226.5 max 226.5 >33 4 >50 2 >100 2 lost 483
+    2000..3000   frames   13 fps    13 p50 39 p95 531.5 max 531.5 >33 8 >50 6 >100 5 lost 1399
+    3000..5000   frames   63 fps  31.5 p50 18.3 p95 85 max 180.2 >33 24 >50 16 >100 2 lost 1616
+    5000..10000  frames  169 fps  33.8 p50 26.3 p95 67 max 459.4 >33 49 >50 23 >100 2 lost 4100
+   10000..15000  frames  771 fps 154.2 p50 6 p95 9 max 57.6 >33 5 >50 1 >100 0 lost 793
+   15000..20000  frames  825 fps   165 p50 6 p95 8.1 max 14.4 >33 0 >50 0 >100 0 lost 452
+   20000..30000  frames 1647 fps 164.7 p50 6 p95 7.8 max 17.1 >33 0 >50 0 >100 0 lost 757
+   30000..60000  frames  466 fps  15.5 p50 6.1 p95 7.7 max 12.2 >33 0 >50 0 >100 0 lost 206
+  gl {"upload":393,"link":1349,"read":169} errs 0
+final-p1-login-1: ZZ-ultra -> ZZ-ultra | load 2302 ms | marks {"init":[-3127],"setup":[-2742],"ready":[52],"canvasTearDown":[],"canvasInit":[-2302],"canvasDraw":[-1730],"canvasReady":[0]}
+  -99999..0      frames  204 fps     2 p50 6.1 p95 33.2 max 338.6 >33 10 >50 8 >100 4 lost 1357
+       0..1000   frames    7 fps     7 p50 103.1 p95 1658.9 max 1658.9 >33 6 >50 4 >100 4 lost 2432
+    1000..2000   frames   21 fps    21 p50 11.4 p95 72.1 max 554.1 >33 6 >50 5 >100 1 lost 893
+    2000..3000   frames   24 fps    24 p50 17.6 p95 127.9 max 275.2 >33 7 >50 5 >100 3 lost 850
+    3000..5000   frames  175 fps  87.5 p50 7.9 p95 36.2 max 70.9 >33 12 >50 5 >100 0 lost 1122
+    5000..10000  frames  652 fps 130.4 p50 6.1 p95 14.2 max 458.9 >33 9 >50 3 >100 1 lost 1259
+   10000..15000  frames  811 fps 162.2 p50 6 p95 6.8 max 53.7 >33 1 >50 1 >100 0 lost 198
+   15000..20000  frames  826 fps 165.2 p50 6.1 p95 6.5 max 10.9 >33 0 >50 0 >100 0 lost 93
+   20000..30000  frames 1648 fps 164.8 p50 6.1 p95 6.3 max 17.7 >33 0 >50 0 >100 0 lost 165
+   30000..60000  frames  376 fps  12.5 p50 6.1 p95 6.3 max 11 >33 0 >50 0 >100 0 lost 28
+  gl {"upload":416,"link":902,"read":14} errs 0
+"Test pixel-vfx"
+BATCH DONE
