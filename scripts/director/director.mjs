@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../config.mjs";
 import { api as moduleApi } from "../attrs.mjs";
-import { sharedNow } from "../shared-clock.mjs";
+import { sharedNow, serverUptime } from "../shared-clock.mjs";
 import * as Cin from "../destruction/cinematic-core.mjs";
 import * as Dir from "./core.mjs";
 import { standInShot } from "./standin-core.mjs";
@@ -899,7 +899,13 @@ Hooks.once("ready", () => {
   window.addEventListener("pagehide", () => { try { game.socket?.emit(CHANNEL, { t: "dir", op: "bye", tab: PAGE }); } catch { /* closing */ } });
   setInterval(() => { if ( (tabs.get(game.user?.id)?.size ?? 0) > 1 ) announce("hi"); }, TAB_BEAT);
   // the leader election: this client's tab and its time online, the others' on request; re-checked when the scene a user views changes
-  me.since = Number(game.time?.serverTime) || Date.now(); me.graceUntil = performance.now() + 1500;
+  // (`since` is on the world-UPTIME scale (serverTime) like every other client's; without a reading this client counts as the newest
+  // (Infinity, sent as null) until a fresh sync gives one - never Date.now(), an epoch value that would sort after every uptime)
+  me.since = Dir.sinceOf(serverUptime()); me.graceUntil = performance.now() + 1500;
+  if ( me.since === Infinity ) game.time?.sync?.().then(() => {
+    const v = serverUptime();
+    if ( v !== null && me.since === Infinity ) { me.since = v; announce("hi"); leaderId(); }
+  }, () => { /* no reading: stays the newest */ });
   announce("hello");
   setTimeout(() => { if ( isLeader() ) schedulePump(); tell("state"); }, 1600);
   warmSoon(3000);

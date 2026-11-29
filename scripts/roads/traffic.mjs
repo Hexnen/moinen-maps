@@ -27,6 +27,24 @@ const STALL = 25;               // a car that has not moved for this long squeez
 
 /* ---------------------------------------------------------------- deterministic helpers */
 
+/**
+ * One reading of the traffic's SMOOTH clock (s), pure (cars.mjs `now`): `frame` (the drawn frame's monotonic ms) plus an offset that
+ * glides, at most 5% of the elapsed frame time, towards `server - pn` (Foundry re-syncs serverTime every 30 s and the estimate moves
+ * by a few ms); an offset off by more than a second (a sleep, a clock change) is taken at once. `st` = { off: null, at: 0 }, kept.
+ * `server`: game.time.serverTime (the world's UPTIME, ms) or null / NaN when there is no reading - then the offset holds as it was
+ * (the page's own clock until the first reading); it is never replaced by Date.now(), an epoch value on another scale, nor poisoned
+ * by a NaN that would have stopped the cars for the rest of the session.
+ */
+export function clockStep(st, server, pn, frame) {
+  if ( Number.isFinite(server) ) {
+    const target = server - pn;
+    if ( st.off === null || !Number.isFinite(st.off) || Math.abs(target - st.off) > 1000 ) st.off = target;
+    else if ( frame > st.at ) { const lim = (frame - st.at) * 0.05; st.off += Math.max(-lim, Math.min(lim, target - st.off)); }
+  }
+  if ( frame > st.at ) st.at = frame;
+  return (frame + (st.off ?? 0)) / 1000;
+}
+
 export function hash32(...parts) {
   let h = 0x811c9dc5;
   for ( const p of parts ) {
@@ -300,7 +318,7 @@ export class TrafficSim {
    * @param net     the network (buildNetwork)
    * @param T       traffic settings
    * @param key     anything that identifies the scene (mixed into the seed)
-   * @param epoch   the epoch index (whole EPOCHs since 1970 on the server clock)
+   * @param epoch   the epoch index (whole EPOCHs of the world's uptime: game.time.serverTime, see clockStep)
    */
   constructor(net, T, key, epoch) {
     this.net = net; this.T = T; this.epoch = epoch;

@@ -1,4 +1,5 @@
-import { TrafficSim, networkSteps, catchUp, carPose, EPOCH, DT } from "./traffic.mjs";
+import { TrafficSim, networkSteps, catchUp, carPose, clockStep, EPOCH, DT } from "./traffic.mjs";
+import { serverUptime } from "../shared-clock.mjs";
 import { carTexture, shadowTexture, beamTexture, glowTexture } from "./art.mjs";
 import { reducedMotion } from "../config.mjs";
 import { perfLow } from "../perf-mode.mjs";
@@ -17,17 +18,14 @@ const RUN_MS = 2;              // per frame, for a running simulation that fell 
  * The traffic's clock (s): the server time, but SMOOTH - mapped from the drawn frame's time (the ticker's, one moment per frame)
  * plus an offset that glides (at most 5% of the elapsed time) towards the server's: Foundry re-syncs serverTime every 30 s and the
  * estimate moves by a few ms, which made every car jump; only an offset off by more than a second (a sleep, a clock change) is
- * taken at once. All clients still drive the same cars.
+ * taken at once. All clients still drive the same cars. (serverTime is the world's uptime; without a reading the offset holds -
+ * never Date.now(), which is on another scale: traffic.mjs clockStep.)
  */
-let clockOff = null, clockAt = 0;
+const clock = { off: null, at: 0 };
 export function now() {
   // (the frame being drawn: PIXI sets lastTime only after the listeners ran, elapsedMS before them)
   const pn = performance.now(), tk = canvas?.app?.ticker, frame = tk?.lastTime ? tk.lastTime + (tk.elapsedMS || 0) : pn;
-  const target = (game.time?.serverTime ?? Date.now()) - pn;
-  if ( clockOff === null || Math.abs(target - clockOff) > 1000 ) clockOff = target;
-  else if ( frame > clockAt ) { const lim = (frame - clockAt) * 0.05; clockOff += Math.max(-lim, Math.min(lim, target - clockOff)); }
-  if ( frame > clockAt ) clockAt = frame;
-  return (frame + clockOff) / 1000;
+  return clockStep(clock, serverUptime(), pn, frame);
 }
 
 class CarSprite extends PIXI.Container {

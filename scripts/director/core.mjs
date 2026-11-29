@@ -453,6 +453,13 @@ export function leaderOf(users) {
 }
 
 /**
+ * A client's "online since" for the election from its serverTime reading (world UPTIME ms; serverUptime in shared-clock.mjs): the
+ * reading, or Infinity (the newest; JSON sends it as null, which the others read as Infinity too) when there is none. Never an epoch
+ * fallback: Date.now() (ms since 1970) beside the others' uptime values is a different scale, not a later moment.
+ */
+export const sinceOf = (uptime) => (Number.isFinite(uptime) ? uptime : Infinity);
+
+/**
  * The director's leader, every client computing the same answer from what all of them know (users' activity: active, GM, the scene
  * they view; and each client's own announcement over the socket: its tab visible or not, when it came online).
  * `users` = [{ id, active, isGM, viewed }], `scene` = the players' scene (the active one), `states` = Map id -> { vis, since }.

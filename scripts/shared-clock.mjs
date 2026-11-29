@@ -12,6 +12,18 @@
  * recent sample is the best estimate). Pure parts (`classify`, `refine`) are node-tested (dev/shared-clock.test.mjs).
  */
 
+/**
+ * `game.time.serverTime` as a number, or null while it is not a reading (before the first sync, or after a sync the server answered
+ * with `{}`: Foundry then computes undefined + dt = NaN). It is the world's UPTIME (ms since the world was launched), NOT ms since
+ * 1970: a caller that has no reading must never fall back to `Date.now()` (another scale - an epoch value beside uptime values
+ * always sorts last and jumps a clock by decades) nor to `sharedNow()`.
+ */
+export function serverUptime(time = globalThis.game?.time) {
+  let v;
+  try { v = Number(time?.serverTime); } catch { return null; }
+  return Number.isFinite(v) ? v : null;
+}
+
 /** A shared moment never lies more than this far ahead (ms); anything later is stale (a clock gone wrong) and counts as long past. */
 export const FUTURE_SLACK = 5000;
 /** Stored moments below this are LEGACY uptime values (`game.time.serverTime` before this fix): long past, shown settled. */
