@@ -24,6 +24,8 @@ export const OP_KEYS = ["mood", "sound", "space", "at", "size", "magnitude", "ar
   "pixel", "alt", "dir", "delay", "vision", "elevation", "kind", "vocabMotion", "flash", "ceil"];   // ENGREG: ceil (a caller's share of the size ceiling)   // MOTION2: the kind picks the invincible motion; FIN-ENGINE: flash: false (a caller's impact on the contact)
 export const STREAM_KEYS = ["text", "syllables", "to", "every", "beats", "count", "duration", "life", "travel", "spread", "loud", "swing", "manual"];
 export const MAX_TEXT = 160;
+/* BUGFIX4: items per burst MESSAGE (a receiver drops a bigger one); a sender splits a bigger burst into messages of this size */
+export const MAX_ITEMS = 24;
 
 const isDoc = (a) => a && typeof a === "object" && (a.documentName === "Token" || a.document?.documentName === "Token");
 /* a value that can travel: tokens -> { token: id }, points / numbers / strings / plain data as they are; functions -> undefined */
@@ -80,7 +82,7 @@ export function checkMsg(m) {
   const txt = (s) => String(s ?? "").slice(0, MAX_TEXT);
   if ( m.op === "play" ) return { ...m, text: txt(m.text), opts: m.opts && typeof m.opts === "object" ? m.opts : {} };
   if ( m.op === "burst" ) {
-    if ( !Array.isArray(m.items) || m.items.length > 24 ) return null;
+    if ( !Array.isArray(m.items) || m.items.length > MAX_ITEMS ) return null;
     return { ...m, items: m.items.map((it) => ({ ...(it && typeof it === "object" ? it : {}), text: txt(it?.text) })), common: m.common && typeof m.common === "object" ? m.common : {} };
   }
   if ( m.op === "stream" ) return { ...m, opts: { ...(m.opts ?? {}), text: m.opts?.text != null ? txt(m.opts.text) : undefined } };

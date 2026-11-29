@@ -94,6 +94,29 @@ export async function engineChecks(dir) {
     ok(warned.length === 1, "seats: ... and not again for the same build");
     T._net.onSocket(N.helloMsg({ version: "1.9.9", hash: "h099" }, "p1", false, false), "p2");
     ok(T._net.seatsList().find((r) => r.user === "p1")?.version === "1.9.11", "seats: a hello in another user's name is ignored");
+    /* BUGFIX4: a burst of more than 24 items goes out as several messages (a receiver drops a bigger one), all on one instant */
+    {
+      const clock0 = T._net.state.clock; T._net.state.clock = { serverNow: () => 5000 };
+      const fakeL = { burst: (items) => items.map(() => ({ finished: new Promise(() => {}) })) };
+      sent.length = 0;
+      const hs = T._net.netApi(fakeL).burst(Array.from({ length: 30 }, (_, i) => ({ text: `K${i}` })), {});
+      const bs = sent.filter((m) => m.op === "burst");
+      ok(hs.length === 30 && bs.length === 2 && bs.every((m) => N.checkMsg(m) && m.at === bs[0].at) && bs[0].items.length + bs[1].items.length === 30 && bs[0].id !== bs[1].id,
+        `net: a burst of 30 is sent as messages every seat accepts (${bs.map((m) => m.items.length)})`);
+      T._net.state.clock = clock0;
+    }
+    /* BUGFIX4: a GM who joins or reloads after the players learns their builds: a player's seat answers a GM's hello (not a player's) */
+    {
+      const me = globalThis.game.user;
+      globalThis.game.user = { id: "p1", name: "Player 1", isGM: false };
+      sent.length = 0;
+      T._net.onSocket(N.helloMsg({ version: "1.9.11", hash: "h111", module: "moinen-maps" }, "gm1", true, false), "gm1");
+      const answered = sent.some((m) => m.op === "hello" && m.reply && m.user === "p1");
+      sent.length = 0;
+      T._net.onSocket(N.helloMsg({ version: "1.9.11", hash: "h111", module: "moinen-maps" }, "p2", false, false), "p2");
+      ok(answered && !sent.some((m) => m.op === "hello"), "seats: a player's seat answers a GM's hello (a GM who came later learns its build), not a player's");
+      globalThis.game.user = me;
+    }
     /* words stay GM only: a player's word is still refused */
     let played = 0; T._net.state.engine = { play: () => { played++; return { finished: Promise.resolve() }; } };
     T._net.onSocket({ t: "letr", v: 1, op: "play", id: "x1", at: 1, text: "KRAK", opts: {} }, "p1");

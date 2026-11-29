@@ -381,8 +381,8 @@ async function bake(e) {
   // the look as the key names it, with the engine's defaults filled in (a scene without painted water: the defaults)
   const params = { ...info.defaults, ...e.keyParams };
   if ( !wp ) delete params.style;
-  const res = await post({ type: "bakeFlood", W: P.eng.w, H: P.eng.h, mask: P.eng.mask, params });
-  releaseEngine();
+  // (BUGFIX4: a refused bake re-arms the idle release too, or the worker stayed up for the whole scene)
+  let res; try { res = await post({ type: "bakeFlood", W: P.eng.w, H: P.eng.h, mask: P.eng.mask, params }); } finally { releaseEngine(); }
   if ( !res?.frames?.length ) return null;
   stats.bakes++; stats.bakeMs = Math.round(now() - t);
   cachePut(e.key, res);
@@ -665,6 +665,7 @@ async function publish() {
   const baked = flagOf().baked ?? {}, upd = {};
   try {
     await ensureMapColors(upd);
+    if ( my !== life ) return;
     for ( const e of entries.values() ) {
       if ( e.state !== "ready" || !e.res || baked[hkey(e.hash)]?.key === e.key ) continue;
       const rec = await publishBake(scene.id, e.key, e.res, `flood-${scene.id}-${hkey(e.hash)}`);
@@ -677,6 +678,7 @@ async function publish() {
     if ( Object.keys(upd).length ) await scene.update(upd);
     publishBackoff = 0;
   } catch ( err ) {
+    if ( my !== life ) return;   // (BUGFIX4: cut off by the scene's teardown: no backoff carried into the next scene, no warning about this one)
     publishBackoff = Math.min(8 * 60000, publishBackoff ? publishBackoff * 2 : 15000);
     console.warn(`${MODULE_ID} | could not publish the flooded holes' water (next try in ${publishBackoff / 1000} s)`, err);
     if ( publishBackoff === 15000 ) ui.notifications.warn(game.i18n.localize("MOINENMAPS.Flood.publishFailed"));
@@ -699,9 +701,10 @@ async function ensureMapColors(upd) {
   // a clear blue-green, a touch of the map's own colour (a muddy blue read as dirty paint)
   const water = [44, 112, 126], k = 0.16, mix = [r / n, g / n, b / n].map((v, i) => Math.round(water[i] * (1 - k) + v * k));
   const hex = mix.map((v) => v.toString(16).padStart(2, "0")).join("");
+  const my = life;
   await engine();
-  const cols = await post({ type: "palette", hex, hue: 12, sat: 18, range: 100 });
-  releaseEngine();
+  let cols; try { cols = await post({ type: "palette", hex, hue: 12, sat: 18, range: 100 }); } finally { releaseEngine(); }
+  if ( my !== life ) return;   // (BUGFIX4: the scene went meanwhile)
   if ( Array.isArray(cols) && cols.length === 6 ) {
     upd[`flags.${MODULE_ID}.${FLAG}.colors`] = cols;
     // shown here at once (the flag follows with the upload)

@@ -114,8 +114,11 @@ export function makeStyles() {
     /* replace the styles that came from the world setting (the others, registered by code, stay) */
     syncWorld(obj, fromWorld) {
       for ( const n of fromWorld ) if ( !obj?.[n] && !BUILTIN.has(n) ) delete table[n];
+      const prev = new Set(fromWorld);
       fromWorld.clear();
-      for ( const [n, s] of Object.entries(obj ?? {}) ) { try { this.register(n, s); fromWorld.add(n); } catch ( e ) { console.warn(e.message); } }
+      /* BUGFIX4: a world style that no longer registers on this seat (a GM-only palette / mood / font) must not keep its OLD look
+         here untracked (the GM's later delete would never reach it): drop the stale entry */
+      for ( const [n, s] of Object.entries(obj ?? {}) ) { try { this.register(n, s); fromWorld.add(n); } catch ( e ) { console.warn(e.message); if ( prev.has(n) && !BUILTIN.has(n) ) delete table[n]; } }
     }
   };
 }

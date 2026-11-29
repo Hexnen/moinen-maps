@@ -93,6 +93,7 @@ let uiCache = { t: -1e9, rects: [] };
 // themselves is silent (owned): the page speaks for them
 const pages = new Map();
 let owned = { d: new Set(), f: new Set(), catch: new Set(), out: new Map() };
+let fireShownWas = false;      // (BUGFIX4) the fire layer was shown on this seat at the last fire hook
 let firingsSeen = null;        // the scene flag's firing records object last scanned
 // EFFECTS2: a Detonate going off (its shared start: its areas' own entries are silent, its composition speaks), ploughs lettered here,
 // the rain's lightning (flashes lettered here, the far ones counted from the storm's switch-on)
@@ -745,6 +746,8 @@ function pageWordNow(p, w, here) {
   const bl = w.role === "main" ? blastLead(q, p.bl) : null;
   // (MAPBURN3: a page's fire word that found the stage of its area taken - pageFireWords - is not lettered, on any seat)
   if ( w.staged ) { seatSkip(q, "stage"); return; }
+  // (BUGFIX4: a fire word only where this seat shows the fire, as onFire; the stage stays the table's)
+  if ( grp === "fire" && !(Fire.shownHere?.() ?? true) ) { seatSkip(q, "fire-hidden"); return; }
   const still = here.still;
   if ( still === false || typeof still === "string" ) { seatSkip(q, typeof still === "string" ? still : "gone"); return; }   // (MAPTHUNDER: "yield")
   if ( q.dropped ) { stats.dropped++; lastPlaced.push({ text: q.text, role: w.role, key: w.key, dropped: q.dropped, why: q.why }); trimPlaced(); return; }
@@ -1708,6 +1711,11 @@ function refresh() {
   sfxBus.fireShown = mode() === "off" ? null : onFireShown;
   sfxBus.detonate = noDestr ? null : onDetonate;
   if ( mode() === "off" ) {
+    // (BUGFIX4: as teardown - the words this cancels were never played: their keys leave seenEvent and the firings' pages go, so
+    // switching the lettering back on schedules the moments still to come again instead of taking them as played)
+    for ( const k of sched.keys() ) seenEvent.delete(k);
+    for ( const e of pending ) if ( e?.key ) seenEvent.delete(e.key);
+    pages.clear(); owned = { d: new Set(), f: new Set(), catch: new Set(), out: new Map() }; firingsSeen = null;
     for ( const s of sched.values() ) clearTimeout(s.id);
     sched.clear(); gated.clear(); pending = [];
     for ( const b of burns.values() ) for ( const s of b.subs ) { try { s.stop({ quick: true }); } catch {} }
@@ -1726,8 +1734,9 @@ function refresh() {
 function sizeChanged(g) {
   if ( g === "fire" ) { clearTimeout(burnTimer); burnTimer = 0; for ( const b of burns.values() ) for ( const s of b.subs ) { try { s.stop({ quick: true }); } catch {} } burns.clear(); }
   if ( stepFor(g) === 0 ) {
-    for ( const [k, s] of sched ) if ( s.voice && SZ.groupOfVoice(s.voice) === g ) { clearTimeout(s.id); sched.delete(k); }
-    pending = pending.filter((e) => SZ.groupOfVoice(e.voice) !== g);
+    // (BUGFIX4: cancelled = never played: the keys leave seenEvent, so the group switched back on letters its moments still to come)
+    for ( const [k, s] of sched ) if ( s.voice && SZ.groupOfVoice(s.voice) === g ) { clearTimeout(s.id); sched.delete(k); seenEvent.delete(k); }
+    pending = pending.filter((e) => { const keep = SZ.groupOfVoice(e.voice) !== g; if ( !keep && e?.key ) seenEvent.delete(e.key); return keep; });
     if ( g === "fire" ) gated.clear();
     // (MAPSWITCH: switched off = no word of the group on any screen: the ones standing now leave, by their own exit)
     for ( const a of alive ) if ( a.sg === g ) { try { a.h.stop(); } catch {} }
@@ -1896,5 +1905,11 @@ export function registerSfx() {
   UI.wire({ table: tableNow, guiLang: () => game.i18n?.lang, perf: () => perfMode(), reduced: () => reducedMotion(), engineMenu: engineMenu });
   Hooks.on("moinenMapsPresets", (kind, data) => { if ( kind === "firing" ) onFiring(data?.rec); });
   Hooks.on("moinenMapsWeather", (kind) => onWeather(kind));                     // (MAPTHUNDER: the rain's hiss on a fire)
-  Hooks.on("moinenMapsFire", (kind) => { if ( kind === "edited" || kind === "loaded" ) { if ( kind === "loaded" ) { fireSeen = new Map(); onFire(true); } else onFire(false); } });
+  Hooks.on("moinenMapsFire", (kind) => {
+    if ( kind === "edited" || kind === "loaded" ) { if ( kind === "loaded" ) { fireSeen = new Map(); onFire(true); } else onFire(false); }
+    // (BUGFIX4: the layer shown here again (params on / who): the stored strokes' moments still to come are scheduled as on a scene
+    // load - while it was hidden onFire recorded them as seen without scheduling them)
+    else if ( kind === "params" ) { const was = fireShownWas; fireShownWas = !!Fire.shownHere?.(); if ( fireShownWas && !was && mode() !== "off" ) onFire(true); }
+    fireShownWas = !!Fire.shownHere?.();
+  });
 }

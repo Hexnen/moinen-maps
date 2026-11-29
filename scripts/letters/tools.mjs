@@ -148,9 +148,17 @@ export function readPrefs() {
   refreshWindow();
 }
 /* the GM writes the table (only what changed: one write for the object, one per older key); a player's call writes nothing, is refused */
+/* BUGFIX4: writes on one seat run one after another, each merged onto the table as STORED at its turn (not the state.table of the
+   moment it was asked): two unawaited calls (a macro, adoptOld, setMode then setTable) no longer write each other's key back */
+let tableChain = Promise.resolve();
 export async function setTable(values = {}) {
   if ( !isGM() ) { refuseSet(); return false; }
-  const next = cleanTable({ ...state.table, ...(values ?? {}) });
+  const run = tableChain.then(() => writeTable(values));
+  tableChain = run.catch(() => {});
+  return run;
+}
+async function writeTable(values) {
+  const next = cleanTable({ ...readTable(), ...(values ?? {}) });
   const stored = getS(TABLE_KEY, null);
   if ( !sameT(next, cleanTable(stored && typeof stored === "object" ? stored : {})) ) await game.settings.set(NS, TABLE_KEY, pick(next, TABLE_OBJECT));
   for ( const k of ["movement", "face"] ) if ( getS(k) !== next[k] ) await game.settings.set(NS, k, next[k]);
@@ -376,11 +384,20 @@ function netApi(L) {
     if ( !isGM() ) { refuse("L.net.burst"); return []; }
     if ( !Array.isArray(items) ) return [];
     const id = N.netId(), at = sharedNow() + lead(common);
-    const seeded = items.map((it, i) => ({ ...it, seed: it.seed ?? `net:${id}:${i}` }));
-    emit({ t: "letr", v: 1, op: "burst", id, at, scene: sceneId(),
-      items: seeded.map((it) => ({ ...N.wireOpts(it, N.OP_KEYS, warnOnce), text: String(it.text ?? "").slice(0, N.MAX_TEXT) })), common: N.wireOpts(common, N.OP_KEYS, warnOnce) });
-    const hs = L.burst(seeded.map((it) => ({ ...it, delay: lead(common) + (it.delay > 0 ? it.delay : 0) })), common);
-    hs.forEach((h) => (h.netId = id)); keep(id, hs);
+    /* BUGFIX4: a receiver drops a message of more than N.MAX_ITEMS items, so a bigger burst (an area attack on a crowd) goes out as
+       several messages on the same instant (ids id, id:1, ...); at most MAX_CHUNKS of them (the receiver's rate gate), the same
+       items played here, a warning once when items are left out */
+    const MAX_CHUNKS = 4, cap = N.MAX_ITEMS * MAX_CHUNKS;
+    if ( items.length > cap && !state.warned.has("burst:cap") ) { state.warned.add("burst:cap"); console.warn(`${LOG} L.net.burst: ${items.length} items, only the first ${cap} are lettered`); }
+    const seeded = items.slice(0, cap).map((it, i) => ({ ...it, seed: it.seed ?? `net:${id}:${i}` }));
+    const common_ = N.wireOpts(common, N.OP_KEYS, warnOnce), hs = [];
+    for ( let c = 0; c * N.MAX_ITEMS < seeded.length; c++ ) {
+      const cid = c ? `${id}:${c}` : id, part = seeded.slice(c * N.MAX_ITEMS, (c + 1) * N.MAX_ITEMS);
+      emit({ t: "letr", v: 1, op: "burst", id: cid, at, scene: sceneId(),
+        items: part.map((it) => ({ ...N.wireOpts(it, N.OP_KEYS, warnOnce), text: String(it.text ?? "").slice(0, N.MAX_TEXT) })), common: common_ });
+      const ph = L.burst(part.map((it) => ({ ...it, delay: lead(common) + (it.delay > 0 ? it.delay : 0) })), common);
+      ph.forEach((h) => (h.netId = cid)); keep(cid, ph); hs.push(...ph);
+    }
     return hs;
   };
   const stream = (o = {}) => {
@@ -455,8 +472,9 @@ function onHello(m, senderId) {
   if ( !senderId || senderId !== m.user || !state.helloGate(`h:${senderId}`, Date.now()) ) return;
   const u = globalThis.game?.users?.get?.(senderId), gm = !!u?.isGM;
   state.seats.set(senderId, { user: senderId, name: u?.name ?? senderId, gm, version: m.version, hash: m.hash, module: m.module, at: Date.now() });
-  /* a newcomer gets the GM's build back (once per hello; the answer itself is not answered) */
-  if ( isGM() && !m.reply ) sendHello(true);
+  /* a newcomer gets the GM's build back (once per hello; the answer itself is not answered); BUGFIX4: every seat answers a GM's
+     hello too, so a GM who joins or reloads after the players still learns their builds */
+  if ( !m.reply && (isGM() || gm) ) sendHello(true);
   const mine = myBuild();
   if ( !mine || sameBuild(mine, m) ) return;
   if ( !(isGM() || gm) ) return;   // players compare only with the GM

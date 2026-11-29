@@ -214,7 +214,7 @@ function onDown(ev) {
   const p = worldPoint(ev);
   // the stroke is painted into a buffer of its own (it becomes a stroke object at the end); the overlay shows it on the composite
   stroke = { last: p, first: p, changed: false, box: null, deepen: ev.shiftKey, touched: new Set(), t0: performance.now(), path: [[p.x, p.y, 0]],
-    buf: { mask: new Uint8Array(S.mw * S.mh), mw: S.mw, mh: S.mh, mpx: S.mpx }, before: S.mask.slice(),
+    buf: { mask: new Uint8Array(S.mw * S.mh), mw: S.mw, mh: S.mh, mpx: S.mpx }, before: S.mask.slice(), S,
     down: { x: ev.clientX, y: ev.clientY }, maxD: 0, grab: null };
   // armed (Ctrl held at the pointer-down XOR the latch) and a token under the brush: remember it (a drag will carry it)
   if ( carryArmed(ev.ctrlKey) ) {
@@ -226,6 +226,9 @@ function onDown(ev) {
 
 function paint(a, b) {
   const S = host.state(); if ( !S || !stroke ) return;
+  /* BUGFIX4: another GM's save replaced the state mid-stroke (its mask holds their stroke, not ours): what was there before this stroke
+     is now that mask */
+  if ( stroke.S !== S && S.mask?.length === stroke.before?.length ) { stroke.before = S.mask.slice(); stroke.S = S; }
   const r = radius(), br = brush();
   const step = Math.max(1, Math.min(r, S.mpx * 2) * 0.5);
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
@@ -288,7 +291,12 @@ function cancelStroke() {
   const s = stroke; stroke = null;
   if ( s.grab ) Front.release(s.grab.id, "grab", 0);
   const S = host?.state();
-  if ( S && s.box && s.before?.length === S.mask.length ) {
+  if ( S && s.box && s.S !== S ) {
+    /* BUGFIX4: the state was replaced mid-stroke (another GM's save): `before` is the OLD mask, so the box is drawn again from the objects
+       (the other GM's stroke kept) instead */
+    Model.compositeBox(S, s.box);
+    paintOverlay(s.box);
+  } else if ( S && s.box && s.before?.length === S.mask.length ) {
     const W = S.mw;
     for ( let y = s.box.y0; y <= s.box.y1; y++ ) for ( let x = s.box.x0; x <= s.box.x1; x++ ) { const i = y * W + x; S.mask[i] = s.before[i]; }
     paintOverlay(s.box);

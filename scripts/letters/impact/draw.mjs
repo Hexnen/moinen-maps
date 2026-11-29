@@ -927,9 +927,17 @@ function ringOf(e, s, color, wpx) {
   const tint = alphaTint(e, s, color); if ( !tint ) return null;
   for ( let i = 0; i < 10; i++ ) { const a = (i / 10) * Math.PI * 2; x.drawImage(tint, m + Math.cos(a) * wpx, m + Math.sin(a) * wpx, s.w, s.h); }
   x.globalCompositeOperation = "destination-out"; x.drawImage(tint, m, m, s.w, s.h);
-  const out = { c, m }; sh?.set(sk, out);
+  const out = { c, m };
+  if ( sh ) {
+    /* BUGFIX4: the key holds the figure's size on THIS screen (it changes with every zoom), so the rings of one picture are kept for its
+       last few sizes only (oldest out), not for every zoom of a session */
+    let keys = RINGS.get(sh); if ( !keys ) { keys = []; RINGS.set(sh, keys); }
+    sh.set(sk, out); keys.push(sk);
+    while ( keys.length > RING_KEEP ) sh.delete(keys.shift());
+  }
   return out;
 }
+const RINGS = new WeakMap(), RING_KEEP = 8;
 
 /* ---------- parts shared by several frames ---------- */
 /* speed lines along the blow, or focus lines to the subject. Every ink line has a paper keyline and every paper line an ink one, so

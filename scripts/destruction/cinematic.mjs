@@ -105,12 +105,15 @@ export function reset() {
 const flagOf = (scene = canvas.scene) => scene?.flags?.[MODULE_ID]?.[FLAG] ?? null;
 const sharedNow = () => host.now();
 
-function onUpdateScene(scene, changed) {
+function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed.flags?.[MODULE_ID];
   if ( !f || !(FLAG in f || `-=${FLAG}` in f) ) return;
-  consider("flag");
+  consider(options?.[SKIP_OPT] ? "skip" : "flag");
 }
+/* BUGFIX4: the update option a GM's "Reveal now" sends with the record's removal, so every other client stops its run too (a removed
+   record alone reads as the owner's normal end, whose local timeline is let finish) */
+const SKIP_OPT = "moinenMapsCinSkip";
 function onUser(user, connected) { if ( !connected && run && !run.ended && user.id === run.show.by ) consider("owner-left"); }
 function onLoaded() { if ( !S() ) return; consider("loaded"); outlineSoon(); }
 
@@ -118,7 +121,16 @@ function onLoaded() { if ( !S() ) return; consider("loaded"); outlineSoon(); }
 export function consider(why = "") {
   if ( killed() || !S() || !canvas.scene ) return;
   const now = sharedNow(), map = flagOf(), show = Cin.pickShow(map, now);
-  if ( !show ) { if ( run && !run.ended && why === "flag" ) { /* the record was removed: the owner ended it; let the local timeline finish */ } settleIfOver(map, now); return; }
+  if ( !show ) {
+    if ( run && !run.ended && why === "skip" ) {
+      /* a GM's "Reveal now": the rest of the show appears at once here too */
+      const ids = run.show.snap.ids;
+      stopRun(true);
+      for ( const id of ids ) revealed.add(id);
+      host.refresh("skip");
+    } else if ( run && !run.ended && why === "flag" ) { /* the record was removed: the owner ended it; let the local timeline finish */ }
+    settleIfOver(map, now); return;
+  }
   if ( run && !run.ended && run.show.id === show.id ) return;
   if ( show.id === lastEnded ) return;
   if ( run && !run.ended ) stopRun(true);              // a show that started earlier replaces ours (firstWins)
@@ -127,7 +139,9 @@ export function consider(why = "") {
 
 /** A GM who finds a show that is over (everyone left, or this GM came back): the strokes still pending in it are settled and the record goes. */
 function settleIfOver(map, now) {
-  if ( !gm() || !map || !game.users.activeGM?.isSelf ) return;
+  /* BUGFIX4: the same GM rule as owner(): the active GM if on this scene, else the first GM on it (a returning GM settles what is left
+     while the active GM is on another scene) */
+  if ( !gm() || !map || fallbackGM() !== game.user.id ) return;
   const over = Object.entries(map).filter(([, s]) => s && typeof s === "object" && (!Cin.validShow(s) || !Cin.showLive(s, now) || now > Cin.showEnd(s)));
   if ( !over.length ) return;
   const ids = new Set(over.flatMap(([, s]) => s?.snap?.ids ?? []));
@@ -156,6 +170,7 @@ export async function action() {
   if ( showing() || Cin.pickShow(flagOf(), sharedNow()) ) return null;
   await loadFx();
   await host.save();                                       // (the strokes first: every client has them, with their queue, before the record)
+  if ( showing() || Cin.pickShow(flagOf(), sharedNow()) || !canvas.scene ) return null;   // BUGFIX4: another GM's Action landed meanwhile
   const users = fx().userPresets?.() ?? {};
   const show = Cin.makeShow({ id: foundry.utils.randomID(8), by: game.user.id, at: sharedNow(), objs: st.objects, c: st.params.cinematic, users });
   await canvas.scene.update(put({}, `flags.${MODULE_ID}.${FLAG}.${game.user.id}`, canvas.scene.flags?.[MODULE_ID]?.[FLAG]?.[game.user.id], show));
@@ -173,7 +188,7 @@ export async function skip() {
   for ( const id of ids ) revealed.add(id);
   scheduled.clear();
   const n = settleIds(ids);
-  if ( map && canvas.scene ) { const upd = {}; for ( const uid of Object.keys(map) ) upd[`flags.${MODULE_ID}.${FLAG}.-=${uid}`] = null; await canvas.scene.update(upd).catch(() => {}); }
+  if ( map && canvas.scene ) { const upd = {}; for ( const uid of Object.keys(map) ) upd[`flags.${MODULE_ID}.${FLAG}.-=${uid}`] = null; await canvas.scene.update(upd, { [SKIP_OPT]: true }).catch(() => {}); }
   host.refresh("skip");
   return n;
 }
@@ -322,7 +337,11 @@ function stopRun(clean = true, only = null) {
     // (the show's own GM while they are here, else the active GM: with two GMs online the one who pressed Action may not be the active one, and then nobody removed the record)
     if ( gm() && canvas.scene && owner(r.show) ) {
       const set = new Set(ids); settleIds(set);
-      canvas.scene.update({ [`flags.${MODULE_ID}.${FLAG}.-=${r.show.by}`]: null }).catch(() => {});
+      /* BUGFIX4: a near-simultaneous second Action left its own record over the same strokes; it goes with ours, or it would replay the
+         show's effects after it */
+      const upd = { [`flags.${MODULE_ID}.${FLAG}.-=${r.show.by}`]: null };
+      for ( const [uid, s] of Object.entries(flagOf() ?? {}) ) if ( uid !== r.show.by && s?.snap?.ids?.some?.((id) => set.has(id)) ) upd[`flags.${MODULE_ID}.${FLAG}.-=${uid}`] = null;
+      canvas.scene.update(upd).catch(() => {});
     }
   } else { try { fx().end(); } catch { /* torn down */ } }
   host.tell("cin");

@@ -445,7 +445,7 @@ class Settings extends ApplicationV2 {
     form: { handler: Settings.#save, submitOnChange: false, closeOnSubmit: true },
     actions: { reset: Settings.#reset, try: Settings.#try }
   };
-  constructor(state) { super(); this.letr = state; this.v = { ...state.table }; this.dirty = false; }
+  constructor(state) { super(); this.letr = state; this.v = { ...state.table }; this.base = { ...state.table }; this.dirty = false; this.all = false; }
   get gm() { return !!game.user?.isGM; }
   async _renderHTML() {
     ensureStyles(this.letr);
@@ -507,14 +507,23 @@ class Settings extends ApplicationV2 {
   }
   _onClose() { if ( this.letr.settingsApp === this ) this.letr.settingsApp = null; }
   /* the table changed (another GM, a macro, a reset) or this screen's own signal: show it */
-  follow() { if ( this.gm && this.dirty ) return; this.v = { ...this.letr.table }; this.render(); }
+  follow() { if ( this.gm && this.dirty ) return; this.v = { ...this.letr.table }; this.base = { ...this.v }; this.render(); }
   values() {
     const fd = new foundry.applications.ux.FormDataExtended(this.element).object;
     const o = {}; for ( const k of TABLE_KEYS ) if ( k in fd ) o[k] = TABLE[k].type === "num" ? Number(fd[k]) : fd[k];
     return o;
   }
-  static async #save() { if ( !this.gm ) return; this.dirty = false; await setTable(this.values()); ui.notifications.info(T("Settings.Saved")); }
-  static #reset() { if ( !this.gm ) return; this.v = { ...TABLE_DEFAULTS }; this.dirty = true; this.render(); }
+  /* BUGFIX4: only the keys the GM changed in this window (against the table it last showed) are written, so a change made elsewhere
+     while the window was being edited (another GM, a macro) is not undone; after Defaults every key is written */
+  changed() {
+    const now = this.values();
+    if ( this.all ) return now;
+    const a = cleanTable({ ...this.base, ...now }), b = cleanTable({ ...this.base }), o = {};
+    for ( const k of Object.keys(now) ) if ( JSON.stringify(a[k]) !== JSON.stringify(b[k]) ) o[k] = now[k];
+    return o;
+  }
+  static async #save() { if ( !this.gm ) return; const o = this.changed(); this.dirty = false; this.all = false; await setTable(o); ui.notifications.info(T("Settings.Saved")); }
+  static #reset() { if ( !this.gm ) return; this.v = { ...TABLE_DEFAULTS }; this.dirty = true; this.all = true; this.render(); }
   /* a sample on THIS screen only, drawn with the values in the window (a GM tries before saving; a player sees what the table chose) */
   static async #try() {
     const L = this.letr.engine, st = this.letr, table = this.gm ? cleanTable({ ...st.table, ...this.values() }) : st.table;

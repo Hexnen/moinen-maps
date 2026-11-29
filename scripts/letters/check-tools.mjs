@@ -140,6 +140,9 @@ export async function run(ok, { plan, bank, fontsApi }) {
     S.syncWorld({ a: { mood: "boom" }, b: { mood: "zap" } }, fromWorld);
     S.syncWorld({ b: { mood: "zap" } }, fromWorld);
     ok(!S.get("a") && S.get("b") && S.get("Młot Thora"), "tools: world styles follow the setting, code-registered ones stay");
+    /* BUGFIX4: a world style saved again with something this seat lacks (a GM-only palette) is not kept here with its OLD look */
+    S.syncWorld({ b: { mood: "zap", palette: "only-on-the-gm" } }, fromWorld);
+    ok(!S.get("b") && !fromWorld.has("b") && S.get("invincible"), "tools: a world style that no longer registers on this seat is dropped there, not kept stale");
     const mn = motionNames();
     ok(["slam", "pop", "crackIn"].every((k) => mn.in.includes(k)) && mn.hold.includes("buzz") && mn.out.includes("shatter"), "tools: the motion vocabulary for the designer");
   }
