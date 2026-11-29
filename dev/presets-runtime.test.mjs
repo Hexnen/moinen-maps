@@ -140,6 +140,30 @@ const rec = {
   await sleep(400);
   ok(scene.updates.length === 1 && J(Object.keys(scene.updates[0])) === J([`flags.${MID}.presetFirings.-=fidO`]) && !!scene.flags[MID].presetFirings.fidL,
     `F the purge: the finished record in one write, the running one stays, another GM's record is theirs (${J(scene.updates)})`);
+  // R5: that GM went to another scene (still online): its records here are purged by a GM on this one. Foundry v14 moves a user's
+  // viewedScene through the users' activity (Users#_handleUserActivity), never a User update: the path below is a copy of it (its
+  // lines are pinned against the installed Foundry at the end), and the runtime must re-check on the scene navigation's render
+  {
+    const U = { gm: { id: "gm", active: true, isGM: true, viewedScene: "S1" }, gm2: { id: "gm2", active: true, isGM: true, viewedScene: "S1" } };
+    game.users = { activeGM: U.gm2, get: (id) => U[id] ?? null, filter: (f) => Object.values(U).filter(f) };
+    U.gm2.isSelf = false;
+    globalThis.ui = { nav: { render: () => { Promise.resolve().then(() => fireH("renderSceneNavigation", globalThis.ui.nav)); } } };
+    const handleUserActivity = (userId, activityData = {}) => {   // (Users#_handleUserActivity, the part that matters here)
+      const user = game.users.get(userId); if ( !user || user.isSelf ) return;
+      let renderNav = false;
+      const sceneChange = ("sceneId" in activityData) && (activityData.sceneId !== user.viewedScene);
+      if ( sceneChange ) { user.viewedScene = activityData.sceneId; renderNav = true; }
+      if ( renderNav ) ui.nav?.render();
+    };
+    await sleep(1200);
+    scene.updates.length = 0;
+    fireH("updateScene", scene, { flags: { [MID]: { presetFirings: { fidX: other } } } });
+    await sleep(1200);
+    ok(scene.updates.length === 0 && !!scene.flags[MID].presetFirings.fidX, `R5 F the firing GM still on this scene: its record is theirs (${J(scene.updates)})`);
+    handleUserActivity("gm2", { sceneId: "S2" });
+    await sleep(1200);
+    ok(scene.updates.length === 1 && J(Object.keys(scene.updates[0])) === J([`flags.${MID}.presetFirings.-=fidX`]), `R5 F the firing GM went to another scene (user activity): a GM on this one purges its record (${J(scene.updates)})`);
+  }
   fireH("canvasTearDown");
   ok(J(Run.status()) === J({ known: [], timers: 0, purgeArmed: false, recent: [] }), "F a scene change: everything let go");
 }
@@ -159,6 +183,20 @@ const rec = {
     if ( R.purgeState(r, {}, lastHit + R.ENTRY_MS - 1).done || !R.purgeState(r, {}, R.overAt(r) + R.TAIL_MS).done ) bad++;
   }
   ok(bad === 0, `G real firings purge only after their fire is gone and their last hit entered (${checked} firings, ${bad} bad)`);
+}
+
+/* R5: the Foundry path the runtime's re-check relies on (skipped where Foundry is not installed here) */
+{
+  const fs = await import("node:fs");
+  const f = ["C:/Program Files/Foundry Virtual Tabletop/resources/app/client/documents/collections/users.mjs", process.env.FOUNDRY_CLIENT ? `${process.env.FOUNDRY_CLIENT}/documents/collections/users.mjs` : null]
+    .filter(Boolean).find((p) => fs.existsSync(p));
+  if ( f ) {
+    const t = fs.readFileSync(f, "utf8");
+    ok(/user\.viewedScene = activityData\.sceneId;\s*renderNav = true;/.test(t) && /if \( renderNav \) ui\.nav\?\.render\(\);/.test(t),
+      "R5 Foundry: a user's viewedScene changes in the activity handler, which re-renders the scene navigation");
+  }
+  const run = fs.readFileSync(new URL("../scripts/presets/runtime.mjs", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+  ok(/Hooks\.on\("renderSceneNavigation"/.test(run) && !/Hooks\.on\("updateUser"/.test(run), "R5 the runtime re-checks the purge on the scene navigation's render, not on a User update");
 }
 
 console.log(`${n - fails}/${n} presets runtime checks passed`);

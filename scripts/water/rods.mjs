@@ -267,6 +267,7 @@ async function onDown(ev) {
     drag = { list, snapshot, rod: selected, pt: 1 };
   }
   drag.moved = false;
+  Water.holdLoad("rod", true);   // (another client's save is read after the drag; the release's save is merged onto it: water.mjs rebase)
   S().params.guides = list;      // shown live; set properly on release
   draw();
 }
@@ -294,6 +295,9 @@ function onMove(ev) {
 function onUp(ev) {
   if ( waiting ) waiting.up = true;
   if ( !drag ) return;
+  try { dropDrag(); } finally { Water.holdLoad("rod", false); }
+}
+function dropDrag() {
   const d = drag; drag = null;
   const list = d.list;
   // a rod too short to mean anything (a click) is dropped
@@ -307,7 +311,18 @@ function onUp(ev) {
 function cancelDrag() {
   if ( waiting ) waiting.up = true;
   if ( !drag ) return;
-  S().params.guides = clone(drag.snapshot); drag = null; draw();
+  if ( S() ) S().params.guides = clone(drag.snapshot);
+  drag = null; draw(); Water.holdLoad("rod", false);
+}
+
+/**
+ * Another client saved the water: the set was read anew. The undo steps are whole rod lists from before it (an undo would write
+ * them over that client's rods), the selection is an index into the old list and a drag (if one was not kept back: water.mjs
+ * holdLoad) holds a copy of it: all go.
+ */
+function onWater(kind) {
+  if ( kind === "loaded" ) { undo.length = 0; selected = -1; if ( drag ) { drag = null; Water.holdLoad("rod", false); } hover = null; }
+  draw();
 }
 
 /* ---------------------------------------------------------------- commands (also used by the settings window) */
@@ -340,7 +355,7 @@ export function syncRodTool() {
     canvas.interface.sortableChildren = true; canvas.interface.addChild(gfx);
     trackMarkers(gfx, { ring: true });     // the GM's marker opacity; rods and handles stay faintly visible so they can be grabbed
   }
-  if ( !on ) { hover = null; drag = null; }
+  if ( !on ) { hover = null; if ( drag ) { drag = null; Water.holdLoad("rod", false); } }
   document.body.classList.toggle("mm-painting-rods", on);
   if ( gfx ) draw();
 }
@@ -366,7 +381,7 @@ export function onCanvasReady() {
   window.addEventListener("pointercancel", listeners.cancel);
   window.addEventListener("keydown", listeners.key, true);
   Hooks.on("canvasPan", draw);
-  Hooks.on("moinenMapsWater", draw);
+  Hooks.on("moinenMapsWater", onWater);
 }
 
 export function teardown() {
@@ -377,7 +392,7 @@ export function teardown() {
     window.removeEventListener("pointerup", listeners.up); window.removeEventListener("pointercancel", listeners.cancel);
     window.removeEventListener("keydown", listeners.key, true);
     listeners = null;
-    Hooks.off("canvasPan", draw); Hooks.off("moinenMapsWater", draw);
+    Hooks.off("canvasPan", draw); Hooks.off("moinenMapsWater", onWater);
   }
   if ( gfx && !gfx.destroyed ) gfx.destroy({ children: true });
   gfx = null; drag = null; hover = null; waiting = null; selected = -1; undo.length = 0;

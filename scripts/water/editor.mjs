@@ -121,6 +121,7 @@ async function onDown(ev) {
   undo.push({ rev: S.rev, px: S.px, layers: Object.fromEntries(names.map((n) => [n, S.masks[n].slice()])) });
   if ( undo.length > UNDO_MAX ) undo.shift();
   stroke = { last: from, changed: false };
+  Water.holdLoad("stroke", true);                  // (another client's save is read after this stroke, its save merged onto it: water.mjs rebase)
   paint(from, from);
   if ( wait.to !== from ) { paint(from, wait.to); stroke.last = wait.to; }
   if ( wait.up ) endStroke();
@@ -172,9 +173,10 @@ function endStroke() {
   if ( !stroke ) return;
   const s = stroke; stroke = null;
   if ( s.changed ) { redo.length = 0; Water.edited(); } else undo.pop();
+  Water.holdLoad("stroke", false);
 }
 
-function cancelStroke() { if ( starting ) starting.up = true; if ( stroke ) { stroke = null; Water.edited(); } }
+function cancelStroke() { if ( starting ) starting.up = true; if ( stroke ) { stroke = null; Water.edited(); Water.holdLoad("stroke", false); } }
 
 /** The masks of `layers` as they are now (what the other side of an undo / redo step restores). */
 const snapshotOf = (S, layers) => ({ rev: S.rev, px: S.px, layers: Object.fromEntries(Object.keys(layers).map((n) => [n, S.masks[n].slice()])) });

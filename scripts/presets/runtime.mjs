@@ -72,10 +72,19 @@ function reset() {
 /* ---------------------------------------------------------------- purge (the firing's GM, else the active GM) */
 
 const purger = () => !!game.user?.isGM;
-/** Does this client write the purge of record `r`? Its GM while they are connected, else the active GM. */
-const owns = (r) => {
+/**
+ * Does this client write the purge of record `r` on `scene`? Its GM while they are connected AND looking at that scene (the purge
+ * reads the open scene: a GM who went to another one never purged these, and nobody else did), else the active GM when on it, else
+ * the first GM (by id) on it.
+ */
+const onScene = (u, scene) => !!u?.active && u.isGM && (u.id === game.user.id ? canvas?.scene?.id : u.viewedScene) === scene?.id;
+const owns = (r, scene = canvas?.scene) => {
   const by = typeof r?.by === "string" ? game.users?.get?.(r.by) : null;
-  return by?.active && by.isGM ? by.id === game.user.id : !!game.users?.activeGM?.isSelf;
+  if ( onScene(by, scene) ) return by.id === game.user.id;
+  const gm = game.users?.activeGM;
+  if ( onScene(gm, scene) ) return !!gm.isSelf;
+  const first = (game.users?.filter?.((u) => onScene(u, scene)) ?? []).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
+  return first ? first.id === game.user.id : !!gm?.isSelf;
 };
 function schedulePurge(ms = 0) {
   if ( !purger() ) return;
@@ -90,7 +99,7 @@ async function purge() {
   const now = sharedNow(), fires = firesOf(scene), upd = {};
   let next = Infinity;
   for ( const r of recordsOf(scene) ) {
-    if ( !owns(r) ) continue;
+    if ( !owns(r, scene) ) continue;
     const st = R.purgeState(r, fires, now);
     if ( st.done ) upd[`flags.${MODULE_ID}.${FLAG}.-=${r.id}`] = null;
     else if ( st.next !== null ) next = Math.min(next, st.next);
@@ -125,6 +134,10 @@ export function registerRuntime() {
   Hooks.on("updateScene", onUpdateScene);
   // (another GM left: the purge falls to this one)
   Hooks.on("userConnected", () => { if ( known.size ) schedulePurge(1000); });
+  // (a GM went to another scene, or came to this one: who purges here may have changed. Foundry v14 moves `viewedScene` through the
+  // users' activity, not a User update - Users#_handleUserActivity sets it and re-renders the scene navigation: that render is the
+  // hook that fires on every client, also when only a level, an idle state or a connection changed - a purge check is cheap)
+  Hooks.on("renderSceneNavigation", () => { if ( known.size ) schedulePurge(1000); });
 }
 
 /** Tests / the API: what this client has taken up. */

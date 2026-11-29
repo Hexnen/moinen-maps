@@ -292,9 +292,13 @@ class WaterSettings {
     const next = { palBase: P.palBase ?? hexOf(P.colors[2]), palHue: P.palHue, palSat: P.palSat, palRange: P.palRange, [name]: name === "palBase" ? value : Number(value) };
     clearTimeout(this.#palTimer);
     this.#palTimer = setTimeout(async () => {
-      await Water.colorsFrom(String(next.palBase).replace("#", "").toLowerCase(), next.palHue, next.palSat, next.palRange);
+      try {
+        if ( !await Water.colorsFrom(String(next.palBase).replace("#", "").toLowerCase(), next.palHue, next.palSat, next.palRange) ) return;
+      } catch ( err ) { console.warn(`${MODULE_ID} | water palette`, err); return; }
+      const cols = Water.state()?.params?.colors;
+      if ( !cols ) return;
       // silent: setting a <color-picker> from code reports a change, which would write each colour back again
-      this.element?.querySelectorAll("color-picker[name^=color]").forEach((cp) => writeControl(cp, hexOf(Water.state().params.colors[Number(cp.name.slice(5))])));
+      this.element?.querySelectorAll("color-picker[name^=color]").forEach((cp) => writeControl(cp, hexOf(cols[Number(cp.name.slice(5))])));
     }, 120);
   }
 }

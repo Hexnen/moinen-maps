@@ -631,7 +631,8 @@ export function highlight(spec) {
   // (the same id with nothing left to show replaces the set too: what stood under it goes, here and where it was sent)
   if ( !h ) { const id = HL.idOf(spec); if ( id != null ) clearHighlights(id); return null; }
   if ( h.users && !game.user?.isGM ) h.users = null;
-  h.id ??= `${me() ?? "x"}.${++autoId}`;
+  // (the page load is part of a made-up id: the same user's second tab counts from 1 too, and its sets must not take this one's place)
+  h.id ??= `${me() ?? "x"}.${HL.BOOT}.${++autoId}`;
   const aud = HL.audience(h.users, me(), gmIds());
   // the users it was shown to before and is not meant for now lose it
   const old = SENT.get(h.id);
@@ -1286,7 +1287,7 @@ function askUser(user, opts) {
   const u = game.users?.get?.(user);
   if ( !u?.active ) return Promise.resolve({ ok: false, reason: "userGone" });
   if ( !HL.cleanPick(opts) ) return Promise.resolve({ ok: false, reason: "noZones" });
-  const rid = `${me()}.${++askSeq}`, t = Number(opts.timeout);
+  const rid = `${me()}.${HL.BOOT}.${++askSeq}`, t = Number(opts.timeout);
   return new Promise((resolve) => {
     const a = { user, resolve, timer: 0 };
     // (the asked client runs the timeout too; this one a little later, in case the answer never comes)
@@ -1324,7 +1325,8 @@ function onSocket(msg, sender) {
   // a client opened this scene: it gets again what was meant for it
   else if ( msg.op === "hello" ) {
     // (its client has just opened the scene: what an earlier page load of it showed here, it no longer knows - a reload)
-    if ( sender && dropFrom(sender, msg.b ?? null) ) redraw();
+    // (a hello that names the page it replaced (`pb`) drops only that page's: the same user's other tab keeps its own)
+    if ( sender && ("pb" in msg ? dropFrom(sender, undefined, msg.pb ?? null) : dropFrom(sender, msg.b ?? null)) ) redraw();
     if ( !sender || msg.scene !== sceneId() || !SENT.size ) return;
     const set = [...SENT.values()].filter((s) => s.remote === "all" || s.remote.includes(sender)).map((s) => wire(s.h));
     if ( set.length ) emit({ op: "hl", set }, [sender]);
@@ -1339,14 +1341,22 @@ function onSocket(msg, sender) {
     if ( PICK && PICK !== before ) { PICK.rid = msg.rid; PICK.from = sender; }
   }
   else if ( msg.op === "pickCancel" ) { if ( gm && PICK && PICK.rid === msg.rid ) endPick({ ok: false, reason: "cancelled" }); }
-  else if ( msg.op === "picked" ) { const a = ASKED.get(msg.rid); if ( a && a.user === sender ) answer(msg.rid, msg.result && typeof msg.result === "object" ? msg.result : { ok: false, reason: "cancelled" }); }
+  else if ( msg.op === "picked" ) {
+    const a = ASKED.get(msg.rid);
+    if ( !a || a.user !== sender ) return;
+    answer(msg.rid, msg.result && typeof msg.result === "object" ? msg.result : { ok: false, reason: "cancelled" });
+    // (every tab of the user asked runs the pick: the ones that did not answer end it too)
+    emit({ op: "pickCancel", rid: msg.rid }, [sender]);
+  }
 }
 
 /** Take away the highlights a user's client showed here (it reloaded or left: it can no longer take them away itself). `keep`:
- *  the page load whose highlights stay (the one that has just said hello). True when something went. */
-function dropFrom(uid, keep = undefined) {
+ *  the page load whose highlights stay (the one that has just said hello); `only`: just that page load's (a hello's `pb`; null: none).
+ *  True when something went. */
+function dropFrom(uid, keep = undefined, only = undefined) {
+  if ( only === null ) return false;
   let any = false;
-  for ( const h of STORE.list() ) if ( h.from === uid && (keep === undefined || h.boot !== keep) ) { STORE.remove({ id: h.id }); any = true; }
+  for ( const h of STORE.list() ) if ( h.from === uid && (only !== undefined ? h.boot === only : (keep === undefined || h.boot !== keep)) ) { STORE.remove({ id: h.id }); any = true; }
   return any;
 }
 
@@ -1382,8 +1392,8 @@ export const interactApi = {
 export function registerInteract() {
   // (at a page load canvasReady comes BEFORE ready: the first hello waits for the listener, or the answers to it are lost - board.mjs)
   let listening = false;
-  Hooks.once("ready", () => { game.socket?.on(CHANNEL, onSocket); listening = true; if ( globalThis.canvas?.ready && canvas.scene ) emit({ op: "hello" }); });
-  Hooks.on("canvasReady", () => { if ( listening && canvas.scene ) emit({ op: "hello" }); redraw(); });
+  Hooks.once("ready", () => { game.socket?.on(CHANNEL, onSocket); listening = true; if ( globalThis.canvas?.ready && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); });
+  Hooks.on("canvasReady", () => { if ( listening && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); redraw(); });
   Hooks.on("canvasTearDown", onTearDown);
   // the zones were redrawn, their look or their marks changed: the highlights follow
   Hooks.on("moinenMapsZones", (kind) => {

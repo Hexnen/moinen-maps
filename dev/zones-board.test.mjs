@@ -85,7 +85,7 @@ const takeSent = () => sent.splice(0);
 let scene = null;
 function makeScene(flag, tokens = []) {
   const s = { id: "scene1", flags: { [MOD]: flag ? { zones: flag } : {} }, saves: 0 };
-  s.update = async (data) => { s.saves++; for ( const [k, v] of Object.entries(data) ) if ( k === `flags.${MOD}.zones` ) s.flags[MOD].zones = JSON.parse(JSON.stringify(v)); return s; };
+  s.update = async (data) => { s.saves++; for ( const [k, v] of Object.entries(data) ) { const ZK = `flags.${MOD}.zones`; if ( k === ZK ) s.flags[MOD].zones = JSON.parse(JSON.stringify(v)); else if ( k.startsWith(`${ZK}.`) ) { const z = (s.flags[MOD].zones ??= {}), sub = k.slice(ZK.length + 1); if ( sub.startsWith("-=") ) delete z[sub.slice(2)]; else if ( v?.constructor?.name === "ForcedDeletion" || JSON.stringify(v) === undefined ) delete z[sub]; else z[sub] = JSON.parse(JSON.stringify(v)); } } return s; };   // (a save writes only the parts it changed: zones.mjs save)
   s.tokens = tokens.map(([id, x, y]) => ({ id, name: id, uuid: `Scene.${s.id}.Token.${id}`, x, y, width: 1, height: 1, isOwner: true, parent: s, documentName: "Token", flags: { [MOD]: {} }, getFlag: () => undefined, object: null }));
   return s;
 }

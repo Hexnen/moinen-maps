@@ -595,9 +595,14 @@ export async function save() {
   if ( !scene ) return;
   const payload = Model.encode(S), text = JSON.stringify(payload);
   if ( text === lastSaved ) { saves.idle(); return; }
+  // (only the parts changed since this page last read or wrote the set: another GM client's lines, or the active GM's play state,
+  // written meanwhile stay - a whole-set write put this page's stale copy of them back. Keys a part no longer has are deleted, not
+  // left to the merge: Model.saveUpdate)
+  let base = null; try { base = lastSaved ? JSON.parse(lastSaved) : null; } catch { base = null; }
   lastSaved = text;
-  // (keys the set no longer has - the last door record, the last zone state - are deleted, not left to the merge: Model.saveUpdate)
-  try { await saves.send(scene, Model.saveUpdate(S, scene)); }
+  const upd = Model.saveUpdate(S, scene, base);
+  if ( !Object.keys(upd).length ) { saves.idle(); return; }
+  try { await saves.send(scene, upd); }
   catch ( err ) { lastSaved = ""; console.warn(`${MODULE_ID} | could not save the zones`, err); }
 }
 
@@ -850,12 +855,14 @@ const OFF_MAP = new Set(["sky", "orbit"]);
 export const altOf = (doc) => { const a = doc?.getFlag?.(MODULE_ID, "alt"); return ALTS.includes(a) ? a : "ground"; };
 /** What the token's `alt` flag says, the values the HUD does not offer included (underground, another dimension, a chase: places.mjs). */
 function rawAlt(doc) { const a = doc?.getFlag?.(MODULE_ID, "alt"); return Places.ALT_VALUES.includes(a) ? a : "ground"; }
-export async function setAltitude(token, alt) {
+export async function setAltitude(token, alt, { clearFloor = false } = {}) {
   const doc = token?.document ?? token;
   if ( !doc?.isOwner || !ALTS.includes(alt) ) return;
   const k = `flags.${MODULE_ID}`;
-  // (the "in the air above a rooftop" note belongs to the altitude it was set for: setLevel)
-  return doc.update({ [`${k}.-=air`]: null, ...(alt === "ground" ? { [`${k}.-=alt`]: null } : { [`${k}.alt`]: alt }) });
+  // (the "in the air above a rooftop" note belongs to the altitude it was set for: setLevel. `clearFloor`: the floor goes in the SAME
+  // update - two updates were two changes of level, each held and asked about by tactical play, and their answers undid each other)
+  const floor = clearFloor && doc.getFlag?.(MODULE_ID, "floor") != null ? { [`${k}.-=floor`]: null } : {};
+  return doc.update({ [`${k}.-=air`]: null, ...floor, ...(alt === "ground" ? { [`${k}.-=alt`]: null } : { [`${k}.alt`]: alt }) });
 }
 
 /**
@@ -963,19 +970,19 @@ function onTokenHUD(hud, html) {
       pick.remove();
       if ( k.startsWith("floor:") ) { await setFloor(t, Number(k.slice(6))); show(); return; }
       if ( k === "orbit" && !hasLifeSupport(t.actor) ) ui.notifications.warn(game.i18n.format("MOINENMAPS.Zones.altNoLifeWarn", { name: t.name }));
-      if ( t.document.getFlag(MODULE_ID, "floor") ) await t.document.unsetFlag(MODULE_ID, "floor");
-      // Orbit goes through the orbit module when it is on (a request that never sticks; the token really moves)
+      // Orbit goes through the orbit module when it is on (a request that never sticks; the token really moves - its copy in orbit
+      // carries no floor, so the floor is not cleared here: a separate write was a change of level of its own, held and asked twice)
       if ( k === "orbit" && moduleApi.orbit && game.settings.get(MODULE_ID, "orbit") !== false ) {
         // (it changes no flag here, so the hold of tactical play is asked by hand: tactical({ levels: true }))
         if ( levelHeld(t.document) ) { askLevel(t.document, { alt: "orbit", floor: null, air: null }, () => moduleApi.orbit.send(t), "hud"); return; }
         await moduleApi.orbit.send(t); show(); return;
       }
-      await setAltitude(t, k);
+      await setAltitude(t, k, { clearFloor: true });
       show();
     }));
     btn.after(pick);
   });
-  btn.addEventListener("contextmenu", (ev) => { ev.preventDefault(); ev.stopPropagation(); byHud(t.document, async () => { await setFloor(t, 0); await setAltitude(t, "ground"); show(); }); });
+  btn.addEventListener("contextmenu", (ev) => { ev.preventDefault(); ev.stopPropagation(); byHud(t.document, async () => { await setFloor(t, 0); show(); }); });      // (setFloor(0) is the ground: floor, alt and air go in one update)
   col.append(btn);
 }
 

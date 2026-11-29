@@ -12,6 +12,7 @@ import "../net/preload.mjs";   // reads a scene's chunks ahead (canvasInit) and 
 import { CODES } from "./codes-table.mjs";
 import * as Progress from "../progress.mjs";
 import { saveGate } from "../own-write.mjs";
+import { snapshot, mergeSet } from "./merge.mjs";
 
 /**
  * The water of the open scene: loads its masks and settings from the scene flag, bakes them in the worker, plays the result, and
@@ -20,6 +21,11 @@ import { saveGate } from "../own-write.mjs";
  */
 
 let S = null, display = null, info = null, lite = null;
+/**
+ * The set as this page last read it from the scene or wrote it (merge.mjs snapshot): a save after another client's save was kept back
+ * (a stroke, a rod drag or a save timer was running) carries only what changed here since then, laid onto the scene's fresh set.
+ */
+let base = null;
 let gen = 0, bakeTimer = 0, saveTimer = 0;
 /** Bumped by every teardown (scene change): async work started for one scene stops when it comes back to another. */
 let life = 0;
@@ -44,6 +50,7 @@ export async function onCanvasReady() {
   teardown();
   const scene = canvas.scene;
   S = scene ? Model.load(scene) : null;
+  base = snapshot(S);
   const my = life;
   if ( S?.enabled && Model.hasPaint(S) ) {
     Reveal.expect("water");                      // part of the scene's one reveal (net/reveal.mjs)
@@ -62,8 +69,8 @@ export function teardown() {
   clearTimeout(bakeTimer); clearTimeout(saveTimer); clearTimeout(repaintTimer); clearTimeout(publishTimer); bakeTimer = saveTimer = repaintTimer = publishTimer = 0;
   publishBackoff = 0; publishRetryAt = 0;        // a failed upload on the last scene does not hold up the next one
   display?.destroy(); display = null;
-  S = null; status.baking = false; status.progress = 0; status.error = "";
-  saves.reset();
+  S = null; base = null; status.baking = false; status.progress = 0; status.error = "";
+  saves.reset(); HOLDS.clear();
   // the worker is let go as after a bake (never just kept: a scene without water never calls releaseWorker again); a bake on the
   // next scene clears this timer and keeps it
   releaseWorker();
@@ -82,11 +89,21 @@ export async function onUpdateScene(scene, changed, options) {
 }
 async function reloadWater(scene = canvas.scene) {
   if ( !scene ) return;
-  S = Model.load(scene);
+  S = Model.load(scene); base = snapshot(S);
   if ( S?.enabled && Model.hasPaint(S) ) { await start(); } else { stopBake(); display?.clear(); }
   tell("loaded");
 }
-const saves = saveGate({ reload: () => { reloadWater().catch((err) => console.warn(`${MODULE_ID} | water reload`, err)); }, waiting: () => !!saveTimer });
+const saves = saveGate({ reload: () => { reloadWater().catch((err) => console.warn(`${MODULE_ID} | water reload`, err)); }, waiting: () => !!saveTimer || HOLDS.size > 0 });
+/**
+ * Edits in progress that write into the set as they go (a brush stroke, a rod drag): another client's save is read once they end -
+ * read in the middle, the set they paint into was replaced and what they had done so far was lost. `holdLoad(key, false)` at the
+ * end (after the edit's own save is scheduled, so that save goes first) reads a save kept back meanwhile.
+ */
+const HOLDS = new Set();
+export function holdLoad(key, on) {
+  if ( on ) { HOLDS.add(key); return; }
+  if ( HOLDS.delete(key) ) saves.idle();
+}
 
 /** The water is off (or gone): a bake still running is cut off and what it held ends with it (its status, its progress job, the worker). */
 function stopBake() {
@@ -331,7 +348,7 @@ export async function ensureState() {
   info ??= await engineInfo();
   if ( my !== life || canvas.scene?.id !== sceneId ) return null;   // left the scene meanwhile: nothing to paint on
   if ( S ) return S;                                   // loaded (or created by another caller) while the engine started
-  S = Model.blank(info.defaults);
+  S = Model.blank(info.defaults); base = snapshot(S);
   tell("loaded");
   return S;
 }
@@ -378,8 +395,12 @@ export function applyLook(name) {
 
 /** Six colours from one (the engine's palette maker). */
 export async function colorsFrom(hex, hue, sat, range) {
+  // (the worker may have to start first: a scene left meanwhile does not get this scene's palette)
+  const my = life, set = S;
   const cols = await ramp(hex, hue, sat, range);
+  if ( my !== life || !S || S !== set ) return false;
   setParams({ colors: cols, palBase: hex, palHue: hue, palSat: sat, palRange: range });
+  return true;
 }
 
 export function setEnabled(on) {
@@ -419,6 +440,7 @@ function scheduleSave(ms = 900) {
 function flushSave() {
   if ( !saveTimer || !S || !game.user.isGM ) return;
   const scene = game.scenes.get(saveSceneId);
+  if ( scene && saves.stale ) rebase(scene);
   const upd = scene && Model.flagUpdate(S, scene);
   if ( upd && Object.keys(upd).length ) saves.send(scene, upd).catch((err) => console.warn(`${MODULE_ID} | could not save the water`, err));
 }
@@ -426,7 +448,28 @@ function flushSave() {
 export async function save() {
   if ( !S || !game.user.isGM || !canvas.scene ) return;
   const scene = canvas.scene;
+  if ( saves.stale ) {
+    // another client's save was kept back: wait for this page's own saves still on their way (the scene does not hold them yet,
+    // a merge now would take them for changes of the other side) and for a stroke / drag still running, then merge onto it
+    if ( saves.inFlight || HOLDS.size ) { scheduleSave(250); return; }
+    rebase(scene);
+  }
   const upd = Model.flagUpdate(S, scene);
-  if ( Object.keys(upd).length ) await saves.send(scene, upd);      // only the changed masks and fields; nothing changed, no write
-  else saves.idle();
+  if ( Object.keys(upd).length ) { base = snapshot(S); await saves.send(scene, upd); }   // only the changed masks and fields
+  else saves.idle();                                                                       // nothing changed, no write
+}
+
+/**
+ * Lay this page's changes since `base` onto the scene's fresh set (merge.mjs): the set it saves next holds the other client's paint,
+ * settings and rods too. The undo steps (whole masks, whole rod lists from before) go with the "loaded" news, as after a reload.
+ */
+function rebase(scene) {
+  const theirs = Model.load(scene);
+  if ( !theirs || !base || !S ) return false;
+  const merged = mergeSet(base, S, theirs, { resample: Model.resample, layers: Model.LAYERS });
+  if ( merged === S ) return false;
+  S = { ...merged, rev: Model.nextRev(), baked: theirs.baked ?? null };
+  base = snapshot(theirs);
+  tell("loaded");                  // (the bake follows: the save's echo, or the idle check when nothing is left to write, reads the scene)
+  return true;
 }

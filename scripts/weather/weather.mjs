@@ -410,19 +410,26 @@ function fireOutCheck(now = sharedNow()) {
   // look: a GM who comes back to the scene, or a new active GM, does not start the wait again)
   wetSince ??= wetStart(now, w.outAfter * 1000);
   if ( now - wetSince < w.outAfter * 1000 ) return;
+  // (the out time comes from the timeline, not from this check's moment: the active GM's second page - same user, its own timer -
+  // may put the same fire out before this one's write reaches it, and then writes the same out time, so the animation does not jump.
+  // A spell that began long before this page looked: the whole second now)
+  const due = wetSince + w.outAfter * 1000, at = now - due <= 2000 ? due : Math.floor(now / 1000) * 1000;
   wetSince = null;
   const F = moduleApi.fire; if ( !F?.list ) return;
   // every fire stroke burning now: list() already holds timed preset fires whose out time is still to come; a stroke that has not
   // caught yet (q ahead) is left alone - the next check after it catches puts it out
   const ids = F.list().filter((x) => x.k === "fire" && !(x.q > now)).map((x) => x.id);
-  if ( ids.length ) F.remove(ids);
+  // (not an undo step: a world rule, not the GM's edit - and each of the active GM's pages runs it, so each would push one)
+  if ( ids.length ) F.remove(ids, { at, undoable: false });
 }
 
 /** The start of the wet spell that holds at `now`, looked back on the timeline in 1 s steps (at most `upTo` ms back). */
 function wetStart(now, upTo) {
-  let t = now;
+  // (whole seconds of the shared clock: every page that looks finds the same start)
+  const t0 = Math.floor(now / 1000) * 1000;
+  let t = t0;
   for ( let back = 1000; back <= upTo + 1000; back += 1000 ) {
-    const at = now - back;
+    const at = t0 - back;
     if ( !Number.isFinite(M.fireWet(M.resolve(P, at)).outAfter) ) break;
     t = at;
   }
@@ -465,16 +472,19 @@ function syncLens(st) {
 
 /* ---------------------------------------------------------------- sources (ground info, shelter) */
 
-let idleId = 0;
-function cancelIdle() { if ( idleId ) { (globalThis.cancelIdleCallback ?? clearTimeout)(idleId); idleId = 0; } }
+let idleId = 0, idleKey = "";
+function cancelIdle() { if ( idleId ) { (globalThis.cancelIdleCallback ?? clearTimeout)(idleId); idleId = 0; } idleKey = ""; }
 function sources(g) {
   const L = layoutOf(g.aw, g.ah);
   const bg = canvas.primary?.background?.texture?.baseTexture?.cacheId ?? canvas.level?.background?.src ?? canvas.scene?.firstLevel?.background?.src ?? "";
   const ik = `${canvas.scene.id}|${bg}|${g.ap}|${g.aw}x${g.ah}`;
+  // (a build still waiting for another grid - the art grid the destruction layer loads a moment later - is dropped for this one)
+  if ( idleId && idleKey !== ik ) cancelIdle();
   if ( ik !== infoKey && !idleId ) {
     const job = ++infoJob;
+    idleKey = ik;
     const run = () => {
-      idleId = 0;
+      idleId = 0; idleKey = "";
       if ( job !== infoJob || !display ) return;
       try { const I = buildInfo(g); info?.texture?.destroy(true); info = I; infoKey = ik; display?.setSources(info, shelter); lens?.setInfo?.(info); }
       catch ( err ) { console.warn(`${MODULE_ID} | weather: ground info`, err); infoKey = ik; }

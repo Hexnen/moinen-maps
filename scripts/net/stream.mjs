@@ -555,9 +555,27 @@ async function sweep(dir, accept, { grace, cap, max, left = null }) {
       } catch ( err ) { console.warn(`${MODULE_ID} | GC could not tombstone ${f}`, err); break; }
     }
     saveMap(`${SEEN_KEY}:${dir}`, seen); saveMap(`${DEAD_KEY}:${dir}`, dead);
+    if ( done.length ) tellTombstoned(dir, done.map((f) => f.split("/").pop().replace(/\.png$/, "")));
     return done;
   }
 }
+
+/**
+ * The other GM clients (another GM, this GM's second tab) still count a tombstoned id as on the server: a redo or the same tiles made
+ * again (content-addressed: the same id) would then be referenced without an upload, and every client would load the tombstone.
+ * They are told; each takes the ids out of its own `known`.
+ */
+const GC_CHANNEL = `module.${MODULE_ID}`;
+function tellTombstoned(dir, ids) {
+  try { game.socket?.emit(GC_CHANNEL, { t: "gcDead", dir, ids }); } catch ( err ) { console.warn(`${MODULE_ID} | GC: telling the others`, err); }
+}
+export function onGcSocket(msg, sender) {
+  if ( !msg || msg.t !== "gcDead" || typeof msg.dir !== "string" || !Array.isArray(msg.ids) ) return;
+  if ( !game.users?.get?.(sender)?.isGM || !onServer.has(msg.dir) ) return;
+  const set = onServer.get(msg.dir);
+  for ( const id of msg.ids ) if ( typeof id === "string" ) set.delete(id);
+}
+globalThis.Hooks?.once?.("ready", () => { try { if ( game.user?.isGM ) game.socket?.on(GC_CHANNEL, onGcSocket); } catch { /* no socket */ } });
 
 let gcTimer = 0, gcFollow = 0;
 /**

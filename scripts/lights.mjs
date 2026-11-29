@@ -261,7 +261,7 @@ function attachHalos() {
   if ( haloLayer && !haloLayer.destroyed && host && haloLayer.parent !== host ) host.addChild(haloLayer);
 }
 
-function sigOf(d, cfg) { return JSON.stringify([d.rings, d.id, cfg.style, cfg.warmth, cfg.color, cfg.density, cfg.size, cfg.switching, canvas.grid.size]); }
+function sigOf(d, cfg) { return JSON.stringify([d.rings, d.id, cfg.style, cfg.warmth, cfg.color, cfg.density, cfg.size, cfg.glow, cfg.switching, canvas.grid.size]); }   // (glow sets the halo radius and the cull rects: a rebuild)
 
 function destroyEntry(e) {
   if ( e.job ) { e.job.dead = true; const k = JOBS.indexOf(e.job); if ( k >= 0 ) JOBS.splice(k, 1); }

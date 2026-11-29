@@ -137,6 +137,31 @@ for ( const keys of cases ) {
   check(same(sc.flags[MID].zones, Model.encode(S)), "the first save on a scene without zones stores the set");
 }
 
+{
+  // R5: two GM clients. B edits a line while A (the active GM) writes play state: each save writes only the parts it changed
+  const sc = makeScene(flagsWith(fullFlag)), base = JSON.parse(J(fullFlag));
+  const A = Model.canonical(S0), B = Model.canonical(S0);
+  A.plays = [[50, 0, { d: "closed" }]]; A.states = []; A.playNext = 9;               // A: a door shut, the states gone
+  sc.update(Model.saveUpdate(A, sc, base));
+  B.strokes.set(7, [0, 0, 30, 30]); B.next = 8;                                        // B never read A's save: its play state is stale
+  const upd = Model.saveUpdate(B, sc, base);
+  check(Object.keys(upd).every((k) => !/\.(bs|q|e|pn)$/.test(k)), "R5: B's save names no play-state key it did not change");
+  sc.update(upd);
+  const back = Model.load(sc);
+  check(back.strokes.has(7) && back.next === 8 && back.plays.length === 1 && back.plays[0][2].d === "closed" && back.states.length === 0 && back.playNext === 9,
+    "R5: after both saves the scene has B's new line AND A's door / states (neither put back)");
+  // the other way: A's play write while B's line save already landed keeps B's line
+  const sc2 = makeScene(flagsWith(fullFlag)), A2 = Model.canonical(S0), B2 = Model.canonical(S0);
+  B2.strokes.delete(2); sc2.update(Model.saveUpdate(B2, sc2, base));
+  A2.edges = []; sc2.update(Model.saveUpdate(A2, sc2, base));
+  check(!Model.load(sc2).strokes.has(2) && Model.load(sc2).edges.length === 0, "R5: A's play save does not bring back the line B erased");
+  check(Object.keys(Model.saveUpdate(Model.canonical(S0), sc2, base)).length === 0, "R5: nothing changed since the base: an empty update");
+  // a removed optional key in a changed part is deleted
+  const sc3 = makeScene(flagsWith(fullFlag)), A3 = Model.canonical(S0); A3.plays = []; A3.states = []; A3.edges = []; A3.playNext = 1;
+  sc3.update(Model.saveUpdate(A3, sc3, base));
+  check(["bs", "q", "e", "pn"].every((k) => !(k in sc3.flags[MID].zones)) && same(sc3.flags[MID].zones, Model.encode(A3)), "R5: a part emptied by this page goes from the scene");
+}
+
 /* ---------------------------------------------------------------- 3. nested values */
 {
   // the weather: a base with rain and a drift becomes one without them; the storm goes
@@ -189,7 +214,7 @@ check(!warnings.some((w) => /deletion|ForcedDeletion|no longer supported/i.test(
 /* ---------------------------------------------------------------- 5. source pins */
 const src = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const zs = src("scripts/zones/zones.mjs"), save = zs.slice(zs.indexOf("export async function save()"), zs.indexOf("function flushSave()"));
-check(/(?:scene\.update\(|saves\.send\(scene, )Model\.saveUpdate\(S, scene\)\)/.test(save) && !/\[`flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`\]: payload/.test(save), "zones save() writes Model.saveUpdate (not the bare payload)");
+check((/(?:scene\.update\(|saves\.send\(scene, )Model\.saveUpdate\(S, scene\)\)/.test(save) || (/= Model\.saveUpdate\(S, scene, base\)/.test(save) && /saves\.send\(scene, upd\)/.test(save))) && !/\[`flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`\]: payload/.test(save), "zones save() writes Model.saveUpdate (not the bare payload)");
 const pins = {
   "scripts/roads/roads.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`/,
   "scripts/weather/weather.mjs": /function save\(\) \{ return write\(put\(\{\}, flagKey,/,

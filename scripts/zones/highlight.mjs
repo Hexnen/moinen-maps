@@ -81,10 +81,20 @@ export function cleanUsers(u, me = null) {
 }
 
 /**
- * This page load, as every message of the map's shows names it (`b`): a client that says hello with another one has reloaded, and
- * what its earlier page showed elsewhere is dropped there (it can no longer take it away itself).
+ * This page load, as every message of the map's shows names it (`b`). A hello names the page load it replaced, too (`pb`: this tab's
+ * page before a reload, kept in sessionStorage; null for a new tab): what that page showed elsewhere is dropped there (it can no
+ * longer take it away itself). Only that page's: the same user may have another page open (a second tab), whose shows stay.
  */
 export const BOOT = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+export const PREV_BOOT = (() => {
+  try {
+    const KEY = "mm-zones-boot", prev = globalThis.sessionStorage?.getItem(KEY) ?? null;
+    globalThis.sessionStorage?.setItem(KEY, BOOT);
+    // (a duplicated tab copies sessionStorage: only a reload of this very tab replaces that page)
+    const nav = globalThis.performance?.getEntriesByType?.("navigation")?.[0]?.type;
+    return nav === "reload" ? prev : null;
+  } catch { return null; }
+})();
 
 /** The id a spec carries, when it is one (a set is named by it even when nothing else of the spec is of use); else null. */
 export const idOf = (spec) => { const id = spec && typeof spec === "object" && spec.id != null ? String(spec.id) : null; return id != null && ID_RE.test(id) ? id : null; };

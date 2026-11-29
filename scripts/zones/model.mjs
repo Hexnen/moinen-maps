@@ -3,7 +3,7 @@ import { BORDER_KINDS, cleanProps } from "./marks.mjs";
 import { cleanAnchors } from "./keys.mjs";
 import { cleanExt, cleanPlay } from "./borders.mjs";
 import { cleanStates, cleanEdges } from "./states.mjs";
-import { replacing } from "../flag-diff.mjs";
+import { replacing, equal, addDeletion } from "../flag-diff.mjs";
 
 /**
  * The zones of a scene, stored in one scene flag `flags.moinen-maps.zones` (written by the GM, read by everyone):
@@ -137,9 +137,30 @@ export function encode(S) {
   };
 }
 
-/** The scene update that stores `S` on `scene`: the encoded set, with every key of the stored flag it no longer has deleted. */
-export function saveUpdate(S, scene) {
-  return { [`flags.${MODULE_ID}.${FLAG}`]: replacing(scene?.flags?.[MODULE_ID]?.[FLAG], encode(S)) };
+/**
+ * The parts of the stored set that change together: a save writes a part whole, or leaves it as it is stored. Lines, keys, the
+ * scene's settings, walls, marks, the play state (door records, zone states, edges and their id counter).
+ */
+export const SAVE_GROUPS = [["s", "next"], ["k", "kn"], ["preset", "lookFrom", "snap", "smooth", "look"], ["w"], ["m"], ["bs", "q", "e", "pn"], ["v"]];
+
+/**
+ * The scene update that stores `S` on `scene`: the encoded set, with every key of the stored flag it no longer has deleted.
+ * `base` (the encoded set this page last read or wrote): only the parts this page changed since then are written, the rest stays as
+ * the scene has it - another GM client's lines, or the active GM's play state, written meanwhile are not put back to what this page
+ * last saw. Without `base` (or a scene without the flag) the whole set is written.
+ */
+export function saveUpdate(S, scene, base = null) {
+  const stored = scene?.flags?.[MODULE_ID]?.[FLAG], next = encode(S), key = `flags.${MODULE_ID}.${FLAG}`;
+  if ( !base || typeof base !== "object" || !stored || typeof stored !== "object" || Array.isArray(stored) ) return { [key]: replacing(stored, next) };
+  const upd = {};
+  for ( const g of SAVE_GROUPS ) {
+    if ( g.every((k) => equal(base[k], next[k])) ) continue;
+    for ( const k of g ) {
+      if ( next[k] !== undefined ) upd[`${key}.${k}`] = replacing(stored[k], next[k]);
+      else if ( stored[k] !== undefined ) addDeletion(upd, `${key}.${k}`);
+    }
+  }
+  return upd;
 }
 
 /** A copy that is exactly what every client decodes from the flag. */

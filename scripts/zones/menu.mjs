@@ -157,8 +157,10 @@ export function open(client, at) {
   setTimeout(() => { if ( !el ) return; document.addEventListener("pointerdown", outside, true); }, 0);
   window.addEventListener("keydown", key, true);
   const pan = Hooks.on("canvasPan", close), tear = Hooks.on("canvasTearDown", close);
+  // (another client's save renumbers the zones: the id this menu holds may name another zone now - it closes rather than write there)
+  const zs = Hooks.on("moinenMapsZones", (kind) => { if ( kind === "loaded" && zone >= 0 && (Zones.zones() ? api().zoneAt(at.x, at.y) : -1) !== zone ) close(); });
   offs.push(() => document.removeEventListener("pointerdown", outside, true), () => window.removeEventListener("keydown", key, true),
-    () => Hooks.off("canvasPan", pan), () => Hooks.off("canvasTearDown", tear));
+    () => Hooks.off("canvasPan", pan), () => Hooks.off("canvasTearDown", tear), () => Hooks.off("moinenMapsZones", zs));
   return true;
 }
 

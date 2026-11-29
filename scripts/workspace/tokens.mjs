@@ -57,21 +57,23 @@ const LISTENERS = new Set();
 function changed(what) { for ( const f of [...LISTENERS] ) { try { f(what); } catch ( err ) { console.error(`${MODULE_ID} | tokens panel`, err); } } if ( what === "picks" ) drawPicks(); }
 const listen = (f) => { LISTENERS.add(f); return () => LISTENERS.delete(f); };
 
-/** Store some scene keys; only what differs from the stored (effective) value is written, in one update. */
+/**
+ * Store some scene keys, in one update after a short pause (a slider's many events: the last value per key). Every change is written,
+ * also one back to the value the scene shows: that value may be stale - this page's previous write, or another GM's, is still on its
+ * way and lands after the check - and skipping the write let that one win over the GM's last choice (the server drops a write that
+ * changes nothing, as scene-form.mjs relies on).
+ */
 let pendingPatch = null, pendingTimer = 0;
 function writeScene(patch) {
   const s = scene(); if ( !s || !game.user.isGM ) return;
-  const cur = cfg();
-  for ( const [k, v] of Object.entries(patch) ) {
-    if ( cur[k] === v || (typeof v === "number" && Number(cur[k]) === v) ) { if ( pendingPatch ) delete pendingPatch[k]; continue; }
-    (pendingPatch ??= {})[k] = v;
-  }
+  for ( const [k, v] of Object.entries(patch) ) (pendingPatch ??= {})[k] = v;
   if ( !pendingPatch || !Object.keys(pendingPatch).length ) { pendingPatch = null; return; }
   clearTimeout(pendingTimer);
   pendingTimer = setTimeout(() => {
     const p = pendingPatch; pendingPatch = null;
     if ( !p || !Object.keys(p).length ) return;
-    s.update(Object.fromEntries(Object.entries(p).map(([k, v]) => [`${N}.${k}`, v])));
+    Promise.resolve(s.update(Object.fromEntries(Object.entries(p).map(([k, v]) => [`${N}.${k}`, v]))))
+      .catch((err) => console.warn(`${MODULE_ID} | tokens panel: save`, err));
   }, 60);
 }
 

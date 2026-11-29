@@ -51,7 +51,7 @@ let scene = null;
 const writes = [];                                                   // every token write: { ids, options }
 function makeScene(flag, tokens = []) {
   const s = { id: "scene1", flags: { [MOD]: flag ? { zones: flag } : {} }, saves: 0 };
-  s.update = async (data) => { s.saves++; for ( const [k, v] of Object.entries(data) ) if ( k === `flags.${MOD}.zones` ) s.flags[MOD].zones = JSON.parse(JSON.stringify(v)); return s; };
+  s.update = async (data) => { s.saves++; for ( const [k, v] of Object.entries(data) ) { const ZK = `flags.${MOD}.zones`; if ( k === ZK ) s.flags[MOD].zones = JSON.parse(JSON.stringify(v)); else if ( k.startsWith(`${ZK}.`) ) { const z = (s.flags[MOD].zones ??= {}), sub = k.slice(ZK.length + 1); if ( sub.startsWith("-=") ) delete z[sub.slice(2)]; else if ( v?.constructor?.name === "ForcedDeletion" || JSON.stringify(v) === undefined ) delete z[sub]; else z[sub] = JSON.parse(JSON.stringify(v)); } } return s; };   // (a save writes only the parts it changed: zones.mjs save)
   s.tokens = tokens.map(([id, x, y, fl, size]) => makeToken(s, id, x, y, fl, size));
   s.updateEmbeddedDocuments = async (type, updates, options = {}) => {
     writes.push({ ids: updates.map((u) => u._id), options });
@@ -558,6 +558,14 @@ api.tactical({ gm: true, levels: true });
 await api.setAltitude(m2, "elevated"); await tick();
 check(spotNow() === `${home}:elevated`, "no confirm(): a level change is not held (the map has no price to ask about)");
 await api.setAltitude(m2, "ground");
+{
+  // R5: the HUD's Sky / Orbit from a floor: the floor goes in the same update as the altitude (one change of level, one question)
+  const ups = [], fake = { isOwner: true, getFlag: (m, k) => (k === "floor" ? 2 : undefined), update: async (u) => { ups.push(u); } };
+  await api.setAltitude(fake, "sky", { clearFloor: true });
+  check(ups.length === 1 && `flags.${MOD}.-=floor` in ups[0] && ups[0][`flags.${MOD}.alt`] === "sky", "R5: setAltitude({ clearFloor }) writes the floor's removal and the altitude in one update");
+  await api.setAltitude(fake, "sky");
+  check(ups.length === 2 && !(`flags.${MOD}.-=floor` in ups[1]), "R5: without clearFloor the floor is left alone (as before)");
+}
 /* ---- section 41: the map's own HUD says "hud" only for the token it is writing; another token moved while that write is still on
    its way (a script, a drag) keeps its own answer */
 {

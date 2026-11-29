@@ -143,10 +143,11 @@ const flagsOf = (data) => ((data.flags ??= {})[MODULE_ID] ??= {});
  * pages open (PC + tablet, two tabs: same user, `busyIds` is per page) and both answer the same request; the server refuses the
  * second token with an id that is taken, so only one page makes the copy and deletes the original (the other stands back).
  */
-export function moveId(srcId) {
+export function moveId(srcId, sceneId = "") {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
-  for ( const ch of `mm-orbit:${srcId}` ) { const c = ch.charCodeAt(0); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2 ^ c, 0x85ebca6b) ^ (h2 >>> 13); }
+  // (the scene it leaves is part of it: a duplicated or imported scene keeps its token ids, and the copy's token must not get the same id)
+  for ( const ch of `mm-orbit:${srcId}${sceneId ? `@${sceneId}` : ""}` ) { const c = ch.charCodeAt(0); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2 ^ c, 0x85ebca6b) ^ (h2 >>> 13); }
   let out = "";
   for ( let i = 0; i < 16; i++ ) {
     h1 = Math.imul(h1 ^ (h1 >>> 15), 0x2c1b3c6d) ^ h2; h2 = Math.imul(h2 ^ (h2 >>> 16), 0x297a2d39) + i;
@@ -154,14 +155,41 @@ export function moveId(srcId) {
   }
   return out;
 }
-/** Make the moved token under its move id: { made }, or { made, theirs } when another page of this GM made it first (it moves it). */
-async function createMoved(scene, data, options) {
+/**
+ * Make the moved token under its move id: { made }, or { made, theirs } when another page of this GM made it first (it moves it).
+ * A token already there under that id that is not this move's copy (`same` says no) is an error, never "theirs".
+ */
+async function createMoved(scene, data, options, same = () => true) {
   try { const [made] = await scene.createEmbeddedDocuments("Token", [data], { ...options, keepId: true }); return { made }; }
   catch ( err ) {
     const other = scene.tokens.get(data._id);
-    if ( other ) return { made: other, theirs: true };
+    if ( other && (other.actorId ?? null) === (data.actorId ?? null) && same(other) ) return { made: other, theirs: true };
     throw err;
   }
+}
+
+/**
+ * Where each token in orbit came from, kept by the GM on the Orbit scene ({ [token id]: { scene, x, y, elevation } }). The token's own
+ * `orbitFrom` flag can be rewritten by any owner of the token, so a player's request never trusts it on its own.
+ */
+const ORIGINS = "orbitOrigins";
+async function recordOrigin(orbit, id, origin) {
+  const upd = { [`flags.${MODULE_ID}.${ORIGINS}.${id}`]: origin };
+  for ( const k of Object.keys(orbit.getFlag(MODULE_ID, ORIGINS) ?? {}) ) if ( k !== id && !orbit.tokens.get(k) ) upd[`flags.${MODULE_ID}.${ORIGINS}.-=${k}`] = null;
+  try { await orbit.update(upd); } catch ( err ) { console.warn(`${MODULE_ID} | orbit: origin`, err); }
+}
+/**
+ * The origin a landing may use. The GM's record wins; without one (a token sent up before the record existed, or put there by hand)
+ * the token's flag is taken for a GM's own call (`userId` undefined) or a GM's request, and for a player's only if that player could
+ * land on that scene anyway (its x / y are dropped with it otherwise).
+ */
+function originOf(doc, userId) {
+  const rec = doc.parent?.getFlag(MODULE_ID, ORIGINS)?.[doc.id];
+  if ( rec?.scene ) return rec;
+  const flag = doc.getFlag(MODULE_ID, "orbitFrom") ?? {};
+  if ( userId === undefined || !flag.scene ) return flag;
+  const s = game.scenes.get(flag.scene);
+  return s && playerMayLand(doc, s, userId) ? flag : {};
 }
 
 /** Throw a token to orbit: it leaves its map and appears on the Orbit scene (a player's call becomes a request to the GM). */
@@ -180,20 +208,27 @@ export async function sendToOrbit(token, { thrown = false } = {}) {
     const orbit = await ensureOrbitScene();
     if ( !orbit ) return null;
     const from = doc.parent, data = doc.toObject();
-    data._id = moveId(doc.id);
+    data._id = moveId(doc.id, from.id);
     const f = flagsOf(data);
     delete f.floor; delete f.land; delete f.orbitReq;
     f.alt = "orbit";
     f.orbitFrom = { scene: from.id, x: doc.x, y: doc.y, elevation: doc.elevation ?? 0, thrown: !!thrown, at: Date.now() };
     Object.assign(data, orbitSlot(orbit, data), { elevation: 0 });
-    const { made, theirs } = await createMoved(orbit, data, { mmOrbit: { dir: "up", from: from.id } });
-    if ( made && !theirs ) { await keepCombatants(doc, made); await from.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "up", to: orbit.id } }); }
+    const { made, theirs } = await createMoved(orbit, data, { mmOrbit: { dir: "up", from: from.id } },
+      (o) => o.getFlag(MODULE_ID, "orbitFrom")?.scene === from.id);
+    if ( made && !theirs ) {
+      await recordOrigin(orbit, made.id, { scene: from.id, x: doc.x, y: doc.y, elevation: doc.elevation ?? 0 });
+      await keepCombatants(doc, made); await from.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "up", to: orbit.id } });
+    }
     return made ?? null;
   } finally { busyIds.delete(doc.uuid); }
 }
 
-/** Bring a token down from orbit onto a map (its own map by default, then the active scene), at an altitude ("ground" by default). */
-export async function bringBack(token, sceneId = null, alt = "ground") {
+/**
+ * Bring a token down from orbit onto a map (its own map by default, then the active scene), at an altitude ("ground" by default).
+ * `userId`: who asked, when the GM's client serves a request (null: unknown, found by the sweep; left out: the GM's own call).
+ */
+export async function bringBack(token, sceneId = null, alt = "ground", userId = undefined) {
   const doc = token?.document ?? token;
   if ( !doc?.parent || !isOrbit(doc.parent) ) return null;
   if ( !iAmTheGM() ) {
@@ -204,19 +239,23 @@ export async function bringBack(token, sceneId = null, alt = "ground") {
   if ( busyIds.has(doc.uuid) ) return null;
   busyIds.add(doc.uuid);
   try {
-    const from = doc.getFlag(MODULE_ID, "orbitFrom") ?? {};
+    const from = originOf(doc, userId);
     const target = [sceneId, from.scene].map((id) => id && game.scenes.get(id)).find((s) => s && !isOrbit(s))
       ?? game.scenes.find((s) => s.active && !isOrbit(s)) ?? null;
     if ( !target ) { ui.notifications.warn(T("noMap")); await doc.update({ [`flags.${MODULE_ID}.-=land`]: null, [`flags.${MODULE_ID}.-=orbitReq`]: null, [`flags.${MODULE_ID}.alt`]: "orbit" }); return null; }
     const data = doc.toObject();
-    data._id = moveId(doc.id);
+    data._id = moveId(doc.id, doc.parent.id);
     const f = flagsOf(data);
     delete f.orbitFrom; delete f.land; delete f.floor; delete f.orbitReq;
     if ( alt && alt !== "ground" && alt !== "orbit" ) f.alt = alt; else delete f.alt;
     const home = target.id === from.scene && Number.isFinite(from.x);
     Object.assign(data, home ? { x: from.x, y: from.y, elevation: from.elevation ?? 0 } : { ...landingSlot(target, data), elevation: 0 });
     const { made, theirs } = await createMoved(target, data, { mmOrbit: { dir: "down", from: doc.parent.id } });
-    if ( made && !theirs ) { await keepCombatants(doc, made); await doc.parent.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "down", to: target.id } }); }
+    if ( made && !theirs ) {
+      const orbit = doc.parent;
+      await keepCombatants(doc, made); await orbit.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "down", to: target.id } });
+      if ( orbit.getFlag(MODULE_ID, ORIGINS)?.[doc.id] ) await orbit.update({ [`flags.${MODULE_ID}.${ORIGINS}.-=${doc.id}`]: null }).catch(() => null);
+    }
     return made ?? null;
   } finally { busyIds.delete(doc.uuid); }
 }
@@ -230,11 +269,15 @@ function askedScene(doc, sceneId, userId = null) {
   if ( !sceneId || typeof sceneId !== "string" ) return null;
   const s = game.scenes.get(sceneId);
   if ( !s || isOrbit(s) ) return null;
+  if ( s.id === originOf(doc, userId).scene ) return sceneId;
+  return playerMayLand(doc, s, userId) ? sceneId : null;
+}
+/** Whether the asker (a user id; null: the token's non-GM owners) may land the token on scene `s`: a GM, the active scene, a scene they can see. */
+function playerMayLand(doc, s, userId) {
   const by = userId ? game.users.get(userId) : null;
-  if ( by?.isGM ) return sceneId;
-  if ( s.active || s.id === doc.getFlag(MODULE_ID, "orbitFrom")?.scene ) return sceneId;
+  if ( by?.isGM || s.active ) return true;
   const users = by ? [by] : game.users.filter((u) => !u.isGM && doc.testUserPermission(u, "OWNER"));
-  return users.length && users.every((u) => s.testUserPermission(u, "LIMITED")) ? sceneId : null;
+  return !!users.length && users.every((u) => s.testUserPermission(u, "LIMITED"));
 }
 
 /** The GM's client answers the players' requests (flags on their own tokens). */
@@ -245,9 +288,9 @@ function onUpdateToken(doc, changed, _options, userId) {
   if ( fm.orbitReq ) return void serve(doc, userId);
   if ( !isOrbit(doc.parent) ) { if ( fm.alt === "orbit" ) guarded(doc, () => sendToOrbit(doc)); return; }
   // (v14 reports a removed key as the key itself holding a deletion operator, not as "-=key": only a string or null is a request)
-  if ( "land" in fm && (fm.land === null || typeof fm.land === "string") ) return void guarded(doc, () => bringBack(doc, askedScene(doc, fm.land, userId)));
+  if ( "land" in fm && (fm.land === null || typeof fm.land === "string") ) return void guarded(doc, () => bringBack(doc, askedScene(doc, fm.land, userId), "ground", userId ?? null));
   const alt = "-=alt" in fm || ("alt" in fm && typeof fm.alt !== "string") ? "ground" : fm.alt;
-  if ( alt && alt !== "orbit" ) guarded(doc, () => bringBack(doc, null, alt));
+  if ( alt && alt !== "orbit" ) guarded(doc, () => bringBack(doc, null, alt, userId ?? null));
 }
 /** A request flag that is left over (the move failed or did nothing) is cleared, so asking again works. */
 const clearReq = (doc) => (doc.parent?.tokens.get(doc.id) && (doc.getFlag(MODULE_ID, "orbitReq") || doc.getFlag(MODULE_ID, "land") !== undefined)
@@ -262,7 +305,7 @@ function serve(doc, userId = null) {
   const r = doc.getFlag(MODULE_ID, "orbitReq");
   if ( !r ) return;
   if ( r.dir === "up" && !isOrbit(doc.parent) ) return void guarded(doc, () => sendToOrbit(doc, { thrown: !!r.thrown }));
-  if ( r.dir === "down" && isOrbit(doc.parent) ) return void guarded(doc, () => bringBack(doc, askedScene(doc, r.scene, userId), r.alt || "ground"));
+  if ( r.dir === "down" && isOrbit(doc.parent) ) return void guarded(doc, () => bringBack(doc, askedScene(doc, r.scene, userId), r.alt || "ground", userId ?? null));
   clearReq(doc);
 }
 /** Requests made while no GM was online: the GM who comes in serves them. */
@@ -498,7 +541,7 @@ function onTokenHUD(hud, html) {
   btn.addEventListener("click", (ev) => {
     ev.preventDefault(); ev.stopPropagation();
     const old = root.querySelector(".mm-orbit-pick"); if ( old ) return void old.remove();
-    const home = doc.getFlag(MODULE_ID, "orbitFrom")?.scene;
+    const home = doc.parent.getFlag(MODULE_ID, ORIGINS)?.[doc.id]?.scene ?? doc.getFlag(MODULE_ID, "orbitFrom")?.scene;
     const maps = game.scenes.filter((s) => !isOrbit(s) && (game.user.isGM || s.visible || s.active || s.id === home)).sort((a, b) => (b.id === home) - (a.id === home) || (b.active - a.active) || a.name.localeCompare(b.name));
     const pick = document.createElement("div");
     pick.className = "mm-z-altpick mm-orbit-pick";

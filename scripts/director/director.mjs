@@ -6,6 +6,7 @@ import * as Dir from "./core.mjs";
 import { standInShot } from "./standin-core.mjs";
 import { Screen, clientOpts, clientGet } from "./stage.mjs";
 import * as Ov from "./overlay.mjs";
+import { PAGE } from "../own-write.mjs";
 
 /**
  * THE DIRECTOR (runtime): events -> shots -> every client's screen.
@@ -105,7 +106,40 @@ const lastEvents = [];                   // the leader's last events (cut to: "t
  * the lead moves (a GM tabs away, goes to prepare another scene, a second GM), the old leader hands its queue over (pending events,
  * the cooldown / rest history, the last events for "cut to last"); a leader that just closed its tab cannot, the new one starts fresh.
  */
-const states = new Map();                // user id -> { vis, since } as that client announced it
+/**
+ * Per TAB, not per user: the same user may have two pages open (two tabs, a second window). Each announces its own visibility under its
+ * page id; a user counts as visible when any of its tabs is, and of the leader user's tabs only one acts (leadTab: a visible one,
+ * then the one online longest) - the other sends its events to it like any other client. A tab closed without a word is dropped
+ * after TAB_TTL while its user has more than one (those tabs announce themselves every TAB_BEAT).
+ */
+const tabs = new Map();                  // user id -> Map(page id -> { vis, since, at }) as each tab announced it
+const TAB_TTL = 75000, TAB_BEAT = 25000;
+function noteTab(uid, tab, vis, since) {
+  let m = tabs.get(uid); if ( !m ) tabs.set(uid, m = new Map());
+  m.set(typeof tab === "string" ? tab : "", { vis, since, at: Date.now() });
+}
+function liveTabs(uid) {
+  const m = tabs.get(uid); if ( !m ) return [];
+  const now = Date.now();
+  if ( m.size > 1 ) for ( const [k, s] of [...m] ) if ( !(uid === game.user?.id && k === PAGE) && now - s.at > TAB_TTL ) m.delete(k);
+  return [...m].map(([tab, s]) => ({ tab, ...s }));
+}
+/** The users' states for the election: { vis: any tab visible, since: the earliest }. */
+function userStates() {
+  const out = new Map();
+  for ( const uid of tabs.keys() ) {
+    const l = liveTabs(uid); if ( !l.length ) continue;
+    out.set(uid, { vis: l.some((s) => s.vis), since: Math.min(...l.map((s) => (Number.isFinite(s.since) ? s.since : Infinity))) });
+  }
+  return out;
+}
+/** Which of a user's tabs acts for it: a visible one first, then the one online longest, then the page id. */
+function leadTab(uid) {
+  const l = liveTabs(uid);
+  const sn = (s) => (Number.isFinite(s.since) ? s.since : Infinity);
+  l.sort((a, b) => (b.vis - a.vis) || (sn(a) - sn(b)) || (a.tab < b.tab ? -1 : a.tab > b.tab ? 1 : 0));
+  return l[0]?.tab ?? null;
+}
 const me = { since: null, graceUntil: 0 };
 let lastLeader = null, formerLeader = null;
 // the handover this client waits for after the lead came to it: from the leader before it, ONE, within HANDOVER_MS - only that one
@@ -115,8 +149,8 @@ const HANDOVER_MS = 10000;
 const visNow = () => document.visibilityState !== "hidden";
 export function leaderId() {
   const users = (game.users?.contents ?? []).map((u) => ({ id: u.id, active: u.active, isGM: u.isGM, viewed: u.isSelf ? (canvas?.scene?.id ?? u.viewedScene ?? null) : (u.viewedScene ?? null) }));
-  if ( game.user && me.since !== null ) states.set(game.user.id, { vis: visNow(), since: me.since });
-  const scene = game.scenes?.active?.id ?? null;
+  if ( game.user && me.since !== null ) noteTab(game.user.id, PAGE, visNow(), me.since);
+  const scene = game.scenes?.active?.id ?? null, states = userStates();
   let id = Dir.pickLeader(users, { scene, states });
   // (a client that just came online leads only once it has heard the others, or when it is alone)
   if ( id === game.user?.id && performance.now() < me.graceUntil && users.some((u) => u.active && u.id !== id) ) {
@@ -129,8 +163,8 @@ export function leaderId() {
   }
   return id;
 }
-export const isLeader = () => !!game.user && leaderId() === game.user.id;
-function announce(op = "hi") { if ( game.user ) game.socket?.emit(CHANNEL, { t: "dir", op, vis: visNow(), since: me.since }); }
+export const isLeader = () => !!game.user && leaderId() === game.user.id && (me.since === null || leadTab(game.user.id) === PAGE);
+function announce(op = "hi") { if ( game.user ) game.socket?.emit(CHANNEL, { t: "dir", op, vis: visNow(), since: me.since, tab: PAGE }); }
 /** The lead moved: the old leader (this client) hands its queue to the new one. */
 function onLeaderChange(was, now) {
   if ( !game.user || was !== game.user.id || !now || now === game.user.id ) return;
@@ -275,10 +309,11 @@ function onSocket(msg, sender) {
   }
   else if ( msg.op === "skip" ) { if ( gm ) skipHere(msg.id ?? null); }
   else if ( msg.op === "hi" || msg.op === "hello" ) {
-    if ( sender ) states.set(sender, { vis: msg.vis !== false, since: Number.isFinite(msg.since) ? msg.since : null });
+    if ( sender ) noteTab(sender, msg.tab, msg.vis !== false, Number.isFinite(msg.since) ? msg.since : null);
     if ( msg.op === "hello" ) announce("hi");
     leaderId();
   }
+  else if ( msg.op === "bye" ) { if ( sender && typeof msg.tab === "string" ) { tabs.get(sender)?.delete(msg.tab); leaderId(); tell("state"); } }
   else if ( msg.op === "handover" ) { if ( msg.to === game.user.id ) takeOver(msg.q, sender); }
 }
 
@@ -764,9 +799,14 @@ export function cutTo(target) {
   if ( !game.user.isGM || !canvas?.scene ) return null;
   let e = null;
   if ( target === "last" ) {
-    const ev = lastEvents.at(-1) ?? lastShotEvent;
+    // (the last event of THIS scene: one from a scene left since, or from a player viewing another, would plan a shot every client here drops)
+    const here = canvas.scene.id;
+    const ev = lastEvents.findLast((x) => !x?.scene || x.scene === here) ?? (lastShotEvent?.scene && lastShotEvent.scene !== here ? null : lastShotEvent);
     if ( !ev ) return null;
-    e = { ...ev, id: undefined, force: true, weight: 1, t: undefined };
+    // (what tied the old event to its source goes: its lane would supersede that source's newer events or replace the take-over
+    // playing now, its cue would wait for a result that came long ago, its play handler would replay a move / roll that is over)
+    const { lane, cue, after, play, ...rest } = ev;
+    e = { ...rest, id: undefined, force: true, weight: 1, t: undefined, scene: here };
   } else if ( target?.token ) {
     const d = canvas.scene.tokens.get(target.token); if ( !d ) return null;
     const t = d.object, c = t?.center ?? { x: d.x + (d.width * grid()) / 2, y: d.y + (d.height * grid()) / 2 }, r = grid() * Math.max(d.width, d.height) * 1.5;
@@ -854,7 +894,10 @@ Hooks.once("ready", () => {
   Hooks.on("canvasReady", () => warmSoon());
   window.addEventListener("resize", () => warmSoon(1500), { passive: true });
   Hooks.on(HOOK, (kind, data) => { if ( kind === "emit" && data && typeof data === "object" ) apiEmit(data); });
-  Hooks.on("userConnected", (u, on) => { if ( !on ) states.delete(u.id); tell("state"); if ( isLeader() ) schedulePump(); });
+  Hooks.on("userConnected", (u, on) => { if ( !on ) tabs.delete(u.id); tell("state"); if ( isLeader() ) schedulePump(); });
+  // (a tab of a user with another one open: it says when it goes, and keeps saying it is there - liveTabs drops a silent one)
+  window.addEventListener("pagehide", () => { try { game.socket?.emit(CHANNEL, { t: "dir", op: "bye", tab: PAGE }); } catch { /* closing */ } });
+  setInterval(() => { if ( (tabs.get(game.user?.id)?.size ?? 0) > 1 ) announce("hi"); }, TAB_BEAT);
   // the leader election: this client's tab and its time online, the others' on request; re-checked when the scene a user views changes
   me.since = Number(game.time?.serverTime) || Date.now(); me.graceUntil = performance.now() + 1500;
   announce("hello");
@@ -869,4 +912,4 @@ Hooks.once("ready", () => {
   Hooks.on("createSetting", hotPan); Hooks.on("updateSetting", hotPan);
 });
 // (the shots planned by this leader stay "the last event" for cut to after the queue forgot them)
-Hooks.on(HOOK, (kind, data) => { if ( kind === "shot" && data?.shot ) lastShotEvent = { kind: data.shot.kind, x: data.shot.x, y: data.shot.y, box: data.shot.box, tokens: data.shot.tokens, caption: data.shot.caption, who: data.shot.who }; });
+Hooks.on(HOOK, (kind, data) => { if ( kind === "shot" && data?.shot ) lastShotEvent = { kind: data.shot.kind, x: data.shot.x, y: data.shot.y, box: data.shot.box, tokens: data.shot.tokens, caption: data.shot.caption, who: data.shot.who, scene: data.shot.scene ?? null }; });

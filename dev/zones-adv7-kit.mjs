@@ -95,7 +95,7 @@ let scene = null;
 export const writes = [];
 export function makeScene(flag, tokens = [], id = "scene1") {
   const s = { id, flags: { [MOD]: flag ? { zones: JSON.parse(J(flag)) } : {} }, saves: 0 };
-  s.update = async (data) => { s.saves++; for ( const [k, v] of Object.entries(data) ) if ( k === `flags.${MOD}.zones` ) s.flags[MOD].zones = JSON.parse(J(v)); return s; };
+  s.update = async (data) => { s.saves++; for ( const [k, v] of Object.entries(data) ) { const ZK = `flags.${MOD}.zones`; if ( k === ZK ) s.flags[MOD].zones = JSON.parse(J(v)); else if ( k.startsWith(`${ZK}.`) ) { const z = (s.flags[MOD].zones ??= {}), sub = k.slice(ZK.length + 1); if ( sub.startsWith("-=") ) delete z[sub.slice(2)]; else if ( v?.constructor?.name === "ForcedDeletion" || JSON.stringify(v) === undefined ) delete z[sub]; else z[sub] = JSON.parse(J(v)); } } return s; };   // (a save writes only the parts it changed: zones.mjs save)
   s.tokens = tokens.map(([tid, x, y, fl, size]) => makeToken(s, tid, x, y, fl, size));
   s.tokens.get = (tid) => s.tokens.find((t) => t.id === tid) ?? null;
   s.updateEmbeddedDocuments = async (type, updates, options = {}) => {

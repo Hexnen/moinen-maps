@@ -47,7 +47,7 @@ class Kept {
   /** Show a cleaned spec here and / or send it (a GM's call) to the users it names. Returns its id. */
   put(spec) {
     if ( spec.users && !game.user?.isGM ) spec.users = null;
-    spec.id ??= `${me() ?? "x"}.${this.op}${++this.auto}`;
+    spec.id ??= `${me() ?? "x"}.${HL.BOOT}.${this.op}${++this.auto}`;      // (the page load in it: the same user's second tab counts from 1 too)
     const aud = HL.audience(spec.users, me(), gmIds()), old = this.sent.get(spec.id);
     if ( old ) {
       const still = aud.remote === "all" ? null : new Set(aud.remote ?? []);
@@ -86,11 +86,13 @@ class Kept {
     return any;
   }
   /** A user's client reloaded or left: what it showed here goes (it can no longer take it away itself). `keep`: the page load
-   *  whose sets stay (the one that has just said hello: what it sent before its hello is its own). True when something went. */
-  dropFrom(uid, keep = undefined) {
+   *  whose sets stay (the one that has just said hello: what it sent before its hello is its own); `only`: just that page load's
+   *  (a hello's `pb`, the page it replaced; null: none - the same user's other tab keeps its sets). True when something went. */
+  dropFrom(uid, keep = undefined, only = undefined) {
+    if ( only === null ) return false;
     let any = false;
     // (an intention is kept by its own clock: takeIntent)
-    for ( const [id, r] of [...this.map] ) if ( r.from === uid && !id.startsWith("~intent.") && (keep === undefined || r.boot !== keep) ) { this.map.delete(id); any = true; }
+    for ( const [id, r] of [...this.map] ) if ( r.from === uid && !id.startsWith("~intent.") && (only !== undefined ? r.boot === only : (keep === undefined || r.boot !== keep)) ) { this.map.delete(id); any = true; }
     return any;
   }
   /** A client opened this scene: it gets again what was meant for it. */
@@ -959,7 +961,7 @@ function onSocket(msg, sender) {
   if ( msg.op === "hello" ) {
     if ( !sender ) return;
     // its client has just opened the scene: whatever it showed here before, it no longer knows (a reload) - that goes first
-    dropFrom(sender, msg.b ?? null);
+    if ( "pb" in msg ) dropFrom(sender, undefined, msg.pb ?? null); else dropFrom(sender, msg.b ?? null);
     if ( msg.scene !== sceneId() ) return;
     MARKS.hello(sender); LINKS.hello(sender);
     // a GM who opens the scene later gets the intention that stands, for the time it has left
@@ -975,9 +977,9 @@ function onSocket(msg, sender) {
 }
 
 /** Take away what a user's client showed here (token marks, lines): it reloaded or left. */
-function dropFrom(uid, keep = undefined) {
-  if ( MARKS.dropFrom(uid, keep) ) applyMarks();
-  if ( LINKS.dropFrom(uid, keep) ) drawLinks();
+function dropFrom(uid, keep = undefined, only = undefined) {
+  if ( MARKS.dropFrom(uid, keep, only) ) applyMarks();
+  if ( LINKS.dropFrom(uid, keep, only) ) drawLinks();
 }
 
 function onTearDown() {
@@ -1015,8 +1017,8 @@ export function registerBoard() {
   // (at a page load Foundry draws the scene, canvasReady, BEFORE ready: a hello sent then is answered before this client listens and
   // the answers are lost - the first hello waits for the listener)
   let listening = false;
-  Hooks.once("ready", () => { game.socket?.on(CHANNEL, onSocket); listening = true; if ( globalThis.canvas?.ready && canvas.scene ) emit({ op: "hello" }); });
-  Hooks.on("canvasReady", () => { if ( listening && canvas.scene ) emit({ op: "hello" }); });
+  Hooks.once("ready", () => { game.socket?.on(CHANNEL, onSocket); listening = true; if ( globalThis.canvas?.ready && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); });
+  Hooks.on("canvasReady", () => { if ( listening && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); });
   Hooks.on("canvasTearDown", onTearDown);
   Hooks.on("drawToken", onTokenRefresh);
   Hooks.on("refreshToken", (t) => { onTokenRefresh(t); if ( involved.has(t.id) ) linksSoon(); });

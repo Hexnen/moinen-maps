@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.mjs";
-import { put } from "../flag-diff.mjs";
+import { put, replacing } from "../flag-diff.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as M from "./model.mjs";
 import { sfxBus } from "../sfx/bus.mjs";
@@ -403,14 +403,14 @@ export function add(raw, { undoable = true } = {}) {
  * PUT OUT strokes by id (delete, clear, undo of a paint): each keeps its record with its out time `o` (one write) and goes out on
  * every client - the flames sink, the embers darken, the smoke drifts away - then the GM removes the records (`purge`).
  */
-export function remove(ids, { undoable = true } = {}) {
+export function remove(ids, { undoable = true, at = null } = {}) {
   // (a stroke timed to go out later - a preset's - is put out now too; one not caught yet is dropped: model.putOutPlan)
   const now = Math.round(sharedNow());
   const { put, drop } = M.putOutPlan((Array.isArray(ids) ? ids : [ids]).map((id) => strokes.get(id)).filter(Boolean), now);
   if ( (!put.length && !drop.length) || !game.user.isGM ) return 0;
   if ( undoable ) { undoStack.push({ del: put, dropped: drop }); redoStack.length = 0; }
   if ( drop.length ) dropOut(drop, put.length ? null : true);
-  if ( put.length ) putOut(put);
+  if ( put.length ) putOut(put, at);
   return put.length + drop.length;
 }
 /** Strokes not caught yet taken away: their records deleted (`write` false: the caller writes; null: drawn, written with a put-out). */
@@ -427,9 +427,11 @@ function restore(list) {
   draw(); tell("edited");
   write(upd);
 }
-function putOut(list) {
+function putOut(list, at = null) {
   if ( !list.length ) return;
-  const now = Math.round(sharedNow()), upd = {};
+  // (`at`: an out time the caller worked out from the shared timeline - two pages of the same GM putting the same fire out write
+  // the same value, so the out animation does not start again; never one in the future)
+  const t = Math.round(sharedNow()), now = Number.isFinite(at) ? Math.min(t, Math.round(at)) : t, upd = {};
   for ( const s of list ) { const o = { ...s, o: now }; strokes.set(s.id, o); upd[sKey(s.id)] = o; }
   draw(); tell("edited");
   write(upd);
@@ -438,7 +440,14 @@ function putOut(list) {
 function relight(list) {
   const now = Math.round(sharedNow()), upd = {};
   // (a scene update MERGES the stored object: the out time is deleted explicitly, or every other client would still see it out)
-  for ( const s of list ) { const { o, ...rest } = s; const st = M.cleanStroke({ ...rest, g: now }); strokes.set(st.id, st); upd[sKey(st.id)] = st; upd[`${sKey(st.id)}.-=o`] = null; }
+  // (from the stroke as it is now when it is still there - a colour or torn edges given after the step was recorded stay - and
+  // written over the stored record key by key: a key the relit stroke lacks is deleted there too, so this page and the others agree)
+  const stored = canvas.scene?.flags?.[MODULE_ID]?.[M.STROKES] ?? {};
+  for ( const s of list ) {
+    const { o, ...rest } = strokes.get(s.id) ?? s;
+    const st = M.cleanStroke({ ...rest, g: now });
+    strokes.set(st.id, st); upd[sKey(st.id)] = replacing(stored[st.id], st); upd[`${sKey(st.id)}.-=o`] = null;
+  }
   draw(); tell("edited");
   write(upd);
 }
@@ -583,7 +592,7 @@ export const fireApi = {
   /** The colour presets and the palette rule (look.mjs). */
   colors: () => ({ ...Look.PRESETS }), rampOf: (c) => Look.rampOf(c),
   erase(x, y, radius = 50) { return add({ k: "erase", r: radius, s: 1, p: [x, y] }); },
-  remove: (id) => remove(id), clear, undo, redo,
+  remove: (id, opts) => remove(id, opts), clear, undo, redo,
   list: () => list().map((s) => ({ ...s, p: [...s.p] })),
   /** Whether the fire layer shows on this client (on, and not GM-only for a player). */
   shownHere: () => shownHere(),

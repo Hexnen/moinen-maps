@@ -439,6 +439,13 @@ const CASES = {
     check(api.tokenMarks().some((s) => s.id === "z.marks") && api.highlights().some((h) => h.id === "z.zone"), "sets a page sent before its own hello stay");
     onSocket({ t: "board", op: "hello", scene: "scene1", b: "page3" }, "gm"); onSocket({ t: "zones", op: "hello", scene: "scene1", b: "page3" }, "gm");
     check(!api.tokenMarks().some((s) => s.id === "z.marks") && !api.highlights().some((h) => h.id === "z.zone"), "the next page load's hello takes them");
+    // R5: a hello that names the page it replaced (pb) drops only that page's sets - the same user's second tab keeps its own
+    onSocket({ t: "board", op: "tm", scene: "scene1", b: "tabA", set: [{ id: "a.marks", tokens: [{ token: "t3", state: "in" }] }] }, "gm");
+    onSocket({ t: "zones", op: "hl", scene: "scene1", b: "tabA", set: [{ id: "a.zone", zones: ["z4"] }] }, "gm");
+    onSocket({ t: "board", op: "hello", scene: "scene1", b: "tabB", pb: null }, "gm"); onSocket({ t: "zones", op: "hello", scene: "scene1", b: "tabB", pb: null }, "gm");
+    check(api.tokenMarks().some((s) => s.id === "a.marks") && api.highlights().some((h) => h.id === "a.zone"), "R5: a second tab of the same GM says hello (no page replaced): the first tab's sets stay");
+    onSocket({ t: "board", op: "hello", scene: "scene1", b: "tabA2", pb: "tabA" }, "gm"); onSocket({ t: "zones", op: "hello", scene: "scene1", b: "tabA2", pb: "tabA" }, "gm");
+    check(!api.tokenMarks().some((s) => s.id === "a.marks") && !api.highlights().some((h) => h.id === "a.zone"), "R5: the first tab reloads (pb names it): its sets go");
     show();                                                                       // (emptying the GM's side took this process' other sets too)
     const had = J(seen());
     Hooks.callAll("userConnected", users.get("gm"), false);

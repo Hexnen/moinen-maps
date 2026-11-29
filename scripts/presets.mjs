@@ -229,7 +229,11 @@ export function mountPresetManager(host, startId) {
     } else if ( act === "delete" && p ) {
       const ok = await DialogV2.confirm({ window: { title: T("Manager.delete") }, content: `<p>${esc(game.i18n.format("MOINENMAPS.Manager.deleteConfirm", { name: p.name }))}</p>`, rejectClose: false });
       if ( !ok ) return;
-      draft.splice(draft.indexOf(p), 1); sel = DEFAULT_PRESET;
+      // (looked up again by id: a save of the presets while the dialog was open rebuilt the draft with new objects - indexOf(p) was
+      // -1 then, and splice(-1, 1) took the LAST preset away)
+      const k = draft.findIndex((x) => x.id === p.id);
+      if ( k < 0 ) return render();
+      draft.splice(k, 1); sel = DEFAULT_PRESET;
     } else if ( act === "add" && p ) {
       p.types.push({ id: newId("ct"), glyph: "star", color: "#e5322d", name: "" });
     } else if ( p && i >= 0 && act === "del" ) {

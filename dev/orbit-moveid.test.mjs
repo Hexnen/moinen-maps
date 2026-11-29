@@ -15,5 +15,8 @@ for ( let i = 0; i < 2000; i++ ) {
   ids.add(a);
 }
 ok(ids.size === 2000, `distinct ids ${ids.size}`);
+// R5: a duplicated / imported scene keeps its token ids - the same token id leaving two scenes gets two move ids
+ok(moveId("tok1", "sceneA") === moveId("tok1", "sceneA") && moveId("tok1", "sceneA") !== moveId("tok1", "sceneB") && moveId("tok1", "sceneA") !== moveId("tok1"), "the scene it leaves is part of the id");
+ok(/^[A-Za-z0-9]{16}$/.test(moveId("tok1", "sceneA")), "form with a scene");
 console.log(bad ? `ORBITID FAIL (${bad})` : "ORBITID OK");
 process.exitCode = bad ? 1 : 0;
