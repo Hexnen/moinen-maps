@@ -23,6 +23,8 @@ const frame = () => new Promise((res) => {
   t = setTimeout(() => { cancelAnimationFrame(id); res(); }, 50);
 });
 const idle = () => new Promise((res) => (globalThis.requestIdleCallback ?? setTimeout)(() => res(), { timeout: 1000 }));
+/** Adoption time per poll step (ms): finished links beyond it are adopted in the next frames. */
+const ADOPT_MS = 3;
 
 /**
  * Start one program's background compile + link, the way PIXI 7's generateProgram does it (its throwaway twin warms the cache).
@@ -171,7 +173,12 @@ async function warmList(r, gl, uid, ext, cold, live) {
       for ( const p of cold ) { try { mine.push([p, share(gl, ext, p)]); } catch { /* compiled on first use */ } }
       let open = mine.slice();
       while ( live() && open.length ) {
-        open = open.filter(([p, e]) => { try { if ( p.glPrograms?.[uid] ) return false; if ( !e.job.step() ) return true; e.job.adopt(r); return false; } catch { return false; } });
+        // adoption reads every attribute / uniform off the GL program (~0.5 ms each): when dozens of links finish together (a cold
+        // scene: 76 programs) adopting them all in one poll step held one frame 20-30 ms (yard-perf 2026-11-29). At most ADOPT_MS of
+        // adoption per step; the rest wait for the next frame (PIXI wanting one meanwhile still takes it through hookGenerate).
+        const t0 = performance.now();
+        open = open.filter(([p, e]) => { try { if ( p.glPrograms?.[uid] ) return false; if ( !e.job.step() ) return true;
+          if ( performance.now() - t0 > ADOPT_MS ) return true; e.job.adopt(r); return false; } catch { return false; } });
         if ( open.length ) await frame();
       }
     } finally { for ( const [p, e] of mine ) unshare(p, e); }
