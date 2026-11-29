@@ -86,12 +86,14 @@ function onKey(ev) {
 }
 
 /** The scene changed (teardown) or was cleared: nothing of this client's show stays. */
-export function reset() {
+export function reset({ leaving = true } = {}) {
   // the show's owner leaving the scene while it runs (still connected: nobody else counts as the owner, and its timers stop here):
   // with no other GM on this scene to take it over, its strokes are written as played and the record goes before it is dropped -
-  // else a reload or a late joiner finds them still pending (hidden) until this GM comes back
+  // else a reload or a late joiner finds them still pending (hidden) until this GM comes back. A redraw of the SAME scene (a level
+  // switch, a grid / padding edit: `leaving` false) is no leaving: the run stops here only and the record stays, so the show is
+  // picked up again after canvasReady (consider "loaded")
   const r = run;
-  if ( r && !r.ended && gm() && canvas.scene && owner(r.show) && !heirOf(r.show) ) {
+  if ( leaving && r && !r.ended && gm() && canvas.scene && owner(r.show) && !heirOf(r.show) ) {
     try { settleIds(new Set(r.show.snap.ids)); canvas.scene.update({ [`flags.${MODULE_ID}.${FLAG}.-=${r.show.by}`]: null }).catch(() => {}); }
     catch ( err ) { console.warn(`${MODULE_ID} | cinematic: settle on leaving`, err); }
   }

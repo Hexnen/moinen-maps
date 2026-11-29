@@ -342,6 +342,18 @@ export function flagUpdate(S, scene) {
   }
   S.dropOk?.clear();
   // layout 2 -> 3: the old array goes with the same update that writes the strokes key by key, and is kept ONCE as a backup
+  // the main flag's fields the same way as the strokes (S.mainBase): a field this client did not change since it last loaded or wrote
+  // it is not written over the scene's value - another GM's change made while this save waited (damage off, a look setting, a new
+  // variation, a published entries list) is not reverted by this GM's stale copy
+  if ( S.mainBase ) {
+    const wroteMain = {};
+    for ( const k of Model.MAIN_KEYS ) {
+      if ( equal(old[k], main[k]) ) { S.mainBase[k] = copyOf(main[k]); continue; }                     // the scene holds it already
+      if ( k in S.mainBase && equal(S.mainBase[k], main[k]) ) main[k] = old[k];                       // changed elsewhere: kept
+      else wroteMain[k] = main[k];                                                                     // changed here
+    }
+    WRITTEN_MAIN.set(upd, wroteMain);
+  }
   setChanged(upd, `${P}.${Model.FLAG}`, old, main, ["v", "ap", "seed", "enabled", "params", "blast", "entries", "m", "paths"]);
   if ( old.o != null ) {
     upd[`${P}.${Model.FLAG}.o`] = null;
@@ -355,11 +367,17 @@ export function flagUpdate(S, scene) {
 }
 
 const WRITTEN = new WeakMap();   // flagUpdate's result -> the strokes it writes (null: deletes), for `committed`
+const WRITTEN_MAIN = new WeakMap();   // flagUpdate's result -> the main flag's fields it writes
+const copyOf = (v) => v == null ? null : JSON.parse(JSON.stringify(v));
 /** `upd` (a flagUpdate result) has been written: the strokes it wrote are this client's baseline now, the ones it deleted leave it. */
 export function committed(S, upd) {
+  const m = WRITTEN_MAIN.get(upd);
+  if ( m && S?.mainBase ) for ( const [k, v] of Object.entries(m) ) S.mainBase[k] = copyOf(v);
   const w = WRITTEN.get(upd); if ( !w || !S?.base ) return;
   for ( const [id, v] of w ) { if ( v == null ) S.base.delete(id); else S.base.set(id, v); }
 }
+/** A main flag field written or read outside flagUpdate (the published entries): what S holds now is this client's baseline for it. */
+export function baseMain(S, k) { if ( S?.mainBase ) S.mainBase[k] = copyOf(Model.encodeMain(S)[k]); }
 
 /* ---------------------------------------------------------------- the first format (read only) */
 

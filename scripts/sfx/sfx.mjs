@@ -1524,6 +1524,8 @@ function play(w) {
   const g0 = gen;
   const go = () => {
     if ( g0 !== gen || !L || mode() === "off" || !canvas?.ready || stepFor(grpOf(w)) === 0 ) return;
+    // (BUGFIX5: a fire word scheduled while the fire layer was shown here, due after the GM hid it on this seat: not lettered, as pageWordNow)
+    if ( grpOf(w) === "fire" && !(Fire.shownHere?.() ?? true) ) { seatSkip(w, "fire-hidden"); return; }
     if ( lifeOver(w) ) { stats.late++; seatSkip(w, "late"); return; }
     // a fire's catch / flare word whose fire went out (or was taken back) meanwhile: not lettered (FXLM 4)
     if ( w.obj && !C.fireEventLive({ obj: w.obj, voice: w.voice }, Fire.allStrokes?.()?.get(w.obj), sharedNow()) ) { stats.stale++; seatSkip(w, "stale"); return; }   // (MAPSEATS3: logged - ADVM r2 item 7, a fire word one seat drew and the other left no trace of)
@@ -1729,6 +1731,13 @@ function refresh() {
   }
 }
 
+/** BUGFIX5: the fire layer is hidden on this seat now (params on:false / who:"gm"): its words already scheduled or waiting to be gathered
+    are cancelled, never played - their keys leave seenEvent, so the layer shown again (onFire(true)) schedules what is still to come */
+function fireHidden() {
+  for ( const [k, s] of sched ) if ( s.voice && SZ.groupOfVoice(s.voice) === "fire" ) { clearTimeout(s.id); sched.delete(k); seenEvent.delete(k); }
+  pending = pending.filter((e) => { const keep = SZ.groupOfVoice(e?.voice) !== "fire"; if ( !keep && e?.key ) seenEvent.delete(e.key); return keep; });
+}
+
 /** SFXSIZE: a group's size step changed (the GM moved its slider; every seat gets the world setting): what is waiting for that group
     and its burning sounds follow at once - at 0 they stop, at another step the burning restarts at its new size, the next words take it. */
 function sizeChanged(g) {
@@ -1909,7 +1918,11 @@ export function registerSfx() {
     if ( kind === "edited" || kind === "loaded" ) { if ( kind === "loaded" ) { fireSeen = new Map(); onFire(true); } else onFire(false); }
     // (BUGFIX4: the layer shown here again (params on / who): the stored strokes' moments still to come are scheduled as on a scene
     // load - while it was hidden onFire recorded them as seen without scheduling them)
-    else if ( kind === "params" ) { const was = fireShownWas; fireShownWas = !!Fire.shownHere?.(); if ( fireShownWas && !was && mode() !== "off" ) onFire(true); }
+    else if ( kind === "params" ) {
+      const was = fireShownWas; fireShownWas = !!Fire.shownHere?.();
+      if ( fireShownWas && !was && mode() !== "off" ) onFire(true);
+      else if ( !fireShownWas && was ) fireHidden();
+    }
     fireShownWas = !!Fire.shownHere?.();
   });
 }

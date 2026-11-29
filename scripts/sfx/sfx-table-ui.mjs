@@ -39,12 +39,13 @@ class TableWindow extends ApplicationV2 {
     form: { handler: TableWindow.#save, submitOnChange: false, closeOnSubmit: false },
     actions: { reset: TableWindow.#reset, discard: TableWindow.#discard, engine: TableWindow.#engine }
   };
-  constructor() { super(); this.v = null; this.dirty = false; }   // (v: the values the next render fills the form with; null = the table's)
+  constructor() { super(); this.v = null; this.dirty = false; this.base = null; }   // (v: the values the next render fills the form with; null = the table's; base: the table the form was filled from)
   /** what the table holds, as the window shows it (the word set as every seat letters it) */
   current() { return PF.shownOf((k) => { try { return game.settings.get(MODULE_ID, k); } catch { return PF.TABLE[k]?.def; } }); }
   defaults() { return PF.defaultsFor(deps.guiLang()); }
   async _renderHTML() {
-    const gm = isGM(), v = this.v ?? this.current(), f = foundry.applications.fields;
+    if ( !this.v || !this.base ) this.base = this.current();
+    const gm = isGM(), v = this.v ?? this.base, f = foundry.applications.fields;
     const id = (k) => `mm-sfxt-${k}`;
     const row = (k) => {
       let input;
@@ -122,7 +123,15 @@ class TableWindow extends ApplicationV2 {
   }
   /** the table changed (this GM saved, another GM, a macro, a reset): show it - a GM in the middle of an edit keeps his form, and its
       status line and rows are compared with the table's new values */
-  follow() { if ( isGM() && this.dirty ) { this.refreshDirty(); return; } this.v = null; this.render(); }
+  follow() {
+    /* BUGFIX5: the rows the GM did not edit take the table's new value (else Save wrote the old one back over another GM's change) */
+    if ( isGM() && this.dirty && this.element ) {
+      const table = this.current();
+      this.v = PF.rebaseForm(this.values(), this.base ?? table, table); this.base = table;
+      this.render(); return;
+    }
+    this.v = null; this.render();
+  }
   values() {
     const fd = new foundry.applications.ux.FormDataExtended(this.element).object, o = {};
     for ( const k of PF.TABLE_KEYS ) if ( k in fd ) o[k] = PF.clean(k, SIZE_OF[k] ? Number(fd[k]) : fd[k]);
@@ -132,9 +141,11 @@ class TableWindow extends ApplicationV2 {
     if ( !isGM() ) return;
     const next = this.values(), keys = PF.changedKeys(next, this.current());
     if ( !keys.length ) return;
+    /* BUGFIX5: only the rows the GM edited (against the table the form was filled from), never every row of the form */
+    const mine = PF.changedKeys(next, this.base ?? this.current());
     this.dirty = false; this.v = null;
     // (the stored value, not the shown one: a word set no GM named yet is written even when the form shows the shared set)
-    for ( const k of PF.TABLE_KEYS ) if ( k in next && next[k] !== get(k) ) await game.settings.set(MODULE_ID, k, next[k]);
+    for ( const k of mine ) if ( next[k] !== get(k) ) await game.settings.set(MODULE_ID, k, next[k]);
     ui.notifications?.info(T("table.saved"));
     this.render();
   }

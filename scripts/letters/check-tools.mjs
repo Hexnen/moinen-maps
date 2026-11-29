@@ -213,6 +213,45 @@ export async function run(ok, { plan, bank, fontsApi }) {
     }
   }
 
+  /* BUGFIX5 (1.9.36): world styles have ONE writer (the active GM's seat), which applies saves and deletes one after another onto the
+     stored object; two GM seats saving close together no longer lose one style, a delete racing a save does not bring a style back */
+  {
+    const T = await import("./tools.mjs?styles");
+    const users = new Map([["gmA", { id: "gmA", isGM: true }], ["gmB", { id: "gmB", isGM: true }], ["pl1", { id: "pl1", isGM: false }]]);
+    const saved = { game: globalThis.game };
+    const store = { styles: { Old: { mood: "boom" } } }, writes = [], emitted = [];
+    const user = { id: "gmA", isGM: true };
+    globalThis.game = { user, users: { get: (id) => users.get(id), activeGM: users.get("gmA") }, time: { serverTime: 1e12 },
+      socket: { emit: (_c, m) => emitted.push(m) },
+      settings: { get: (_ns, k) => store[k], set: async (_ns, k, v) => { await new Promise((r) => setTimeout(r, 5)); store[k] = v; writes.push(Object.keys(v).sort().join()); return v; } } };
+    const st = T.state; st.host = "moinen-maps";
+    try {
+      /* the writer gets two requests at once, built from stale copies (neither knows the other's style) */
+      T._net.onSocket({ t: "letr", v: 1, op: "style", id: "s1", to: "gmA", act: "save", name: "Boom", style: { mood: "boom" } }, "gmB");
+      T._net.onSocket({ t: "letr", v: 1, op: "style", id: "s2", to: "gmA", act: "delete", name: "Old" }, "gmB");
+      const own = T._net.saveStyle("Crack", { mood: "boom" });
+      await own; await new Promise((r) => setTimeout(r, 30));
+      ok(Object.keys(store.styles).sort().join() === "Boom,Crack" && writes.length === 3, `tools: styles: the writer applies saves and deletes in turn onto the stored object (${Object.keys(store.styles)})`);
+      ok(emitted.filter((m) => m.op === "styleDone" && m.ok && m.to === "gmB").length === 2, "tools: styles: the writer answers the asking seat");
+      T._net.onSocket({ t: "letr", v: 1, op: "style", id: "s3", to: "gmA", act: "save", name: "Evil", style: { mood: "boom" } }, "pl1");
+      T._net.onSocket({ t: "letr", v: 1, op: "style", id: "s4", to: "gmA", act: "save", name: "invincible", style: { mood: "boom" } }, "gmB");
+      await new Promise((r) => setTimeout(r, 30));
+      ok(!store.styles.Evil && !store.styles.invincible && emitted.some((m) => m.id === "s4" && m.ok === false), "tools: styles: a player's request and a built-in name are refused");
+      /* a GM seat that is not the writer sends its change and waits for the answer */
+      user.id = "gmB"; emitted.length = 0; writes.length = 0;
+      let doneB = false;
+      const p = T._net.saveStyle("Zap", { mood: "boom" }).then(() => (doneB = true));
+      const req = emitted.find((m) => m.op === "style");
+      await new Promise((r) => setTimeout(r, 10));
+      ok(req && req.to === "gmA" && req.act === "save" && req.name === "Zap" && writes.length === 0 && !doneB, "tools: styles: a GM seat that is not the writer asks the writer and writes nothing itself");
+      T._net.onSocket({ t: "letr", v: 1, op: "styleDone", id: req.id, to: "gmB", ok: true }, "gmA");
+      await p;
+      ok(doneB, "tools: styles: the asking seat's save resolves on the writer's answer");
+    } finally {
+      globalThis.game = saved.game;
+    }
+  }
+
   /* i18n: both languages carry every key; every key the windows use exists */
   {
     const en = Object.keys(STRINGS.en), pl = Object.keys(STRINGS.pl);

@@ -33,6 +33,7 @@ import { makeTk, validTk, unflatPath } from "../tokens/carry-core.mjs";
 import { frontPath } from "../tokens/plough-core.mjs";
 import { sharedNow, ageOf } from "../shared-clock.mjs";
 import { entryStart } from "./entry-join.mjs";
+import { tagged, fromHere } from "../own-write.mjs";
 
 /**
  * The destruction of the open scene: loads the mask from the scene flag, bakes it (worker) or takes a cached or published bake,
@@ -161,7 +162,9 @@ function integrity(scene) {
   if ( warn.length ) console.warn(`${MODULE_ID} | destruction: ${status.warning}`, { gone });
 }
 
-function teardown() {
+function teardown(_canvas, options) {
+  // (canvasTearDown passes { nextScene, nextLevel }: a redraw of the same scene is not leaving it; other calls count as leaving)
+  const leaving = !options || !("nextScene" in options) || (options.nextScene?.id ?? null) !== (canvas.scene?.id ?? null);
   flushSave();
   gen++;
   Progress.end("destruction", false);
@@ -173,7 +176,7 @@ function teardown() {
   Editor.teardown();
   clearTimeout(compositeTimer); compositeTimer = 0; compositeTries = 0; lastDark = null; clearTimeout(settleTimer); settleTimer = 0; settleTries = 0;
   if ( display?.composite ) { display.composite.destroy(); display.composite = null; }
-  compositeShown?.destroy(); compositeShown = null; reshow = null; lastShow = null; cinePlays.clear(); Cine.reset();
+  compositeShown?.destroy(); compositeShown = null; reshow = null; lastShow = null; cinePlays.clear(); Cine.reset({ leaving });
   for ( const t of timedTimers.values() ) clearTimeout(t); timedTimers.clear(); presetSeen.clear();
   display?.destroy(); display = null;
   S = null; shownKey = ""; shownMask = null; strokes = []; again = null; forceEntry = false;
@@ -184,14 +187,16 @@ function teardown() {
   Object.assign(status, { baking: false, waiting: false, progress: 0, error: "", warning: "", source: "", stats: null, hash: "", areas: [] });
 }
 
-function onUpdateScene(scene, changed, _options, userId) {
+function onUpdateScene(scene, changed, options, _userId) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed.flags?.[MODULE_ID];
   // the main flag, a stroke (layout 3: one key per stroke) or a path changed (a deletion arrives under the key itself in v14)
   if ( !f || ![Model.FLAG, Model.OBJS, Store.PATHS].some((k) => k in f || `-=${k}` in f) ) return;
   // pending: a save on its timer, or one on its way to the server (scene.flags holds it only once the server answers). On our own
   // echo that save is still counted (the hooks run before scene.update resolves), so only ANOTHER save in flight keeps it pending.
-  const own = userId === game.user.id, gm = game.user.isGM;
+  // own = written by THIS page (own-write.mjs tag): the same GM user on a second tab or device has the same user id, and its save
+  // was taken for this page's own echo and never read (this page then published a stale manifest and wrote old settings back)
+  const own = fromHere(options), gm = game.user.isGM;
   const pending = gm && (!!saveTimer || savesInFlight > 0), ownPending = gm && (!!saveTimer || savesInFlight > 1);
   // our own save: already shown - unless another GM's save was skipped meanwhile (below): then this echo (our save is in the scene now,
   // next to that GM's strokes: flagUpdate keeps strokes it did not see) reads the scene again
@@ -207,6 +212,7 @@ function onUpdateScene(scene, changed, _options, userId) {
   if ( manifestOnly && !reload && S && shownKey && !status.waiting && !status.baking && !status.compat ) {
     const F = scene.flags?.[MODULE_ID]?.[Model.FLAG];
     S.baked = F?.baked ?? S.baked; S.entries = Array.isArray(F?.entries) ? F.entries : S.entries;
+    Store.baseMain(S, "entries");                    // (read from the scene: the baseline a later save compares with)
     Trace.event("remote-manifest", { base: S.baked?.base ?? null });
     tell("status");
     warmCheck(300);       // (a stroke whose chunk was republished under the same signature: the picture here follows)
@@ -1723,9 +1729,10 @@ async function persistOnce() {
     const upd = { [`flags.${MODULE_ID}.${Model.FLAG}.entries`]: S.entries };
     setChanged(upd, BK, stored, baked, ["v", "dir", "base", "key", "at", "path", "metaRows"]);
     syncMap(upd, `${BK}.c`, stored?.c, c);
-    await scene.update(upd);
+    await scene.update(upd, tagged());
     if ( my !== gen || !S ) return;   // the scene changed meanwhile: this manifest is the old scene's, never the new one's
     S.baked = { ...baked, c };
+    Store.baseMain(S, "entries");                    // (written here, outside flagUpdate)
     publishBackoff = 0; publishRetryAt = 0;
     Net.scheduleGc(scene.id);
     scheduleComposite(800);      // (soon: players whose shells lost their bands with this change take the new composite)
@@ -2064,7 +2071,7 @@ function flushSave() {
   if ( !Object.keys(upd).length ) return;
   savesInFlight++;
   const St = S;
-  scene.update(upd).then(() => Store.committed(St, upd), (err) => console.warn(`${MODULE_ID} | destruction: could not save`, err)).finally(() => { savesInFlight = Math.max(0, savesInFlight - 1); });
+  scene.update(upd, tagged()).then(() => Store.committed(St, upd), (err) => console.warn(`${MODULE_ID} | destruction: could not save`, err)).finally(() => { savesInFlight = Math.max(0, savesInFlight - 1); });
 }
 
 export async function save(extra = null) {
@@ -2074,7 +2081,7 @@ export async function save(extra = null) {
   const St = S, mine = Store.flagUpdate(S, canvas.scene), upd = extra ? { ...mine, ...extra } : mine;
   if ( !Object.keys(upd).length ) return;                            // nothing changed: no write
   savesInFlight++;
-  try { await canvas.scene.update(upd); Store.committed(St, mine); } finally { savesInFlight = Math.max(0, savesInFlight - 1); }
+  try { await canvas.scene.update(upd, tagged()); Store.committed(St, mine); } finally { savesInFlight = Math.max(0, savesInFlight - 1); }
   if ( Store.snapshotIn(upd) ) integrity(canvas.scene);               // a drop nobody asked for: say it (the snapshot is in the scene)
 }
 

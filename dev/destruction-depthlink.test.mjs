@@ -10,7 +10,8 @@ globalThis.CONFIG = {};
 globalThis.game = { settings: { get: () => null, register() {} }, modules: new Map(), i18n: { localize: (s) => s } };
 const calls = [];
 globalThis.Hooks = { on() {}, once() {}, callAll: (...a) => calls.push(a) };
-globalThis.foundry = new Proxy({}, { get: () => mk() });
+// (utils.randomID a real function: own-write.mjs, imported by destruction.mjs since bughunt round 5, calls it at load)
+globalThis.foundry = new Proxy({ utils: new Proxy({ randomID: () => "testpage" }, { get: (t, k) => (k in t ? t[k] : mk()) }) }, { get: (t, k) => (k in t ? t[k] : mk()) });
 globalThis.window = globalThis; globalThis.document = { addEventListener() {} };
 
 const { DestructionDisplay } = await import("../scripts/destruction/display.mjs");

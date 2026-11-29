@@ -39,6 +39,13 @@ export const shownOf = (get) => {
 };
 /** The keys whose edited value differs from what the table holds (the window's "unsaved" list; both as shownOf gives them). */
 export const changedKeys = (edited, table) => Object.keys(TABLE).filter((k) => k in edited && !same(edited[k], table[k]));
+/** BUGFIX5: the table changed while a GM's form is dirty: the rows the GM edited (form against `base`, the table the form was filled
+    from) keep his value, every other row takes the table's new value (it would else be written back on Save, undoing the change). */
+export const rebaseForm = (edited, base, table) => {
+  const v = { ...table };
+  for ( const k of changedKeys(edited, base) ) v[k] = edited[k];
+  return v;
+};
 
 /** every table key of the map lettering with its default and its legal values (the window's rows, in order) */
 export const TABLE = {

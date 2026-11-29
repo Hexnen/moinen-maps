@@ -101,6 +101,17 @@ export function checkHello(m) {
   return { user: m.user, gm: !!m.gm, reply: !!m.reply, version: m.version, hash: typeof m.hash === "string" ? m.hash.slice(0, 32) : null, module: typeof m.module === "string" ? m.module.slice(0, 64) : null };
 }
 
+/* BUGFIX5 (1.9.36): a world style change sent to the ONE seat that writes the world's styles (the active GM), and its answer:
+   { t: "letr", v: 1, op: "style", id, to, act: "save" | "delete", name, style } and { t: "letr", v: 1, op: "styleDone", id, to, ok, error }.
+   Older engines drop both (checkMsg knows neither); the asking seat then writes by itself after a wait. */
+export function checkStyleMsg(m) {
+  if ( !m || typeof m !== "object" || m.t !== "letr" || typeof m.id !== "string" || m.id.length > 64 || typeof m.to !== "string" || m.to.length > 64 ) return null;
+  if ( m.op === "styleDone" ) return { op: m.op, id: m.id, to: m.to, ok: !!m.ok, error: m.error == null ? null : String(m.error).slice(0, 300) };
+  if ( m.op !== "style" || !["save", "delete"].includes(m.act) || typeof m.name !== "string" || !m.name || m.name.length > 64 ) return null;
+  if ( m.act === "save" && (!m.style || typeof m.style !== "object" || Array.isArray(m.style)) ) return null;
+  return { op: m.op, id: m.id, to: m.to, act: m.act, name: m.name, style: m.act === "save" ? m.style : null };
+}
+
 /* senders over their rate: at most `n` messages per second each (a runaway macro does not flood every client) */
 export function rateGate(n = 30) {
   const seen = new Map();

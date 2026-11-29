@@ -268,6 +268,9 @@ export function load(scene = canvas.scene) {
   const stored = scene?.flags?.[MODULE_ID]?.[OBJS];
   S.base = new Map(stored && typeof stored === "object" ? Object.entries(stored).filter(([, v]) => v != null) : []);
   S.dropOk = new Set();                                // strokes undone / cleared here on purpose (a save may delete them)
+  // the main flag's fields as this client last loaded (or wrote) them, before any change here (pinning included): a save writes a
+  // field only where this client changed it (store.mjs flagUpdate), never its stale copy over another GM's newer value
+  S.mainBase = mainBaseOf(S);
   pinStrokes(S);
   composite(S);
   return S;
@@ -335,6 +338,14 @@ export function encode(S) {
 }
 
 /** The main flag of layout 3: the small fields only (no strokes: they live in OBJS, their paths in destructionPaths). */
+/** The main flag's fields a GM changes (settings, look, variation, blast, played entries), copied: a save's baseline (store.mjs). */
+export const MAIN_KEYS = ["seed", "enabled", "params", "blast", "entries"];
+export function mainBaseOf(S) {
+  const m = encodeMain(S), out = {};
+  for ( const k of MAIN_KEYS ) out[k] = m[k] == null ? null : JSON.parse(JSON.stringify(m[k]));
+  return out;
+}
+
 export function encodeMain(S) {
   return { v: VERSION, ap: S.ap, seed: S.seed, enabled: S.enabled, params: S.params, o: null, m: null, blast: S.blast ?? null, entries: S.entries ?? [], paths: null };
 }

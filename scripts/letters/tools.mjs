@@ -14,7 +14,7 @@
    - keybinding "Letter this now" (GM, Shift+L, editable) and the designer button in the token controls: under the host module.
    Engine API added here (README "Tools"): L.prefs, L.settings(), L.registerMood/Palette/Font/Style, L.styles, L.saveStyle,
    L.deleteStyle, L.net.{play,burst,stream,stop,sharedNow,local}, L.letterNow, L.designer(), L.openSettings(), L.planFor. */
-import { TABLE, TABLE_OBJECT, TABLE_DEFAULTS, cleanTable, seatPrefs, resolveOpts, filterPlan } from "./prefs.mjs";
+import { TABLE, TABLE_OBJECT, TABLE_DEFAULTS, cleanTable, seatPrefs, resolveOpts, filterPlan, cleanStyle, STYLE_NAME } from "./prefs.mjs";
 import { STRINGS } from "./strings.mjs";
 import * as A from "./author.mjs";
 import * as N from "./net.mjs";
@@ -299,18 +299,61 @@ function syncStyles() {
 async function saveStyle(name, style) {
   if ( !game.user.isGM ) throw new Error(`${LOG} only a GM saves styles to the world`);
   state.styles.register(name, style);   // validates
-  const all = { ...(game.settings.get(NS, "styles") ?? {}) };
-  all[name] = state.styles.get(name);
-  await game.settings.set(NS, "styles", all);
+  await styleOp("save", name, state.styles.get(name));
   return name;
 }
 async function deleteStyle(name) {
   if ( !game.user.isGM ) throw new Error(`${LOG} only a GM deletes world styles`);
   if ( state.styles.builtin(name) ) return;   // a built-in style is never deleted
-  const all = { ...(game.settings.get(NS, "styles") ?? {}) };
-  delete all[name];
-  await game.settings.set(NS, "styles", all);
+  await styleOp("delete", name, null);
   state.styles.remove(name);
+}
+/* BUGFIX5 (1.9.36): the world's styles are ONE setting object; two GM seats that each read their own cached copy, changed one entry and
+   wrote the whole object back lost one change (or brought a deleted style back). Every save / delete now goes to ONE writer, the active
+   GM's seat, which applies them one after another onto the object as stored at its turn. Without an answer (an older engine there) the
+   asking seat writes by itself after STYLE_WAIT_MS, as before. */
+const STYLE_WAIT_MS = 4000;
+let styleChain = Promise.resolve();
+const styleWaits = new Map();
+function writeStyle(act, name, style) {
+  const run = styleChain.then(async () => {
+    if ( typeof name !== "string" || !STYLE_NAME.test(name) || state.styles.builtin(name) ) throw new Error(`${LOG} style name "${name}"`);
+    const all = { ...(game.settings.get(NS, "styles") ?? {}) };
+    if ( act === "save" ) {
+      const s = cleanStyle(style);
+      if ( !s ) throw new Error(`${LOG} style "${name}": give an object`);
+      all[name] = s;
+    } else {
+      if ( !Object.hasOwn(all, name) ) return;
+      delete all[name];
+    }
+    await game.settings.set(NS, "styles", all);
+  });
+  styleChain = run.catch(() => {});
+  return run;
+}
+function styleOp(act, name, style) {
+  const w = globalThis.game?.users?.activeGM ?? null;
+  if ( !w || w.id === game.user.id ) return writeStyle(act, name, style);
+  const id = N.netId();
+  return new Promise((resolve, reject) => {
+    const tm = setTimeout(() => { styleWaits.delete(id); writeStyle(act, name, style).then(resolve, reject); }, STYLE_WAIT_MS);
+    styleWaits.set(id, { resolve, reject, tm });
+    emit({ t: "letr", v: 1, op: "style", id, to: w.id, act, name, style: act === "save" ? style : null });
+  });
+}
+function onStyleMsg(m, senderId) {
+  const me = globalThis.game?.user?.id;
+  if ( m.to !== me ) return;
+  if ( m.op === "styleDone" ) {
+    const w = styleWaits.get(m.id); if ( !w ) return;
+    styleWaits.delete(m.id); clearTimeout(w.tm);
+    if ( m.ok ) w.resolve(); else w.reject(new Error(m.error ?? `${LOG} style not saved`));
+    return;
+  }
+  if ( !isGM() ) return;
+  const answer = (ok, error = null) => emit({ t: "letr", v: 1, op: "styleDone", id: m.id, to: senderId, ok, error });
+  writeStyle(m.act, m.name, m.style).then(() => answer(true), (e) => answer(false, e?.message ?? String(e)));
 }
 
 /* ---------- words ---------- */
@@ -423,6 +466,12 @@ function onSocket(raw, senderId) {
   /* ENGREG: a seat's build (any user may send it; it carries no word) */
   const hi = N.checkHello(raw);
   if ( hi ) { onHello(hi, senderId); return; }
+  /* BUGFIX5: a world style change for the one writer, or its answer (GM senders only) */
+  const sm = N.checkStyleMsg(raw);
+  if ( sm ) {
+    if ( N.senderIsGM(senderId, (id) => globalThis.game?.users?.get?.(id)) && state.gate(senderId, Date.now()) ) onStyleMsg(sm, senderId);
+    return;
+  }
   const m = N.checkMsg(raw);
   if ( !m || !state.engine ) return;
   /* GM only (TOOL-8): a word from a sender who is not a GM user is dropped (a modified client cannot push words) */
@@ -494,7 +543,7 @@ function seatsList() {
 }
 
 /* for the node checks (check-tools.mjs): the sender and the receiver without Foundry */
-export const _net = { netApi, onSocket, sendHello, seatsList, state };
+export const _net = { netApi, onSocket, sendHello, seatsList, state, saveStyle, deleteStyle };
 
 /* ---------- GM: letter this now ---------- */
 /* at the selected tokens (one word each, different hands) or at a world point (the cursor), shown to everyone */
