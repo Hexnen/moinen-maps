@@ -9,7 +9,11 @@ export async function setup(o = {}) {
   const timers = []; let tid = 0;
   const raf = []; let rid = 0;
   globalThis.performance = { now: () => T };
-  const realST = (globalThis.__letrRealST ??= globalThis.setTimeout);
+  /* the macrotask flush between simulated frames runs on setImmediate: a real setTimeout(0) waits for the OS timer, which on Windows is
+     15.6 ms whenever no other program asks for a fine one, so every suite on this fake clock ran ~50x slower there and the own-process
+     checks ran past their spawn timeouts (empty output, "FAIL impact life:" / "leadstep life:" / "holds engine:"). A caller may still
+     set its own __letrRealST before setup. */
+  const realST = (globalThis.__letrRealST ??= (typeof setImmediate === "function" ? (f) => setImmediate(f) : globalThis.setTimeout));
   globalThis.setTimeout = (f, ms = 0) => { const id = ++tid; timers.push({ id, at: T + Math.max(0, +ms || 0), f }); return id; };
   globalThis.clearTimeout = (id) => { const i = timers.findIndex((t) => t.id === id); if ( i >= 0 ) timers.splice(i, 1); };
   globalThis.requestAnimationFrame = (f) => { const id = ++rid; raf.push({ id, f }); return id; };

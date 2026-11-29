@@ -137,7 +137,7 @@ export async function engineChecks(dir0) {
   const dir = pathToFileURL(dir0.replace(/[\\/]?$/, "/")).href;
   let n = 0, failed = 0;
   const ok = (c, msg) => { n++; if ( !c ) { failed++; console.log("FAIL", msg); } else if ( process.env.LETR_VERBOSE ) console.log("ok  ", msg); };
-  globalThis.__letrRealST ??= setTimeout;
+  globalThis.__letrRealST ??= (f) => setImmediate(f);   // the fake browser's flush off the OS timer (an older engine's testenv too)
   const { setup } = await import(dir + "testenv.mjs");
   const Prefs = await import(dir + "prefs.mjs"), D = await import(dir + "design.mjs"), P = await import(dir + "paint.mjs"), Sh = await import(dir + "shape.mjs"), W = await import(dir + "words.mjs");
   const E = await setup(); const L = E.engine; const bank = L._bank;
