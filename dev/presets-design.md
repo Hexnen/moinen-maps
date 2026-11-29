@@ -812,6 +812,11 @@ distinct hits opening in sequence along the walk, a believable spread, a slightl
   - The dust merges into two pale ribbons.
   - The tracers are thick.
   - The uzi is too small to read at zoom 1, and its dust is grey, not tinted by the ground.
+- **2026-11-29, owner: no night rims at all** ("nie chcę tych obwódek w ogóle"). The night rim of non-glowing damage (cause-fx
+  addRim / setRim, display rimSlice, rim-store.mjs + rim-job.mjs, chunk kind 6, `gunSeen` / `gunPocks`) is removed at every darkness;
+  a dark scene makes, fetches, files and draws nothing for it. The glowing causes keep their light pool and bloom (`addLight`,
+  `tickLights`); a gun's light still comes in after the walk (`g.glowIn`). Old scenes' `destructionRims` flag is dropped by the GM
+  after the next composite publish. The notes above about the night rim are history.
 
 ## 17. The blasts as built (bomb, grenade: presets-boom)
 

@@ -692,7 +692,7 @@ async function ensureMapColors(upd) {
   if ( sceneWaterParams() || flagOf().colors?.length === 6 ) return;
   const S = D.state(); if ( !S ) return;
   const f = Math.max(1, Math.ceil(Math.max(S.aw, S.ah) / 64)), w = Math.ceil(S.aw / f), h = Math.ceil(S.ah / f);
-  let px; try { px = mapPixels(S.ap * f, { x0: 0, y0: 0, w, h }); } catch { return; }
+  let px; try { px = mapPixels(S.ap * f, { x0: 0, y0: 0, w, h }, { floor: true }); } catch { return; }
   let r = 0, g = 0, b = 0, n = 0;
   for ( let i = 0; i < px.length; i += 4 ) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n++; }
   if ( !n ) return;

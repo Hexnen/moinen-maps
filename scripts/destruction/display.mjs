@@ -7,6 +7,7 @@ import * as Cause from "./cause-fx.mjs";
 import { pxRing, pxFlash, PixelCanvas, pxArcs, tongueCells, pxTongue } from "./pixel-fx.mjs";
 import { StaticCache, mipmaps } from "./static-cache.mjs";
 import { MaskedPatch } from "./masked-map.mjs";
+import { floorOverlaps } from "./floor-tiles.mjs";
 import { installSharpBatch, sharpRender, sharpSprite, sharpBatch } from "./sharp-batch.mjs";
 import { perfMode, particleCap } from "../perf-mode.mjs";
 import { Debris } from "./debris.mjs";
@@ -22,7 +23,10 @@ import { sfxBus } from "../sfx/bus.mjs";
 /** Entering areas draw their pieces as one batched geometry each (piece-batch.mjs); `CONFIG.moinenMaps.noBatchRender = true`: sprites (A/B). */
 const batchOn = () => !globalThis.CONFIG?.moinenMaps?.noBatchRender;
 
-/** The plain map under a mask: one shader quad (masked-map.mjs); `CONFIG.moinenMaps.spriteMasks = true`: PIXI's sprite mask (A/B). */
+/**
+ * The plain map under a mask: one shader quad (masked-map.mjs, with the floor tiles over the map); `CONFIG.moinenMaps.spriteMasks = true`:
+ * PIXI's sprite mask (A/B; the background alone, no floor tiles).
+ */
 function maskedMap(ms, mask) {
   if ( !globalThis.CONFIG?.moinenMaps?.spriteMasks ) return new MaskedPatch(ms, mask);
   const c = new PIXI.Container(); c.eventMode = "none";
@@ -34,7 +38,8 @@ function maskedMap(ms, mask) {
  * Shows a bake, AREA BY AREA: every damaged area is a group (its own small texture atlas, a base sprite with what lies beneath, and
  * its shards) identified by the area's hash. A new bake only adds the groups whose hash is new and removes the ones that are gone;
  * an area that did not change keeps its sprites and its texture (no re-upload, no flash, no replay). Layers in the primary group,
- * between the map and the tiles/tokens: damage 247, shards 248, dust and embers 249.
+ * between the map and the tokens: damage 247, shards 248, dust and embers 249 - over the FLOOR tiles (floor-tiles.mjs, 246), under raised
+ * tiles (their elevation is higher) and Foundry's other tiles (500).
  *
  * Textures are mipmapped; up close they are sampled NEAREST (crisp pixel art), zoomed out LINEAR + mipmaps (no shimmer while
  * zooming); every frame of an area's atlas has a transparent gutter so mip levels do not bleed between frames.
@@ -287,7 +292,6 @@ export class DestructionDisplay {
         // a shell's pixels came: the area itself takes its place at once (no entry, no fade: the same pixels)
         const full = this.build(r, rgba, w, meta);
         full.reused = true; full.info.water = g.info.water;
-        this.adoptRim(g, full);
         if ( full.made < full.pieces.length ) this.materialize(full, Infinity);
         // (an entry waiting for these pixels, or queued by a Detonate, goes on with the area that replaces the shell)
         for ( const M of [this.pending, this.enterQueue] ) if ( M?.has(g) ) { const v = M.get(g); M.delete(g); M.set(full, v); }
@@ -391,9 +395,9 @@ export class DestructionDisplay {
 
   /**
    * A shell's area built from what the codec worker made of its chunk (chunks.mjs packShellAreas; stream.mjs shellsOf): the atlas and its
-   * layout as they are - no sheet assembled, nothing copied - and, when it came with it, the dark rim (the area keeps no atlas for it).
+   * layout as they are - no sheet assembled, nothing copied.
    * Queued (swapQ) and made a few per frame (pixelsSlice); the group replaces the shell in place, as in sync (an entry waiting for it goes
-   * on with the new group). `x`: { data, W, H, pos, sizes, meta, rim? }.
+   * on with the new group). `x`: { data, W, H, pos, sizes, meta }.
    */
   queueSwap(g, x) { (this.swapQ ??= []).push({ g, x }); }
 
@@ -406,10 +410,6 @@ export class DestructionDisplay {
     const w = this.pending?.get(g), entering = !!w && (w.opts.start ?? 0) <= performance.now() + 100 && !g.info.light;
     const full = this.build(r, null, 0, meta, { pk: { W: x.W, H: x.H, pos: x.pos }, buf: x.data, entering });
     full.reused = true; full.info.water = g.info.water;
-    if ( x.rim && !g.rim ) Cause.setRim(this, g, x.rim);
-    this.adoptRim(g, full);
-    if ( x.rim === false && full.rimArgs ) { full.rimArgs = null; const i = this.rimQueue?.indexOf(full) ?? -1; if ( i >= 0 ) this.rimQueue.splice(i, 1); }   // (the worker found no rim: nothing to read from the atlas)
-    if ( x.late ) full.rimLate = true;       // (its rim is read later, off the page: lateRims; not "known without a rim" until then)
     if ( !entering && full.made < full.pieces.length ) this.materialize(full, Infinity);
     for ( const M of [this.pending, this.enterQueue] ) if ( M?.has(g) ) { const v = M.get(g); M.delete(g); M.set(full, v); }
     for ( const w of this.pending?.values() ?? [] ) if ( w.opts.under?.includes(g) ) w.opts.under = w.opts.under.map((u) => (u === g ? full : u));
@@ -480,13 +480,6 @@ export class DestructionDisplay {
     const g = { hash: r.hash, tex, info, cont, baseCont, shardCont, baseSpr, baseTex: baseSpr.texture, pieces, made: 0, frame, coverFrame, patch: null, anim: null, fade: null, next: 0,
       atlas: { pos: pk.pos, W: pk.W, H: pk.H, sizes: rects.map((q) => [q.w, q.h]) } };   // (its layout: restoreAtlas)
     if ( lightIdx >= 0 ) Cause.addLight(this, g, frame(lightIdx), meta[r.light + 5], meta[r.light + 6]);
-    if ( r.cover >= 0 ) {
-      // every damage, glowing or not: a rim light on its lips and the lit bevels of its cracks in a dark scene (cause-fx addRim, read
-      // from its cover and its base; nothing by day). PERF: not in the build - read from the atlas a few areas per frame (rimSlice;
-      // ~10 ms an area: rebuilding the 232 areas of 'map' from their chunks spent ~2 s of one task in it); the atlas is kept until then
-      g.rimArgs = { cover: coverIdx, cx: meta[r.cover + 5], cy: meta[r.cover + 6] };
-      (this.rimQueue ??= []).push(g);
-    }
     // its debris: chunk variants cut from its plates (the map under it) and its base, and the few that stay at rest by its rim
     // (sprites at the end of its shard container: part of its settled look, the same on every client)
     this.debris.makeSet(g, buf, pk.W, [...rects.slice(1, 1 + r.pieces.length).map((q, i) => ({ x: pk.pos[i + 1].x, y: pk.pos[i + 1].y, w: q.w, h: q.h })), { x: pk.pos[0].x, y: pk.pos[0].y, w: rects[0].w, h: rects[0].h }]);
@@ -504,43 +497,11 @@ export class DestructionDisplay {
    */
   freeAtlas(g) {
     const r = g.tex?.resource;
-    // (not while its rim light is still to be read from it, nor while it waits to enter: detonate sets the entries up over frames)
-    if ( !r?.data || g.atlasFree || g.anim || g.rimArgs || this.enterQueue?.has(g) || this.pending?.has(g) ) return false;
+    // (not while it waits to enter: detonate sets the entries up over frames)
+    if ( !r?.data || g.atlasFree || g.anim || this.enterQueue?.has(g) || this.pending?.has(g) ) return false;
     this.stats.atlasFreed = (this.stats.atlasFreed ?? 0) + r.data.byteLength;
     r.data = null; g.atlasFree = true;
     return true;
-  }
-
-  /**
-   * The rim lights of built areas (cause-fx addRim), up to `budget` ms: on-screen areas first; an area flattened meanwhile may let go
-   * of its atlas afterwards (afterFlatten again).
-   */
-  rimSlice(budget, vw) {
-    const Q = this.rimQueue; if ( !Q?.length ) return;
-    const t0 = performance.now(), on = (g) => { const r = g.info.rect; return !(r.x0 > vw.x1 || r.y0 > vw.y1 || r.x1 < vw.x0 || r.y1 < vw.y0); };
-    if ( Q.length > 1 && !Q.sorted ) { Q.sort((a, b) => on(b) - on(a)); Q.sorted = true; }
-    while ( Q.length && performance.now() - t0 < budget ) {
-      const g = Q.shift(), A = g.atlas, data = g.tex?.resource?.data, R = g.rimArgs;
-      if ( !R || g.dead || !A || !data ) { g.rimArgs = null; continue; }
-      const cut = (i) => { const [w, h] = A.sizes[i], p = A.pos[i], out = new Uint8Array(w * h * 4); for ( let y = 0; y < h; y++ ) out.set(data.subarray(((p.y + y) * A.W + p.x) * 4, ((p.y + y) * A.W + p.x + w) * 4), y * w * 4); return { w, h, data: out }; };
-      Cause.addRim(this, g, cut(R.cover), R.cx, R.cy, cut(0), g.info.x, g.info.y);
-      g.rimArgs = null;
-      this.stats.rims = (this.stats.rims ?? 0) + 1;
-      if ( g.flat ) this.afterFlatten?.(g);
-    }
-    Q.sorted = false;
-  }
-
-  /**
-   * A shell's dark rim (read in the codec worker, cause-fx setRim) goes on with the area that replaces it: not read again from the new
-   * atlas (and not dark for the frames between).
-   */
-  adoptRim(from, to) {
-    if ( !from.rim ) return;
-    const L = this.causeLights;
-    to.rim = from.rim; from.rim = null;
-    L?.groups.delete(from); L?.groups.add(to);
-    if ( to.rimArgs ) { to.rimArgs = null; const i = this.rimQueue?.indexOf(to) ?? -1; if ( i >= 0 ) this.rimQueue.splice(i, 1); }
   }
 
   /** The atlas again as a finished buffer (packed in the codec worker, chunks.mjs packAreaAtlases). */
@@ -762,6 +723,7 @@ export class DestructionDisplay {
     const s = new PIXI.Sprite(tex);
     s.eventMode = "none";
     s.anchor.copyFrom(bg.anchor); s.pivot.copyFrom(bg.pivot); s.position.set(bg.x, bg.y); s.scale.set(bg.scale.x, bg.scale.y); s.rotation = bg.rotation ?? 0;
+    s.ground = true;   // (a MaskedPatch lays the floor tiles over it)
     return s;
   }
 
@@ -1740,9 +1702,9 @@ export class DestructionDisplay {
   }
 
   /**
-   * PERF: the cause lights' and night rims' pools (cause-fx.mjs, in the scene's illumination) far off the screen are not drawn
-   * (`renderable`; their `visible` keeps its meaning): at night every damage has its rim there, ~2000 sprites batched and drawn in every
-   * frame of a grown scene though a few dozen are in view. Culled only past half a view of margin on every side, so nothing that could
+   * PERF: the cause lights' pools (cause-fx.mjs, in the scene's illumination) far off the screen are not drawn
+   * (`renderable`; their `visible` keeps its meaning): (written when every damage also had a night rim there: ~2000 sprites batched and drawn in every
+   * frame of a grown scene though a few dozen are in view). Culled only past half a view of margin on every side, so nothing that could
    * reach the screen is left out (the same pixels). `CONFIG.moinenMaps.noLightCull = true`: all drawn (A/B).
    */
   cullLights() {
@@ -1760,7 +1722,7 @@ export class DestructionDisplay {
       const t = spr.texture, w = (t?.width ?? 0) * Math.abs(spr.scale.x), h = (t?.height ?? 0) * Math.abs(spr.scale.y);
       spr.renderable = !(spr.x > cv.x1 || spr.y > cv.y1 || spr.x + w < cv.x0 || spr.y + h < cv.y0);
     };
-    for ( const g of L.groups ) { cull(g.rim?.pool); cull(g.light?.pool); }
+    for ( const g of L.groups ) cull(g.light?.pool);
   }
 
   /* ---------------------------------------------------------------- read-only views for other modules (destruction.mjs depthLink) */
@@ -1845,8 +1807,6 @@ export class DestructionDisplay {
     if ( bat ) this.uploadAhead(t0, vw);
     if ( this.clocks.length ) this.clockSlice(6, vw);
     lap("clocks");
-    // rim lights: a little per frame by day, more in a dark scene (where they show)
-    if ( this.rimQueue?.length ) this.rimSlice((canvas.environment?.darknessLevel ?? 0) >= 0.45 ? 8 : 3, vw);
     this.reflatten(t0);
     lap("reflatten");
     this._erodeLeft = globalThis.CONFIG?.moinenMaps?.erodeBudget ?? 50000;   // pixels the eroding ruins may take in this frame
@@ -2029,6 +1989,8 @@ export class DestructionDisplay {
     const tex = canvas.primary?.background?.texture, sr = canvas.dimensions?.sceneRect;
     if ( !tex?.valid || !sr ) return;
     const ap = this.ap, o = this.origin, top = g.info.rect.y0 - 1, w = Math.round(R * 1.3), x0 = Math.round(a.ox - w / 2), rows = [];
+    // (rows of the background alone: over a floor tile they would show the map instead of the tile)
+    if ( floorOverlaps({ x0: o.x + x0 * ap, y0: o.y + (top - 7) * ap, x1: o.x + (x0 + w) * ap, y1: o.y + (top + 1) * ap }) ) return;
     for ( let k = 0; k < 4; k++ ) {
       const y = top - k * 2, cx = o.x + x0 * ap, cy = o.y + y * ap;
       const tx = (cx - sr.x) * tex.width / sr.width, ty = (cy - sr.y) * tex.height / sr.height, tw = w * ap * tex.width / sr.width, th = ap * tex.height / sr.height;

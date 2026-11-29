@@ -17,13 +17,12 @@ const breaker = new Policy.Breaker();
 /** The last failed bake: { key, n, at } (its automatic retries back off). */
 let bakeFail = null;
 import { seedKnown } from "../water/publish.mjs";
-import { sceneMap, backgroundInfo, forgetSceneMap } from "./source.mjs";
+import { sceneMap, forgetSceneMap, groundKey } from "./source.mjs";
+import { wireFloorTiles } from "./floor-tiles.mjs";
 import * as Store from "./store.mjs";
 import { setChanged, syncMap } from "../flag-diff.mjs";
 import { DestructionDisplay } from "./display.mjs";
-import * as Cause from "./cause-fx.mjs";
 import * as Composite from "./composite.mjs";
-import * as RimStore from "./rim-store.mjs";
 import { cacheEnabled } from "./static-cache.mjs";
 import * as Editor from "./editor.mjs";
 import * as Carry from "../tokens/carry.mjs";
@@ -166,8 +165,8 @@ function teardown() {
   flushSave();
   gen++;
   Progress.end("destruction", false);
-  for ( const t of [bakeTimer, saveTimer, persistTimer, checkTimer, idleTimer, rebakeTimer, rimsTimer, warmTimer, warmHold, darkTimer] ) clearTimeout(t);
-  rimsTimer = warmTimer = warmHold = darkTimer = 0; persisting = null;
+  for ( const t of [bakeTimer, saveTimer, persistTimer, checkTimer, idleTimer, rebakeTimer, warmTimer, warmHold, darkTimer] ) clearTimeout(t);
+  warmTimer = warmHold = darkTimer = 0; persisting = null;
   rebakeQueue = []; status.rebake = null; status.olderLook = null;
   inflight = null; publishBackoff = 0; publishRetryAt = 0; editedHere = false; remoteSkipped = false;
   bakeTimer = saveTimer = persistTimer = 0;
@@ -175,7 +174,7 @@ function teardown() {
   clearTimeout(compositeTimer); compositeTimer = 0; compositeTries = 0; lastDark = null; clearTimeout(settleTimer); settleTimer = 0; settleTries = 0;
   if ( display?.composite ) { display.composite.destroy(); display.composite = null; }
   compositeShown?.destroy(); compositeShown = null; reshow = null; lastShow = null; cinePlays.clear(); Cine.reset();
-  for ( const t of timedTimers.values() ) clearTimeout(t); timedTimers.clear(); presetSeen.clear(); gunSeen.clear();
+  for ( const t of timedTimers.values() ) clearTimeout(t); timedTimers.clear(); presetSeen.clear();
   display?.destroy(); display = null;
   S = null; shownKey = ""; shownMask = null; strokes = []; again = null; forceEntry = false;
   played.clear(); entryLog.clear(); playedBlast = null; loaded = false; lastRecs = null;
@@ -265,7 +264,6 @@ const cinePlays = new Map();           // stroke id -> { start, o, d, real, unti
 // TIMED strokes (a preset's, timed-core.mjs): off the screen until LEAD before their `at`, then entered with a start in the future
 const timedTimers = new Map();         // stroke id -> the timer that shows it again at its moment
 const presetSeen = new Set();          // ids of strokes a preset owns (ps) seen here: when one goes, its areas dissolve out (display.dropsOut)
-const gunSeen = new Set();             // of those, a gun's walked pocks (a timed path of small discs): a faint night rim (display.gunPocks)
 /** Is a stroke held off this client's screen because it is timed and its moment has not come yet? (A staged stroke's show times it.) */
 const holdsTimed = (o) => !!o && !o.cin && Timed.phase(o, now(), { lead: Cin.LEAD })?.k === "hold";
 /** Held off this client's screen: staged (cinematic.mjs) or timed. */
@@ -335,7 +333,7 @@ async function bakeOnce({ awaitPublish = true, force = false, idle = false, all 
   // (before anything is taken from the state: a change meanwhile simply runs this pass on the new state)
   // (else computed in the codec worker: off the page)
   if ( !Store.hasSigs(S) ) { await Store.warmSigs(S, Net.getMeta, (m) => Net.job(m)); if ( my !== gen || !S ) return; }
-  const bg = backgroundInfo()?.path ?? "";
+  const bg = groundKey();
   const key = Store.makeKey(scene, S, bg);
   const taken = strokes.splice(0), mask = S.mask.slice();
   if ( key === shownKey && display && !force && !idle && !all && !redo?.length ) {
@@ -769,8 +767,6 @@ async function bakeOnce({ awaitPublish = true, force = false, idle = false, all 
   if ( src.composite ) Reveal.whenRevealed(() => setTimeout(() => { if ( my === gen ) shellNeeds(); }, 50));
   // (and, a little later, the pixels of what is in and around the view, so that an entry there rarely has to wait for them)
   Reveal.whenRevealed(() => setTimeout(() => { if ( my === gen ) prefetchNear(); }, 2500));
-  // (the GM files the areas' rims beside the composite - rim-store.mjs - once they are all made)
-  Reveal.whenRevealed(() => setTimeout(() => { if ( my === gen ) scheduleRims(1000); }, 6000));
   if ( complete && game.user.isGM ) scheduleComposite();
   // records no stroke uses any more (an older look, an undone stroke) are let go
   const live = new Set([...want.map((w) => w.rk), ...[...shownRecs.values()].map((r) => r.rk)]);
@@ -857,7 +853,6 @@ function showRecs(want, objs, taken, mask, first, soft = false, allow = null) {
     // CINEMATIC: a staged stroke is baked and fetched like any other but not put on screen until its show (cinematic.mjs)
     const ob = S.objects[w.index];
     if ( ob?.ps ) presetSeen.add(ob.id);
-    if ( ob?.ps && ob.path?.length > 1 && ob.discs?.length > 1 && ob.discs.every((c) => c[2] <= 0.22 * (canvas.grid?.size ?? 100)) ) gunSeen.add(ob.id);
     if ( Cine.holds(ob) ) { heldIds.push(w.objId); continue; }
     // TIMED (a preset's stroke): off the screen until LEAD before its start; then shown again (armTimed) and entered (playEntries)
     if ( holdsTimed(ob) ) { heldIds.push(w.objId); armTimed(ob); continue; }
@@ -881,14 +876,8 @@ function showRecs(want, objs, taken, mask, first, soft = false, allow = null) {
   if ( compositeShown && display.composite !== compositeShown ) { display.composite = compositeShown; display.needPixels = requestPixels; }
   display.afterFlatten ??= afterFlatten;
   display.carry ??= carryHooks;
-  if ( !display.rimWrapped && display.rimSlice ) {                                  // (CINEMATIC: by day a rim shows nothing - cause-fx tickLights: from a darkness of 0.5 - so while a show is on screen the ~10 ms an area wait for its end instead of landing in the frame after each stroke goes on screen)
-    display.rimWrapped = true;
-    const rimSlice = display.rimSlice.bind(display);
-    display.rimSlice = (budget, vw) => { if ( (canvas.environment?.darknessLevel ?? 0) < 0.45 && Cine.onScreen() ) return; rimSlice(budget, vw); };
-  }
   display.entersNow ??= (id) => !!id && cinePlays.has(id);       // (CINEMATIC: a staged stroke's areas built to enter at once, not flattened first)
   display.onGone ??= () => tell("gone");
-  display.gunPocks ??= (id) => gunSeen.has(id);         // (cause-fx tickLights: a gun's small pocks get a faint rim, not white-speckled lips)
   display.dropsOut ??= (id) => presetSeen.has(id);      // (a preset's stroke that goes - an undone firing - dissolves out pixel by pixel)        // (an area finished fading out: the flooded holes that were kept for its water are let go)
   display.pixelSource ??= pixelSource;
   display.setIdle(S.params.idle, S.params.fxWho); display.setLook(lookOf(S.params));
@@ -983,7 +972,7 @@ async function hydrate(r) {
 async function compositeLoad(scene, base, want, M) {
   if ( !Composite.enabled() || !cacheEnabled() ) return 0;
   const CM = Composite.manifestOf(scene);
-  if ( !CM || !Store.sameBase(CM.base, base, Store.legacyBaseKey(scene, S, backgroundInfo()?.path ?? "")) ) return 0;
+  if ( !CM || !Store.sameBase(CM.base, base, Store.legacyBaseKey(scene, S, groundKey())) ) return 0;
   // the composite IS the damage on this load: the scene's one reveal waits for it (a few files, read ahead since canvasInit)
   Reveal.progressive("destruction", 4000);
   const byId = new Map(want.map((w) => [w.objId, w]));
@@ -1138,9 +1127,7 @@ function prefetchNear() {
   const groups = [...display.groups.values()].filter((g) => (g.shell || g.atlasFree) && g.info?.rect && near(g.info.rect));
   const sg = groups.filter((g) => g.shell), shells = [...new Set(sg.map((g) => shownRecs.get(g.objId)).filter((r) => r?.shell))];
   Trace.event("prefetch", { shells: shells.length, atlases: groups.filter((g) => g.atlasFree).length });
-  // a dark scene lit from the composite's rims (rim-store.mjs) needs no stroke's pixels ahead: what IndexedDB holds is built, nothing is downloaded
-  // for it (a cold player fetched ~27 MB of bundles here); a Detonate asks for what it needs
-  if ( sg.length ) fillFast(sg, "prefetch", { noDownload: (canvas.environment?.darknessLevel ?? 0) > 0.05 && !!display.rimStore });
+  if ( sg.length ) fillFast(sg, "prefetch");
   // (the chunks' compressed bytes only - read out of IndexedDB in one go; the decode and the packing are done when an entry asks, in the
   // pool: decoded here they sat in the stream's memory, up to its cap, as a second copy of the atlases)
   Net.preread(groups.filter((g) => g.atlasFree).map((g) => shownRecs.get(g.objId)).filter((r) => r?.id && r.dir).map((r) => r.id)).catch(() => null);
@@ -1149,7 +1136,7 @@ function prefetchNear() {
 /**
  * PERF (Detonate, prefetch): shells' areas built in the codec worker (chunks.mjs packShellAreas, via Net.shellsOf) instead of page-side
  * (hydrate: the whole chunk decoded and moved over, a sheet assembled, every area built in a sync - ~25 ms a stroke): the page gets each
- * area's atlas and layout finished, and its dark rim with it, and only makes the sprites (display.swapShell, a few per frame). The
+ * area's atlas and layout finished and only makes the sprites (display.swapShell, a few per frame). The
  * shell's record stays a shell record (its sprites are not on the page). A record with a flooded hole, or whose chunk is not in IndexedDB,
  * takes the page-side way (fill). `CONFIG.moinenMaps.noShellJob = true`: always that.
  */
@@ -1165,21 +1152,15 @@ async function fillFast(groups, why, { noDownload = false } = {}) {
   }
   if ( old.size && !noDownload ) fill([...old], why);
   if ( !byRec.size ) return;
-  // (the rims - ~10 ms an area, the bulk of the job - are made in the same pass only in a dark scene, where they show; by day they are read
-  // later, off the page, once the areas are in (lateRims): an entry waits for the area, not for a light nobody sees)
-  const t = performance.now(), left = new Set(), sq = !!globalThis.CONFIG?.moinenMaps?.squareAtlas, dark = (canvas.environment?.darknessLevel ?? 0) > 0.05;
+  const t = performance.now(), left = new Set(), sq = !!globalThis.CONFIG?.moinenMaps?.squareAtlas;
   await Net.preread([...byRec.keys()].map((r) => r.id));
   await Promise.all([...byRec].map(async ([r, gs]) => {
     for ( const g of gs ) g.swapAsked = true;
-    const got = await Net.shellsOf(r.dir, r.id, gs.map((g) => ({ hash: g.hash, index: g.objIndex })),
-      dark ? gs.filter((g) => !g.rim && !g.rimDone).map((g) => ({ hash: g.hash, cause: g.info.cause | 0, type: g.info.type })) : null, sq).catch(() => null);
-    const by = new Map((got?.shells ?? []).map((s) => [s.hash, s])), rims = new Map((got?.rims ?? []).map((x) => [x.hash, x.rim]));
+    const got = await Net.shellsOf(r.dir, r.id, gs.map((g) => ({ hash: g.hash, index: g.objIndex })), sq).catch(() => null);
+    const by = new Map((got?.shells ?? []).map((s) => [s.hash, s]));
     for ( const g of gs ) {
       const x = by.get(g.hash);
       if ( my === gen && display && x?.data && g.shell && !g.dead ) {
-        x.rim = dark ? (rims.has(g.hash) ? (rims.get(g.hash) ?? false) : null) : (g.rim ? null : false);
-        x.late = !dark && !g.rim && !g.rimDone;
-        if ( x.late ) lateRims(r, g.hash);
         display.queueSwap(g, x);
       }
       else { g.swapAsked = false; if ( my === gen && !g.dead ) left.add(r); }
@@ -1187,32 +1168,6 @@ async function fillFast(groups, why, { noDownload = false } = {}) {
   }));
   Trace.event("shells-built", { why, strokes: byRec.size, left: left.size, ms: Math.round(performance.now() - t) });
   if ( left.size && my === gen && !noDownload ) fill([...left], why);      // (noDownload: only what IndexedDB holds is built, nothing is fetched)
-}
-
-/** Areas built in the worker by day, whose rims are still to be read (record -> hashes). */
-const lateQ = new Map();
-let lateTimer = 0;
-function lateRims(r, hash) {
-  if ( !lateQ.has(r) ) lateQ.set(r, new Set());
-  lateQ.get(r).add(hash);
-  lateTimer ||= setTimeout(drainLate, 1500);
-}
-/** The rims of areas built in the worker (lateRims): a stroke at a time, off the page, once the swaps are in; set on whatever group the hash is now. */
-async function drainLate() {
-  clearTimeout(lateTimer); lateTimer = 0;
-  const my = gen;
-  while ( lateQ.size && my === gen && display ) {
-    if ( display.swapQ?.length || display.pending?.size ) { await new Promise((res) => setTimeout(res, 300)); continue; }
-    const [r, hs] = lateQ.entries().next().value; lateQ.delete(r);
-    const todo = [...hs].map((h) => display.groups.get(h)).filter((g) => g && !g.shell && !g.rim && !g.dead);
-    if ( !todo.length || !r.id || !r.dir ) continue;
-    const got = await Net.rimsOf(r.dir, r.id, todo.map((g) => ({ hash: g.hash, cause: g.info.cause | 0, type: g.info.type }))).catch(() => null);
-    if ( my !== gen || !display ) return;
-    for ( const x of got ?? [] ) { const g = display.groups.get(x.hash); if ( g && !g.shell && !g.rim && x.rim ) { Cause.setRim(display, g, x.rim); display.stats.rimJobs = (display.stats.rimJobs ?? 0) + 1; } }
-    for ( const g of todo ) g.rimLate = false;
-    await new Promise((res) => setTimeout(res, 20));
-  }
-  if ( !lateQ.size ) scheduleRims(2500);
 }
 
 /** Every shell gets its pixels (a change that is not a new stroke on top, Detonate, a dark scene). */
@@ -1257,90 +1212,31 @@ function requestPixels(groups) {
 
 /**
  * After a load from the composite: the shells that need their pixels anyway get them, in the background - a flooded hole (its water
- * reads its cover and base), a glowing cause light in a dark scene, every shell in a dark scene (the rim light).
+ * reads its cover and base), a glowing cause light in a dark scene.
  */
 function shellNeeds() {
   const list = shellRecs(); if ( !list.length ) return;
   const dark = canvas.environment?.darknessLevel ?? 0;
-  // a dark scene: the rims the composite's scene keeps (rim-store.mjs) go on the shells first - no chunk is fetched or decoded for them
-  if ( dark > 0.05 && display && RimStore.enabled() && RimStore.manifestOf(canvas.scene) ) {
-    if ( !display.rimP ) {
-      const d0 = display;
-      d0.rimP = RimStore.load(canvas.scene).then((st) => { d0.rimStore = st; }, () => null).then(() => { d0.rimLoaded = true; if ( display === d0 ) shellNeeds(); });
-      return;
-    }
-    if ( !display.rimLoaded ) return;         // (asked: shellNeeds runs again when it is in)
-    takeStoreRims();
-  }
-  // a dark scene's rim light needs an area's pixels: only the shells in view (and a margin) get them, the others as the view reaches
-  // them (canvasPan below)
-  const vw = dark >= 0.45 ? display?.view?.() : null, m = 160;
-  const inView = (a) => !!vw && !(a.rect[0] > vw.x1 + m || a.rect[1] > vw.y1 + m || a.rect[2] < vw.x0 - m || a.rect[3] < vw.y0 - m);
-  // PERF: a shell in view only for its dark rim is not filled (chunk decoded on the page, area built, atlas kept until the rim was read: ~1.7 MB
-  // and ~25 ms a stroke, and every stroke in view at once): the rim is read from its chunk in the codec worker (rim-job.mjs) and set on the
-  // shell (shellRims). A stroke with a flooded hole or a light, or one whose chunk is not in IndexedDB, is filled as before.
-  // (an area whose rim is there - from the store, or known to have none - is not asked about again)
-  const settledRim = (a) => { const g = display?.groups.get(a.h); return !!g && (!g.shell || !!g.rim || !!g.rimDone); };
   // (a glowing cause light is drawn live: its area needs its pixels - in a dark scene, and wherever the composite was made in the dark and drew it
   // live, see Composite.liveHashes. Such an area is built in the codec worker like a Detonate's (fillFast); a flooded hole takes the page-side fill)
   const lit = (a) => !!a.l && (dark > 0.05 || !!display?.composite?.liveHashes?.has(a.h));
-  const need = list.filter((r) => r.shell.some((a) => a.type === "flood" || lit(a) || (inView(a) && !settledRim(a))));
-  const rimOnly = [], full = [], litGroups = [], noJob = !!globalThis.CONFIG?.moinenMaps?.noShellJob;
+  const need = list.filter((r) => r.shell.some((a) => a.type === "flood" || lit(a)));
+  const full = [], litGroups = [], noJob = !!globalThis.CONFIG?.moinenMaps?.noShellJob;
   for ( const r of need ) {
     const flood = r.shell.some((a) => a.type === "flood");
     if ( !flood && !noJob && r.id && r.dir && r.shell.some(lit) ) {
       litGroups.push(...r.shell.filter(lit).map((a) => display?.groups.get(a.h)).filter((g) => g?.shell));
-      if ( vw && !globalThis.CONFIG?.moinenMaps?.noRimJob && r.shell.some((a) => !lit(a) && inView(a) && !settledRim(a)) ) rimOnly.push(r);
       continue;
     }
-    (vw && r.id && r.dir && !flood && !r.shell.some(lit) && !globalThis.CONFIG?.moinenMaps?.noRimJob ? rimOnly : full).push(r);
+    full.push(r);
   }
-  Trace.event("shell-needs", { dark: +dark.toFixed(2), of: list.length, need: need.length, rimOnly: rimOnly.length, full: full.length, noId: need.filter((r) => !r.id || !r.dir).length, view: !!vw });
-  if ( rimOnly.length ) shellRims(rimOnly, inView).then((left) => { if ( left.length ) fill(left, "dark/view"); });
+  Trace.event("shell-needs", { dark: +dark.toFixed(2), of: list.length, need: need.length, full: full.length, noId: need.filter((r) => !r.id || !r.dir).length });
   if ( litGroups.length ) fillFast(litGroups, "lit");
-  fill(full, dark >= 0.45 ? "dark/view" : "flood/light");
+  fill(full, "flood/light");
 }
-/** The dark rims of the shells of these records that are in view and have none yet, from their chunks (worker); -> the records that could not (fill them). */
-async function shellRims(list, inView) {
-  const left = [];
-  await Net.preread(list.map((r) => r.id));
-  await Promise.all(list.map(async (r) => {
-    const todo = r.shell.filter((a) => inView(a)).map((a) => ({ a, g: display?.groups.get(a.h) })).filter(({ g }) => g?.shell && !g.rim && !g.rimDone && !g.rimAsked);
-    if ( !todo.length ) return;
-    for ( const { g } of todo ) g.rimAsked = true;
-    const got = await Net.rimsOf(r.dir, r.id, todo.map(({ a }) => ({ hash: a.h, cause: a.cause | 0, type: a.type }))).catch(() => null);
-    for ( const { g } of todo ) g.rimAsked = false;
-    if ( !got ) { left.push(r); return; }
-    for ( const x of got ) { const g = display?.groups.get(x.hash); if ( g?.shell && x.rim ) { Cause.setRim(display, g, x.rim); display.stats.rimJobs = (display.stats.rimJobs ?? 0) + 1; } else if ( g?.shell ) g.rimDone = true; }
-  }));
-  return left;
-}
-/** The stored rims (display.rimStore, rim-store.mjs load) onto the shells that have none; an area the store knows has no rim is marked done. Each is taken once. */
-function takeStoreRims() {
-  const st = display?.rimStore; if ( !st ) return 0;
-  let n = 0;
-  for ( const g of display.order ) {
-    if ( !g.shell || g.rim || g.rimDone ) continue;
-    const x = st.rims.get(g.hash);
-    if ( x && x.cause === (g.info.cause | 0) && x.type === g.info.type ) { if ( Cause.setRim(display, g, x.rim) ) { st.rims.delete(g.hash); n++; } }
-    else if ( st.none.has(g.hash) ) g.rimDone = true;
-  }
-  display.stats.rimStore = (display.stats.rimStore ?? 0) + n;
-  return n;
-}
-/** GM: file the rims of what is on screen once the areas' rims are made (rim-store.mjs publish), tried again while they are not. */
-let rimsTimer = 0, rimsTries = 0;
-function scheduleRims(ms) {
-  if ( !game.user.isGM || !RimStore.enabled() ) return;
-  clearTimeout(rimsTimer);
-  rimsTimer = setTimeout(async () => {
-    rimsTimer = 0;
-    if ( !display || !canvas.scene || !game.users.activeGM?.isSelf || inflight || persisting ) return;
-    if ( (display.rimQueue?.length || display.swapQ?.length || lateQ.size) && rimsTries++ < 20 ) return scheduleRims(3000);
-    rimsTries = 0;
-    try { await RimStore.publish(display, { scene: canvas.scene, dir: Net.chunkDir(canvas.scene.id) }); }
-    catch ( err ) { console.warn(`${MODULE_ID} | destruction: rims not filed`, err); }
-  }, ms);
+/** GM: the dark rims (gone, 2026-11-29) were filed beside the composite in a scene flag; an old one is dropped, so its chunks are let go. */
+function dropRimsFlag(scene) {
+  if ( scene?.flags?.[MODULE_ID]?.destructionRims ) scene.unsetFlag(MODULE_ID, "destructionRims").catch(() => null);
 }
 let darkTimer = 0;
 // (the GM: the glowing cause lights are live units only in the dark, so the composite's bands differ by day and by night - a change of the scene's darkness
@@ -1369,7 +1265,7 @@ function scheduleComposite(ms = 4000) {
     compositeTimer = 0;
     if ( !S || !display || !canvas.scene || !game.users.activeGM?.isSelf || inflight || persisting ) return scheduleComposite(3000);
     if ( Cine.blocksComposite() ) return;           // (the GM's preview shows staged strokes: a composite of it would show them to the players; it is booked again when they play)
-    const scene = canvas.scene, bg = backgroundInfo()?.path ?? "", key = Store.makeKey(scene, S, bg);
+    const scene = canvas.scene, bg = groundKey(), key = Store.makeKey(scene, S, bg);
     if ( shownKey !== key ) return;                 // not all on screen: the pass that completes it books a run
     const FS = Store.sigsOf(S), M = Store.manifestOf(S);
     // (a staged stroke the GM's display holds back is not in the composite - not even as an empty entry: a client that loads it would show that stroke empty for good)
@@ -1379,7 +1275,7 @@ function scheduleComposite(ms = 4000) {
     let why;
     try { why = await Composite.publish(display, { scene, dir: Net.chunkDir(scene.id), base: Store.baseKey(scene, S, bg), strokes }); }
     catch ( err ) { why = "error"; console.warn(`${MODULE_ID} | destruction: composite not published`, err); }
-    if ( why === "published" || why === "same" ) { compositeTries = 0; scheduleRims(2500); return; }
+    if ( why === "published" || why === "same" ) { compositeTries = 0; dropRimsFlag(scene); return; }
     Trace.event("composite-wait", { why, tries: compositeTries });
     // tried again, less and less often (2 s doubling to 60 s), as long as this scene and state stay: never given up silently
     compositeTries++;
@@ -1502,14 +1398,14 @@ let rebakeQueue = [], rebakeTimer = 0;
 /** Plain looks nothing left in the Rebake queue reads are let go (they were kept for the whole session: 270 MB on "map"); the final looks stay. */
 function trimPlain() {
   if ( !S || !plainRecs.size ) return;
-  const FS = Store.sigsOf(S), base = Store.baseKey(canvas.scene, S, backgroundInfo()?.path ?? ""), at = new Map(S.objects.map((o, i) => [o.id, i]));
+  const FS = Store.sigsOf(S), base = Store.baseKey(canvas.scene, S, groundKey()), at = new Map(S.objects.map((o, i) => [o.id, i]));
   const need = new Set();
   for ( const id of rebakeQueue ) for ( const j of FS[at.get(id)]?.deps ?? [] ) need.add(`${base}|${S.objects[j].id}|${FS[j].own}`);
   for ( const k of [...plainRecs.keys()] ) if ( !need.has(k) ) plainRecs.delete(k);
 }
 export function rebakeStrokes(ids = null) {
   if ( !S || !game.user.isGM ) return;
-  const bg = backgroundInfo()?.path ?? "", base = Store.baseKey(canvas.scene, S, bg), FS = Store.sigsOf(S), objs = objectsIn();
+  const bg = groundKey(), base = Store.baseKey(canvas.scene, S, bg), FS = Store.sigsOf(S), objs = objectsIn();
   const list = ids ?? status.olderLook?.ids ?? [];
   if ( !list.length ) return;
   const wantIds = new Set(list), entries = [];
@@ -1601,7 +1497,7 @@ export function warmCheck(ms = 0) {
 /** The records whose stroke's manifest entry names another chunk now, nearest first: [{ r, e, rk, index, prio }]. */
 function warmStale() {
   if ( !S || !S.enabled || !Store.hasSigs(S) || status.rebake ) return [];
-  const M = Store.manifestOf(S), scene = canvas.scene, bg = backgroundInfo()?.path ?? "";
+  const M = Store.manifestOf(S), scene = canvas.scene, bg = groundKey();
   const base = Store.baseKey(scene, S, bg);
   if ( !M || !Store.sameBase(M.base, base, Store.legacyBaseKey(scene, S, bg)) ) return [];
   const FS = Store.sigsOf(S), list = [], t = Date.now();
@@ -1621,7 +1517,7 @@ function warmStale() {
  */
 function warmLocal() {
   if ( game.user.isGM || !S || !S.enabled || !Store.hasSigs(S) || status.rebake || status.baking ) return [];
-  const M = Store.manifestOf(S), scene = canvas.scene, bg = backgroundInfo()?.path ?? "", base = Store.baseKey(scene, S, bg);
+  const M = Store.manifestOf(S), scene = canvas.scene, bg = groundKey(), base = Store.baseKey(scene, S, bg);
   if ( !M || !Store.sameBase(M.base, base, Store.legacyBaseKey(scene, S, bg)) ) return [];
   const FS = Store.sigsOf(S), list = [];
   S.objects.forEach((o, index) => {
@@ -1756,7 +1652,7 @@ async function persist() {
 }
 
 async function persistOnce() {
-  const my = gen, scene = canvas.scene, bg = backgroundInfo()?.path ?? "";
+  const my = gen, scene = canvas.scene, bg = groundKey();
   const base = Store.baseKey(scene, S, bg), key = Store.makeKey(scene, S, bg);
   if ( shownKey !== key ) return;                   // not all on screen yet: the bake that completes it asks again
   // (a manifest of 0.4.1 with the same settings counts as the same: its entries stay, rewritten with the version they were baked at)
@@ -1867,7 +1763,7 @@ async function encodeBatched(objs) {
  */
 async function flushRebaked(ids) {
   if ( !S || !game.user.isGM || !ids.length ) return;
-  const my = gen, scene = canvas.scene, base = Store.baseKey(scene, S, backgroundInfo()?.path ?? ""), FS = Store.sigsOf(S), dir = Net.chunkDir(scene.id);
+  const my = gen, scene = canvas.scene, base = Store.baseKey(scene, S, groundKey()), FS = Store.sigsOf(S), dir = Net.chunkDir(scene.id);
   const at = new Map(S.objects.map((o, i) => [o.id, i])), todo = [];
   for ( const id of ids ) {
     const i = at.get(id), r = i === undefined ? null : recs.get(`${base}|${id}|${FS[i].sig}`);
@@ -2366,6 +2262,8 @@ export function registerDestruction() {
   Hooks.on("canvasReady", onCanvasReady);
   Hooks.on("canvasTearDown", teardown);
   Hooks.on("updateScene", onUpdateScene);
+  // a floor tile changed (floor-tiles.mjs: part of what the damage is made from): bake again (keys hold the floor; GM bakes, players follow)
+  wireFloorTiles(() => { if ( !S ) return; Trace.event("floor-tiles-changed"); forgetSceneMap(); display?.cache?.invalidate(); if ( S.enabled && Model.hasPaint(S) ) rebake(); });
   Hooks.once("ready", () => { const m = game.modules.get(MODULE_ID); if ( m ) { m.api ??= moduleApi; m.api.destruction ??= destructionApi; } Store.dropOldCache(); Composite.D.flood = destructionApi.flood ?? null; });
   Composite.registerSetting();
   window.addEventListener("beforeunload", () => { flushSave(); disposeBaker(); });

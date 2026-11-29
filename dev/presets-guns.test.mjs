@@ -5,7 +5,7 @@
 //   C. the dust field: each hit kicks its cells and its emitters exactly at q + k x dt (fire/dust-model.mjs hitsOf), deterministic
 //   D. the accents: tracers on BOTH guns of the heli, the muzzle only with a shooter, the burst starting out from the shooter,
 //      accents-core draw deterministic, nothing before an item's span, its frame empty after it
-//   E. the wiring: gun strokes skip the area-wide blast look (ring, skirt, shock, rolling path flashes), their chunks and night rims
+//   E. the wiring: gun strokes skip the area-wide blast look (ring, skirt, shock, rolling path flashes), their chunks and light
 //      follow the walk (cause-fx.mjs isGun; display.mjs pathEffects / throwRest)
 import * as C from "../scripts/presets/core.mjs";
 import { BUILTIN } from "../scripts/presets/defs.mjs";
@@ -148,7 +148,7 @@ for ( const id of ["uzi", "heliHmg"] ) for ( const seed of [1, 7, 99] ) {
   const dp = readFileSync(new URL("../scripts/destruction/display.mjs", import.meta.url), "utf8");
   ok(/export const isGun = /.test(cf), "isGun exported");
   ok(/if \( !gun \) draw\("shock"/.test(cf) && /if \( !gun \) once\("skirt"/.test(cf) && /cl\.ring && !a\.tear && !isGun/.test(cf), "guns skip shock, skirt and ring");
-  ok(/g\.glowIn = isGun\(d, g, a\)/.test(cf), "gun night rims after the walk");
+  ok(/g\.glowIn = isGun\(d, g, a\)/.test(cf), "a gun's light after the walk");
   ok(/pathEffects\([^)]*\) \{[\s\S]{0,200}Cause\.isGun\(this, g, a\)/.test(dp), "guns skip the rolling path effects");
   ok(/throwRest\([^;]*Cause\.isGun\(this, g, g\.anim\) \? g\.anim\.reach/.test(dp), "gun chunks thrown as the walk reaches them");
 }

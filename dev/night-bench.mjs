@@ -1,6 +1,7 @@
 // Browser-side: a COLD player's load of the (dark) scene, frames stepped by hand (a pane without rAF):
 //   const N = await import("/modules/moinen-maps/dev/night-bench.mjs");  await N.cold();   (reloads: IndexedDB emptied)
 //   after the reload:  await N.run({ s: 25 })  -> bytes by kind, when the shells in view had their rim, bands waiting, swaps, heap.
+//   (the night rims were removed on 2026-11-29: `rimsFrom` stays empty, a dark scene no longer fetches or reads anything for them)
 import * as H from "./perf-harness.mjs";
 import * as S from "./shell-bench.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

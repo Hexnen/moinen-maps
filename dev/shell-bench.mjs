@@ -7,6 +7,7 @@
 //   S.look(a, b)                         two perf-harness grab()s compared: { mean, bad, badPct, max }
 //   S.lit({ ms })                        a DARK scene (set the darkness first): how long until every shell in view has its rim (rimsLit), the
 //                                        atlas MB / heap, the chunk reads
+//                                        (RETIRED 2026-11-29: the night rims are gone, no shell ever gets one; lit() / rimsFrom read empty)
 import * as H from "./perf-harness.mjs";
 const API = () => game.modules.get("moinen-maps").api.destruction;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

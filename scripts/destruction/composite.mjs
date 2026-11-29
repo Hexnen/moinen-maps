@@ -12,7 +12,7 @@ import * as Trace from "../net/trace.mjs";
  * no pixels, no atlas, no GPU texture of its own. A stroke's own chunk is only fetched when its pixels are needed:
  *   - an area that must be drawn live or into a band the composite does not have (an entry over it, a dissolve, a drawing without
  *     the cache): the cache asks (display.needPixels) and keeps its previous band meanwhile;
- *   - a flooded hole (its water reads its cover and base), a glowing cause light in a dark scene, the dark scene's rim light;
+ *   - a flooded hole (its water reads its cover and base), a glowing cause light in a dark scene;
  *   - a bake over it (its plain look), a publish, an undo or any change that is not a new stroke on top (destruction.mjs);
  *   - Detonate (every area enters again).
  * A NEW stroke on top of the composite needs nothing else: the band that grew is drawn from the composite's texels plus the new

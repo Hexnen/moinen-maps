@@ -3,7 +3,7 @@
 //      its place - the same bytes packAreaAtlases makes for that layout (what restoreAtlas puts back later);
 //   2. the area's rows come back with the sheet position = the layout and the stroke index on the base row (display.build reads them);
 //   3. an area not in the chunk, or a sprite without pixels, gives data null;
-//   4. the worker job on a real chunk: shells + (dark) rims in one pass, the buffers transferred; the rims = rim-job's.
+//   4. the worker job on a real chunk: shells, the buffers transferred; no rims (the night rims are gone, 2026-11-29: an old caller's `rims` is ignored).
 globalThis.Hooks ??= { on() {}, once() {}, off() {} };
 const C = await import("../scripts/net/chunks.mjs");
 const { pack } = await import("../scripts/destruction/atlas-layout.mjs");
@@ -47,13 +47,11 @@ const sprites = [
   const p = C.packObject(sprites, F), bytes = await C.wrap(p), id = `d${C.hash64(p)}`;
   const out = await C.work({ kind: "decode", bytes, cid: id, shells: [{ hash: H1, index: 3 }, { hash: H2, index: 4 }], rims: [{ hash: H1, cause: 1, type: "blast" }, { hash: H2, cause: 0, type: "blast" }] });
   const r = out.result;
-  const { rimsOf } = await import("../scripts/destruction/rim-job.mjs");
-  const want = (await rimsOf(sprites, [{ hash: H1, cause: 1, type: "blast" }]))[0].rim;
   ok(r.shells.length === 2 && r.shells.every((s) => s.data?.length > 0), "the worker job: both areas built");
-  ok(r.rims.length === 2 && r.rims[0].rim?.A8?.length === want.A8.length && r.rims[0].rim.A8.every((v, i) => v === want.A8[i]) && r.rims[1].rim === null, "the rims come in the same pass (= rim-job's; no cover: none)");
-  ok(out.transfer.length === 2 * 2 + 1, "the atlases', rows' and rim buffers are transferred");
+  ok(!("rims" in r), "no rims made, even when an old caller asks for them");
+  ok(out.transfer.length === 2 * 2, "the atlases' and rows' buffers are transferred");
   const none = await C.work({ kind: "decode", bytes: await C.wrap(p), cid: id, shells: [{ hash: H2, index: 0 }] });
-  ok(none.result.rims === null, "no rims asked: none made");
+  ok(none.result.shells.length === 1 && !("rims" in none.result), "no rims asked: none made");
 }
 if ( fails ) { console.log(`${fails} FAILED`); process.exit(1); }
 console.log("PASS");

@@ -201,7 +201,6 @@ const sizeOf = (v) => {
   let n = 0;
   for ( const s of v?.sprites ?? [] ) n += s.img?.byteLength ?? 0;
   for ( const l of v?.levels ?? [] ) n += l?.byteLength ?? 0;
-  for ( const r of v?.rims ?? [] ) n += r.A8?.byteLength ?? 0;
   return n + (v?.tile?.data?.byteLength ?? 0);
 };
 const drop = (id) => { if ( !memo.has(id) ) return false; memoBytes -= memo.get(id).size; memo.delete(id); return true; };
@@ -298,41 +297,25 @@ export async function atlasesOf(dir, id, pack, { prio = 0 } = {}) {
 }
 
 /**
- * PERF (dark scenes): the dark rims of areas (display shells) out of ONE chunk, read in the codec worker (rim-job.mjs): the page gets
- * the rims' strengths, no decoded sprites. `areas`: [{ hash, cause, type }]. -> [{ hash, rim }] or null (not in IndexedDB, or failed).
- */
-export async function rimsOf(dir, id, areas) {
-  if ( !id ) return null;
-  let bytes = preloaded.get(id) ?? await idbGet(id);
-  preloaded.delete(id);
-  if ( !bytes ) return null;
-  try {
-    const b = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
-    return await job({ kind: "rims", bytes: b, cid: id, areas }, [b.buffer]);
-  } catch ( err ) { console.warn(`${MODULE_ID} | chunk ${id}: rims could not be read (${err.message})`); return null; }
-}
-
-/**
  * PERF (Detonate): the areas of display shells (composite.mjs) out of ONE chunk, built in the codec worker - laid out and their atlases packed
- * (chunks.mjs packShellAreas), in a dark scene their rims too (rim-job.mjs): the page only makes the area's sprites from them (display.swapShell)
- * and keeps no decoded sprites. `specs`: [{ hash, index }], `rims`: [{ hash, cause, type }] or null. -> { shells, rims } or null (not in IndexedDB,
+ * (chunks.mjs packShellAreas): the page only makes the area's sprites from them (display.swapShell)
+ * and keeps no decoded sprites. `specs`: [{ hash, index }]. -> { shells } or null (not in IndexedDB,
  * or failed: the caller takes the page-side path).
  */
-export async function shellsOf(dir, id, specs, rims = null, square = false) {
+export async function shellsOf(dir, id, specs, square = false) {
   if ( !id ) return null;
-  if ( memo.has(id) ) { stats.memHits++; preloaded.delete(id); const sp = memo.get(id).v.sprites ?? []; return { shells: packShellAreas(sp, specs, square), rims: rims?.length ? await rimsHere(sp, rims) : null }; }
+  if ( memo.has(id) ) { stats.memHits++; preloaded.delete(id); const sp = memo.get(id).v.sprites ?? []; return { shells: packShellAreas(sp, specs, square) }; }
   let bytes = preloaded.get(id) ?? await idbGet(id);
   preloaded.delete(id);
   if ( !bytes ) return null;
   try {
     const b = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
     const t = performance.now();
-    const r = await job({ kind: "decode", bytes: b, cid: id, shells: specs, rims, square }, [b.buffer]);
+    const r = await job({ kind: "decode", bytes: b, cid: id, shells: specs, square }, [b.buffer]);
     stats.decodeMs += performance.now() - t; stats.idbHits++;
     return r;
   } catch ( err ) { console.warn(`${MODULE_ID} | chunk ${id}: shell areas could not be built (${err.message})`); return null; }
 }
-async function rimsHere(sprites, areas) { const { rimsOf } = await import("../destruction/rim-job.mjs"); return rimsOf(sprites, areas); }
 
 async function download(dir, id, reload = false, signal = null) {
   stats.requests++;

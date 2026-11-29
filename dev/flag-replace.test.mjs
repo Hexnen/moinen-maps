@@ -152,7 +152,7 @@ for ( const keys of cases ) {
   check(same(sc2.flags[MID].weather, after), "weather: put() stores exactly the new params (no drift, no rain, no storm)");
 }
 {
-  // a manifest whose chunk map loses an id (rim-store: it never compared "same" again)
+  // a manifest whose chunk map loses an id (the former rim store, retired 2026-11-29: it never compared "same" again)
   const old = { v: 2, rv: 1, dir: "d", t: ["a", "b"], h: { a: ["h1"], b: ["h2"] }, at: 1 }, next = { v: 2, rv: 1, dir: "d", t: ["b"], h: { b: ["h2"] }, at: 2 };
   const sc = makeScene({ [MID]: { rims: old } });
   sc.update(FD.put({}, `flags.${MID}.rims`, sc.flags[MID].rims, next));
@@ -195,7 +195,6 @@ const pins = {
   "scripts/weather/weather.mjs": /function save\(\) \{ return write\(put\(\{\}, flagKey,/,
   "scripts/fire/fire.mjs": /write\(put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{M\.FLAG\}`/,
   "scripts/water/water.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}\.baked`/,
-  "scripts/destruction/rim-store.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{KEY\}`/,
   "scripts/destruction/composite.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{KEY\}`/,
   "scripts/net/bundle.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{KEY\}`/,
   "scripts/destruction/cinematic.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{FLAG\}\.\$\{game\.user\.id\}`/,

@@ -71,7 +71,7 @@ export function causeEffects(d, g, a, now, el) {
   const X = (x) => o.x + x * ap, Y = (y) => o.y + y * ap;
   const once = (key, at, fn) => { if ( el >= at && !a.fired.has(`c:${key}`) ) { a.fired.add(`c:${key}`); fn(); } };
   const tFront = clamp01((el - a.delay) / Math.max(1, a.reveal));
-  // (a gun's walked pocks: the area's night rim / light is one sprite for all its pocks - it comes in when the walk has passed, never
+  // (a gun's walked pocks: the area's light is one sprite for all its pocks - it comes in when the walk has passed, never
   // ahead of the hits)
   g.glowIn = isGun(d, g, a) ? clamp01((el - a.delay - a.reveal - a.band) / 500) : clamp01((el - a.delay) / Math.max(1, a.reveal + a.band * 0.5));
   // on the front (not a gun's: its pocks have no common front - the particles sprang from its first pock alone, before any round
@@ -354,115 +354,15 @@ export function addLight(d, g, tex, x, y) {
   L.groups.add(g);
 }
 
-/**
- * DARK-SCENE READABILITY for EVERY damage (glowing or not): laid into Foundry's illumination like the cause lights, only as the scene
- * grows dark (nothing by day: tickLights), so in the dark its own pixels are lit where it matters - never an outline drawn round it:
- *  - an INNER GLOW along its lips: a band of varied width (1-3 px, wandering along the edge) fading inwards, broken in places (its
- *    strength rides a slow noise, a few stretches nearly out), brighter on the lips facing the top-left light, dimmer on the far ones;
- *  - the lit BEVEL beside its dark lines (a crack, a fracture, a furrow, a tear's opening: a pixel next to a much darker one), so a
- *    black crack on dark ground reads as a dark line between lit edges - also broken by the same noise, 1-2 px wide;
- *  - a faint lift over the inside (more where the floor is mid-dark: water, the plain hole, char round the embers).
- * The light is moonlight with a hint of the cause's colour (the emissive causes keep more of theirs): a decal never gets a uniform
- * cause-coloured contour. Read once from the cover (cw x ch at x, y) and the base (bw x bh at bx, by, art px) when the area is built,
- * kept with it (one sprite, no animation).
- */
-const MOON = [182, 190, 204];
-const RIM = [[175, 182, 196], [255, 160, 92], [176, 240, 120], [196, 222, 255], [206, 162, 255], [216, 206, 186], [212, 194, 166], [140, 196, 236], [172, 212, 132], [206, 234, 255]];
-const TINT = [0, 0.8, 0.45, 0.4, 0.55, 0.25, 0.25, 0.4, 0.35, 0.35];   // how much of the cause's colour the rim light keeps
 function vn(x, y, s) {   // value noise 0..1 (smooth), on the art grid
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
   const a = hashU(xi, yi, s), b = hashU(xi + 1, yi, s), c = hashU(xi, yi + 1, s), e = hashU(xi + 1, yi + 1, s);
   return (a + (b - a) * u) + ((c + (e - c) * u) - (a + (b - a) * u)) * v;
 }
-export function addRim(d, g, cov, x, y, base = null, bx = x, by = y) {
-  if ( !cov?.data ) return;
-  const ci = g.info.cause | 0, rc = RIM[ci] ?? RIM[0], tk = TINT[ci] ?? 0, col = [0, 1, 2].map((k) => MOON[k] + (rc[k] - MOON[k]) * tk);
-  // (a tear's cover is its whole stroke - mostly lips pulled aside, not damage: lifting all of it showed the stroke as a flat band)
-  const tear = g.info.type === "gash", lift0 = [0.9, 0.6, 0.5, 0.5, 0.6, 0.55, 0.55, 0.95, 0.75, 0.5][ci] ?? 0.5;
-  const lift = lift0 * (tear ? 0.5 : 1), seed = (g.hash % 9973) | 0;
-  const src = base?.data ? base : cov, w = src.w, h = src.h, data = src.data, ox = base?.data ? bx : x, oy = base?.data ? by : y;
-  const inC = (X, Y) => { const cx = X + ox - x, cy = Y + oy - y; return cx >= 0 && cy >= 0 && cx < cov.w && cy < cov.h && cov.data[(cy * cov.w + cx) * 4 + 3] > 0; };
-  const al = (X, Y) => X >= 0 && Y >= 0 && X < w && Y < h ? data[(Y * w + X) * 4 + 3] : 0;
-  const lum = (X, Y) => { const o = (Y * w + X) * 4; return 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2]; };
-  // distance inwards from the cover's edge (0 = an edge pixel), up to 4, and the edge's outward direction (towards the outside)
-  const D = new Uint8Array(w * h).fill(255), N4 = [[-1, 0], [1, 0], [0, -1], [0, 1]], dirX = new Float32Array(w * h), dirY = new Float32Array(w * h);
-  let front = [];
-  for ( let Y = 0; Y < h; Y++ ) for ( let X = 0; X < w; X++ ) {
-    if ( !inC(X, Y) ) continue;
-    let ex = 0, ey = 0;
-    for ( const [dx, dy] of N4 ) if ( !inC(X + dx, Y + dy) ) { ex += dx; ey += dy; }
-    if ( ex || ey || N4.some(([dx, dy]) => !inC(X + dx, Y + dy)) ) { const i = Y * w + X; D[i] = 0; dirX[i] = ex; dirY[i] = ey; front.push(i); }
-  }
-  for ( let r = 1; r <= 4 && front.length; r++ ) {
-    const next = [];
-    for ( const i of front ) {
-      const X = i % w, Y = (i - X) / w;
-      for ( const [dx, dy] of N4 ) {
-        const q = (Y + dy) * w + X + dx; if ( X + dx < 0 || Y + dy < 0 || X + dx >= w || Y + dy >= h || D[q] !== 255 || !inC(X + dx, Y + dy) ) continue;
-        D[q] = r; dirX[q] = dirX[i]; dirY[q] = dirY[i]; next.push(q);
-      }
-    }
-    front = next;
-  }
-  // a tear: the lift fades with the distance from its opening (its dark pixels) - the lips beside the rip lit, the stroke's far
-  // border not (no flat band in the stroke's shape)
-  let DK = null;
-  if ( tear && base?.data ) {
-    DK = new Uint8Array(w * h).fill(255); let fr = [];
-    for ( let Y = 0; Y < h; Y++ ) for ( let X = 0; X < w; X++ ) if ( al(X, Y) && lum(X, Y) < 60 ) { DK[Y * w + X] = 0; fr.push(Y * w + X); }
-    for ( let r = 1; r <= 6 && fr.length; r++ ) {
-      const nx = [];
-      for ( const i of fr ) { const X = i % w, Y = (i - X) / w; for ( const [dx, dy] of N4 ) { const q = (Y + dy) * w + X + dx; if ( X + dx < 0 || Y + dy < 0 || X + dx >= w || Y + dy >= h || DK[q] !== 255 ) continue; DK[q] = r; nx.push(q); } }
-      fr = nx;
-    }
-  }
-  const B = 1, LW = w + 2 * B, LH = h + 2 * B, A = new Float32Array(LW * LH);
-  for ( let Y = 0; Y < h; Y++ ) for ( let X = 0; X < w; X++ ) {
-    const c = inC(X, Y);
-    if ( !c && !al(X, Y) ) continue;
-    const i = Y * w + X, Lm = base?.data && al(X, Y) ? lum(X, Y) : 128;
-    // the band's own width (1-3 px) and strength (broken in places) wander slowly along the edge
-    const wv = 1 + 2 * vn((X + ox) / 7, (Y + oy) / 7, seed + 3), br = vn((X + ox) / 5, (Y + oy) / 5, seed + 5), on = br < 0.3 ? 0.12 : 0.45 + 0.55 * br;
-    // (the lift over the inside is mottled and low, never one even level up to the cover's edge: an even lift read as a pale disc with
-    // a hard round edge at night - the lightning cracks, the gun pocks, a grenade's crater)
-    const inner = lift * (0.2 + 0.45 * vn((X + ox) / 6, (Y + oy) / 6, seed + 11));
-    let v = c ? (DK ? Math.max(inner, Math.min(1, lift0 * 1.2) * Math.max(0, 1 - DK[i] / 6) * (0.75 + 0.25 * br)) : inner) : 0;
-    if ( c && D[i] < 255 && D[i] < wv ) {
-      const l = Math.hypot(dirX[i], dirY[i]) || 1, face = (-(dirX[i] + dirY[i]) / l) * 0.7071;   // 1: the edge faces the top-left light
-      // (the lit lips are the ones facing the light; the far ones nearly dark - an even band all round read as a pale hard ring at night)
-      const lit = 0.15 + 0.85 * Math.pow(Math.max(0, (face + 1) / 2), 1.4);
-      v = Math.max(v, Math.pow(1 - D[i] / (wv + 0.5), 0.7) * on * lit * (g.info.type === "gash" ? 0.5 : 1));   // (a tear: its opening's bevel carries it, the stroke's border only faintly)
-    }
-    if ( base?.data ) {
-      let dark = 0;
-      for ( const [dx, dy] of N4 ) if ( al(X + dx, Y + dy) && lum(X + dx, Y + dy) < 70 && lum(X + dx, Y + dy) < Lm - 40 ) { dark = 1; break; }
-      if ( !dark && Lm >= 70 && vn((X + ox) / 4, (Y + oy) / 4, seed + 7) > 0.55 ) for ( const [dx, dy] of N4 ) if ( al(X + 2 * dx, Y + 2 * dy) && lum(X + 2 * dx, Y + 2 * dy) < 70 && lum(X + 2 * dx, Y + 2 * dy) < Lm - 40 ) { dark = 0.55; break; }
-      if ( dark ) v = Math.max(v, 0.95 * dark * on);
-      else if ( !c && Lm < 70 ) v = Math.max(v, 0.35 * on);
-    }
-    A[(Y + B) * LW + X + B] = v;
-  }
-  // MEMORY: kept as one byte per pixel (its strength); the texture is made when a dark scene first shows it (tickLights, rimTexture):
-  // by day a scene's rims took ~115 MB of RGBA nobody saw
-  const A8 = new Uint8Array(LW * LH);
-  for ( let i = 0; i < LW * LH; i++ ) A8[i] = Math.round(A[i] * 255);
-  const L = ensureLights(d), ap = d.ap, o = d.origin, pool = new PIXI.Sprite(PIXI.Texture.EMPTY);
-  pool.eventMode = "none"; pool.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD; pool.scale.set(ap);
-  pool.position.set(o.x + (ox - B) * ap, o.y + (oy - B) * ap); pool.visible = false;
-  L.layer.addChild(pool);
-  g.rim = { pool, tex: null, A8, col, LW, LH };
-  L.groups.add(g);
-}
-
-/** A rim's texture from its strengths (the cause's colour times the strength, the strength as alpha). */
-function rimTexture(r) {
-  const px = new Uint8Array(r.LW * r.LH * 4), A8 = r.A8, col = r.col;
-  for ( let i = 0; i < A8.length; i++ ) { const a = A8[i]; if ( !a ) continue; const v = a / 255; px[i * 4] = col[0] * v; px[i * 4 + 1] = col[1] * v; px[i * 4 + 2] = col[2] * v; px[i * 4 + 3] = a; }
-  r.tex = PIXI.Texture.fromBuffer(px, r.LW, r.LH); r.pool.texture = r.tex; r.A8 = null;
-}
+// (NO NIGHT RIMS, owner's decision 2026-11-29: non-glowing damage got lit lips / crack bevels in a dark scene - their making, the
+// rim store and the rim jobs; all of it is gone, at any darkness. Only the glowing causes' own lights below stay.)
 
 export function dropLight(d, g) {
-  if ( g.rim ) { d.causeLights?.groups.delete(g); if ( !g.rim.pool.destroyed ) g.rim.pool.destroy(); g.rim.tex?.destroy(true); g.rim = null; }
   if ( !g.light ) return;
   d.causeLights?.groups.delete(g);
   if ( !g.light.pool.destroyed ) g.light.pool.destroy();
@@ -479,15 +379,9 @@ export function tickLights(d, now) {
   // no bloom by day (the pixels carry the look; a soft glow over a lit map reads as a smudge); it grows with the scene's darkness,
   // where the pool lifts the dark too
   const dark = Math.min(1, Math.max(0, canvas.environment?.darknessLevel ?? 0)), bloomK = dark * dark;
-  // the rims of non-glowing damage: none by day, from a darkness of 0.5 up to full at 0.85
-  const rimK = Math.min(1, Math.max(0, (dark - 0.5) / 0.35));
   for ( const g of L.groups ) {
-    const shown = !!g.cont.parent && !g.dead && g.cont.visible !== false;
-    // (a gun's walked pocks: no night rim - full, their many small lips read as white speckle round every pock at night, and even
-    // at 30 % (round 2) as pale dotted outlines; a gouge stays a dark hole)
-    const gk = g.objId && d.gunPocks?.(g.objId) ? 0 : 1;
-    if ( g.rim ) { const a = shown ? gk * rimK * g.cont.alpha * (g.anim ? (g.glowIn ?? clamp01((now - g.anim.start - g.anim.delay) / Math.max(1, g.anim.reveal))) : 1) : 0; if ( a > 0.01 && !g.rim.tex ) rimTexture(g.rim); g.rim.pool.visible = a > 0.01; g.rim.pool.alpha = Math.min(1, a); }
     const lt = g.light; if ( !lt ) continue;
+    const shown = !!g.cont.parent && !g.dead && g.cont.visible !== false;
     let a = shown ? g.cont.alpha * (g.anim ? (g.glowIn ?? 0) : 1) : 0;
     if ( a > 0 && !still ) a *= pulse(causeLook(g.info.cause)?.pulse, now, lt.seed);
     lt.pool.visible = a > 0.01; lt.pool.alpha = Math.min(1, a) * 0.85;
@@ -511,19 +405,4 @@ export function disposeLights(d) {
   for ( const g of [...L.groups] ) dropLight(d, g);
   if ( !L.layer.destroyed ) L.layer.destroy({ children: true });
   d.causeLights = null;
-}
-
-/**
- * The dark rim of an area that has no pixels here (a shell of the settled composite), read elsewhere (rim-job.mjs, the codec worker):
- * its sprite as addRim leaves it. `r`: { A8, col, LW, LH, ox, oy }. -> true when it was set.
- */
-export function setRim(d, g, r) {
-  if ( g.rim || !r?.A8 ) return false;
-  const L = ensureLights(d), ap = d.ap, o = d.origin, B = 1, pool = new PIXI.Sprite(PIXI.Texture.EMPTY);
-  pool.eventMode = "none"; pool.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD; pool.scale.set(ap);
-  pool.position.set(o.x + (r.ox - B) * ap, o.y + (r.oy - B) * ap); pool.visible = false;
-  L.layer.addChild(pool);
-  g.rim = { pool, tex: null, A8: r.A8, col: r.col, LW: r.LW, LH: r.LH, at: performance.now() };
-  L.groups.add(g);
-  return true;
 }

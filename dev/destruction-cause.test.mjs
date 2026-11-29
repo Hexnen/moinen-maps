@@ -48,9 +48,14 @@ const load = (dir) => import(pathToFileURL(path.join(dir, "core.mjs")).href);
 // today's baseline: the working tree minus the cause commits (only the files they touched)
 const baseDir = path.join(tmp, "today-base");
 fs.mkdirSync(baseDir);
+// (the night rims - display only, never in a bake - were removed whole on 2026-11-29: the cause commits' hunks that made or tuned
+// them are no longer in the working tree, so they are left out here, as the "other" hunks are)
+const NO_RIMS = /addRim|setRim|rimTexture|rimK\b|g\.rim\b|gunPocks|gunSeen|rimArgs|rimQueue|rimSlice|adoptRim|night rim|lift0|\binner\b|vn\(\(X \+ ox\)|dirX|\bDK\b|\bA8\b|MOON|\bTINT\b|\bRIM\b/;
+const RIM_FILES = new Set(["cause-fx.mjs", "display.mjs", "destruction.mjs"]);
+const noRims = (r) => ({ rev: r.rev ?? r, other: r.other ? new RegExp(`(?:${r.other.source})|(?:${NO_RIMS.source})`) : NO_RIMS });
 for ( const f of fs.readdirSync(path.join(root, DIR)) ) if ( f.endsWith(".mjs") ) {
   const touched = CAUSE_COMMITS.filter((r) => execFileSync("git", ["diff", "--name-only", `${r.rev ?? r}^`, r.rev ?? r, "--", `${DIR}/${f}`], { cwd: root }).toString().trim());
-  fs.writeFileSync(path.join(baseDir, f), touched.length ? withoutCommits(root, `${DIR}/${f}`, touched) : fs.readFileSync(path.join(root, DIR, f)));
+  fs.writeFileSync(path.join(baseDir, f), touched.length ? withoutCommits(root, `${DIR}/${f}`, RIM_FILES.has(f) ? touched.map(noRims) : touched) : fs.readFileSync(path.join(root, DIR, f)));
 }
 const Base = await load(baseDir);
 const Cur = await import(pathToFileURL(path.join(root, DIR, "core.mjs")).href);
