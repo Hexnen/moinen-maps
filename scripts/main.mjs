@@ -1,6 +1,6 @@
 import { MODULE_ID } from "./config.mjs";
 import { onCanvasReady, teardown, onUpdateSceneDistricts, onCanvasPan, onAttrStoreChanged } from "./districts.mjs";
-import { api, isStore, resetStore } from "./attrs.mjs";
+import { api, isStore, onStoreDoc, mergeStores } from "./attrs.mjs";
 import { registerCoreSettings } from "./config.mjs";
 import { registerSettings, onGetSceneControlButtons, onRenderSceneControls, onWorkspaceTool, installPatches } from "./tools.mjs";
 import "./workspace/sections.mjs";
@@ -76,8 +76,10 @@ for ( const h of ["createNote", "drawNote", "updateNote", "deleteNote", "refresh
 Hooks.once("ready", () => { game.modules.get(MODULE_ID).api = api; });
 // the GM-only attribute store is a hidden journal entry; follow its changes
 for ( const h of ["createJournalEntry", "updateJournalEntry", "deleteJournalEntry"] ) {
-  Hooks.on(h, (doc) => { if ( game.user.isGM && isStore(doc) ) { if ( h === "deleteJournalEntry" ) resetStore(); if ( canvas.ready ) onAttrStoreChanged(); } });
+  Hooks.on(h, (doc) => { if ( game.user.isGM && isStore(doc) ) { onStoreDoc(h.slice(0, 6).toLowerCase()); if ( canvas.ready ) onAttrStoreChanged(); } });
 }
+// (stores left twice by an earlier race: the active GM merges them)
+Hooks.once("ready", () => { mergeStores().catch(() => null); });
 Hooks.once("setup", () => installPatches());
 Hooks.on("getSceneControlButtons", onGetSceneControlButtons);
 Hooks.on("renderSceneControls", onRenderSceneControls);

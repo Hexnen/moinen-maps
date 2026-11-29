@@ -141,7 +141,7 @@ export class TrafficView {
 
   tick() {
     if ( this.build ) this.#advanceBuild();       // (the network build goes on BUILD_MS a frame until it is done)
-    if ( !this.shown || !this.net || !this.T?.on || !this.net.lanes.length ) { if ( this.sim ) { this.sim = null; this.old = null; this.#hideAll(0); this.#hideAll(1); } return; }
+    if ( !this.shown || !this.net || !this.T?.on || !this.net.lanes.length ) { if ( this.sim || this.old ) { this.sim = null; this.old = null; this.#hideAll(0); this.#hideAll(1); } return; }   // (old: the cars #adopt kept from a network that has no lanes now)
     const t0 = performance.now();
     const t = now();
     const epoch = Math.floor(t / EPOCH);

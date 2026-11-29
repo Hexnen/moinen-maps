@@ -87,6 +87,10 @@ export class WaterDisplay {
 
   /** The colours and opacities to paint with (no re-bake needed). */
   setPalette(codes, colors, alpha) {
+    // (unchanged: every frame would be painted again for nothing - a reload of the same water calls this more than once)
+    const sig = JSON.stringify([colors ?? null, alpha ?? null]);
+    if ( this.lut && this.palCodes === codes && this.palSig === sig ) return;
+    this.palCodes = codes; this.palSig = sig;
     this.lut = buildLut(codes, colors, alpha);
     for ( const s of new Set([this.set, this.next]) ) if ( s ) this.rebuild(s);
     this.show(this.index ?? 0);
@@ -96,6 +100,7 @@ export class WaterDisplay {
   begin(box, px, origin, ms) {
     // a set still being baked when a new one starts (a superseded bake): its frames are never shown, free them
     if ( this.next && this.next !== this.set ) this.free(this.next);
+    this.shownKey = null;                       // (set by the caller once the frames of a known bake key are committed)
     this.next ={ box, px, origin, ms, levels: [], textures: [] };
     if ( !this.set ) { this.set = this.next; this.place(); }
   }
@@ -170,7 +175,7 @@ export class WaterDisplay {
 
   clear() {
     this.free(this.set); if ( this.next !== this.set ) this.free(this.next);
-    this.set = this.next = null;
+    this.set = this.next = null; this.shownKey = null;
     this.sprite.texture = PIXI.Texture.EMPTY; this.mix.visible = false; this.sprite.visible = true;
   }
 

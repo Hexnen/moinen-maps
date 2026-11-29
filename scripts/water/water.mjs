@@ -245,6 +245,14 @@ export async function rebake({ awaitPublish = true } = {}) {
   const key = Cache.makeKey(scene.id, S);
   const ahead = earlyValue ?? (early ? await early : null);
   early = null; earlyValue = null;
+  // these very frames already play (a reload after another client saved only colours or live settings): keep them, take the
+  // frame time from the settings (it is not part of the key)
+  if ( display.set && !display.next && display.shownKey === key && S.baked?.key === key && S.baked?.v === 2 ) {
+    if ( Number.isFinite(S.params.ms) ) display.set.ms = S.params.ms;
+    status.baking = false; status.progress = 1; tell("status");
+    releaseWorker();
+    return;
+  }
   let hit = ahead?.key === key && ahead.hit ? ahead.hit : await Cache.getBake(key), hitFrom = "idb";
   if ( my !== gen ) return;
   if ( !hit && S.baked?.key === key ) {
@@ -255,9 +263,11 @@ export async function rebake({ awaitPublish = true } = {}) {
   if ( hit ) {
     markOnce("water:frames", { from: hitFrom });
     if ( S.baked?.key !== key || S.baked?.v !== 2 ) schedulePublish(key, hit);     // baked here before but never uploaded (or in the first format)
-    display.begin(hit.box, S.px, origin, hit.ms ?? S.params.ms);
+    // (the frame time is a live setting, not part of the key: the saved one wins over the one the frames were baked with)
+    display.begin(hit.box, S.px, origin, S.params.ms ?? hit.ms);
     hit.frames.forEach((f, i) => display.addFrame(i + 1, f));
     display.commit();
+    display.shownKey = key;
     markOnce("water:shown", { from: hitFrom });
     status.baking = false; status.progress = 1; tell("status");
     releaseWorker();
@@ -283,7 +293,7 @@ export async function rebake({ awaitPublish = true } = {}) {
     const res = await bake({ W: S.w, H: S.h, masks: S.masks, maskKey: `${scene.id}:${S.px}:${S.rev}`, params: S.params }, {
       onBegin: (b) => {
         if ( my !== gen ) return;
-        display.begin(b.box, S.px, origin, b.ms ?? S.params.ms);
+        display.begin(b.box, S.px, origin, S.params.ms ?? b.ms);
         prep.end(); nFrames = b.frames || guess;
         fr = pj.run("waterFrame", nFrames, { preplanned: Math.min(nFrames, guess) });
         pj.stage("MOINENMAPS.Prog.st.waterFrames", { done: 0, total: nFrames });
@@ -296,6 +306,7 @@ export async function rebake({ awaitPublish = true } = {}) {
     if ( res?.empty ) display?.clear();
     else {
       display?.commit();
+      if ( display ) display.shownKey = key;
       if ( frames.length === res.frames && frames.every(Boolean) ) {
         Cache.putBake(key, { box: res.box, ms: res.ms, frames: frames.map((f) => f.slice()) });
         if ( info ) { Cache.putMeta(info.codes, info.defaults); if ( info.codes.length === CODES.length && info.codes.some((v, i) => v !== CODES[i]) ) console.warn(`${MODULE_ID} | codes-table.mjs is out of date with lib/wowe/codes.lua`); }

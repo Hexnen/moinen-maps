@@ -134,7 +134,9 @@ function announce(op = "hi") { if ( game.user ) game.socket?.emit(CHANNEL, { t: 
 /** The lead moved: the old leader (this client) hands its queue to the new one. */
 function onLeaderChange(was, now) {
   if ( !game.user || was !== game.user.id || !now || now === game.user.id ) return;
-  const q = { buckets: queue.buckets.flatMap((b) => b.events), history: queue.history.slice(-24), lastTake: queue.lastTake, busyUntil: queue.busyUntil, lastEvents: lastEvents.slice(-8) };
+  // (a player standing in as leader never gets a GM-only event over the wire: a hidden token, a blind roll - as send() does for shots)
+  const mine = game.users.get(now)?.isGM ? () => true : (e) => e?.who !== "gm";
+  const q = { buckets: queue.buckets.flatMap((b) => b.events).filter(mine), history: queue.history.slice(-24), lastTake: queue.lastTake, busyUntil: queue.busyUntil, lastEvents: lastEvents.slice(-8).filter(mine) };
   clearTimeout(pumpTimer); pumpTimer = 0;
   queue.clear(); queue.history = []; queue.lastTake = null; queue.busyUntil = 0; lastEvents.length = 0;   // (the new leader has them now)
   try { game.socket?.emit(CHANNEL, { t: "dir", op: "handover", q, to: now }, { recipients: [now] }); } catch ( err ) { console.warn(`${MODULE_ID} | director handover`, err); }
@@ -146,6 +148,9 @@ function takeOver(q, sender) {
   // (the leader before me, once, just after the lead came here: its own events, lanes and all; any other non-GM sender: a player's)
   const expected = !!sender && expectHandover?.from === sender && performance.now() < expectHandover.until;
   if ( expectHandover?.from === sender ) expectHandover = null;
+  // only the handover this client waits for (from the leader before it) or a GM's: any other (a player's macro) is dropped - its
+  // busy time and history would hold the camera, its events would skip the player rate limit
+  if ( !expected && !game.users.get(sender)?.isGM ) return;
   const now = sharedNow(), r = R(), gm = !!game.users.get(sender)?.isGM || expected;
   const okH = (h) => h && typeof h === "object" && Number.isFinite(h.x) && Number.isFinite(h.y) && Number.isFinite(h.end) && (h.form === "take" || h.form === "soft");
   if ( Array.isArray(q.history) ) {
@@ -180,8 +185,24 @@ export function emit(e, { untrusted = false } = {}) {
   if ( !ev ) return null;
   if ( untrusted && !game.user.isGM ) ev = Dir.fromPlayer(ev);          // (the API / the hook on a player's client: a request, not a command)
   if ( isLeader() ) enqueue(ev);
-  else { const to = leaderId(); if ( to ) game.socket?.emit(CHANNEL, { t: "dir", op: "event", ev, to }, { recipients: [to] }); }   // (to the leader only)
+  else {
+    const to = leaderId();
+    // a GM-only event never goes to a player standing in as leader: a GM's forced cut (a hidden token) is planned here and sent to
+    // the GMs only (send); anything else GM-only is not shown
+    if ( to && ev.who === "gm" && !game.users.get(to)?.isGM ) { if ( game.user.isGM && ev.force ) planHere(ev); }
+    else if ( to ) game.socket?.emit(CHANNEL, { t: "dir", op: "event", ev, to }, { recipients: [to] });   // (to the leader only)
+  }
   return ev;
+}
+/** A GM's forced GM-only event while a player leads: one take-over planned on this client, played by the GMs only. */
+function planHere(ev) {
+  if ( killed() || !isOn() ) return;
+  const now = sharedNow(), st = gmState();
+  ev.t = now;
+  lastEvents.push(ev); while ( lastEvents.length > 8 ) lastEvents.shift();
+  const s = Dir.plan(ev, "take", R(), now + SLACK);
+  s.k = Dir.clamp(Number(st.k ?? 1), 0, 1); s.by = game.user.id;
+  send(s);
 }
 /** The public emit (api.director.emit, the "emit" hook): on a player's client the event is a request (core fromPlayer). */
 export const apiEmit = (e) => emit(e, { untrusted: true });

@@ -387,7 +387,7 @@ function spotText(spot) {
   if ( k[0] === "@" ) return ZL(`area.${k.slice(1)}`);
   const id = K?.idOf.get(k) ?? -1;
   const where = id >= 0 ? game.i18n.format("MOINENMAPS.Zones.zone.title", { n: zoneName(id) }) : ZL("edge.gone");
-  return lvl ? `${where}, ${/^fd+$/.test(lvl) ? game.i18n.format("MOINENMAPS.Zones.floorN", { n: lvl.slice(1) }) : ZL(`reg.at.${lvl}`)}` : where;
+  return lvl ? `${where}, ${/^f\d+$/.test(lvl) ? game.i18n.format("MOINENMAPS.Zones.floorN", { n: lvl.slice(1) }) : ZL(`reg.at.${lvl}`)}` : where;
 }
 
 /* ---------------------------------------------------------------- lifecycle */
@@ -439,6 +439,8 @@ function reloadZones(scene = canvas.scene) {
   if ( !scene || !S ) return;
   S = Model.load(scene);
   lastSaved = JSON.stringify(Model.encode(S));
+  // (another client's save is in S now: the undo steps are whole sets from before it and would write its lines and marks away)
+  undo.length = redo.length = 0;
   rebuild(); refresh(); tell("loaded"); announce("sync");
 }
 const saves = saveGate({ reload: () => reloadZones(), waiting: () => !!saveTimer });
@@ -760,7 +762,10 @@ export function clearStates(id = null) {
     else if ( M?.zones.get(id)?.fire ) out += putOutMap(id);
   }
   const marks = writeZones(map);
-  const reg = play((s) => {
+  // the registry's states are play state: only the active GM's client writes them (as apply() does)
+  const drop = S.states.some(([x, y]) => id == null || zoneAtNow(x, y) === id);
+  if ( drop && !canWrite() ) ui.notifications?.warn(refusalText("notActiveGM"));
+  const reg = drop && canWrite() && play((s) => {
     const keep = s.states.filter(([x, y]) => id != null && zoneAtNow(x, y) !== id);
     if ( keep.length === s.states.length ) return false;
     s.states = keep; return true;
@@ -1205,7 +1210,10 @@ function play(fn) {
   const next = { ...S, walls: S.walls.slice(), marks: S.marks.slice(), plays: S.plays.slice(), states: S.states.slice(), edges: S.edges.slice() };
   // (edges and inverses name zones by key: the keys are written down before the first play write, as before an edit)
   pinKeys(next);
+  const lines = JSON.stringify([S.walls, S.marks]);
   if ( !fn(next) ) return false;
+  // (marks and walls are not play fields: an editor undo of an earlier step would put the old ones back over this write)
+  if ( JSON.stringify([next.walls, next.marks]) !== lines ) undo.length = redo.length = 0;
   S = next;
   remark(false);
   if ( playDepth ) playDirty = true; else playDone();

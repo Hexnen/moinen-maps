@@ -100,8 +100,11 @@ function onUpdateScene(scene, changed, options) {
 
 function reloadRoads(scene = canvas.scene) {
   if ( !scene || !R ) return;
+  const was = JSON.stringify(graphSnapshot());
   R = Model.load(scene);
   lastSaved = JSON.stringify(Model.encode(R));
+  // (another client changed the roads: the undo steps are whole graphs from before that and would delete its roads again)
+  if ( JSON.stringify(graphSnapshot()) !== was ) undo.length = redo.length = 0;
   apply();
   tell("loaded");
 }

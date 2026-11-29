@@ -214,6 +214,7 @@ function draw(t, st, P, now, dl) {
     try { tctx.drawImage(src, fr.x, fr.y, fr.width, fr.height, 0, 0, tw, th); } catch { tctx.restore(); st.tkey = null; return; }
     tctx.restore();
     st.tkey = tkey; st.tsrc = src;
+    st.tdata = null;                             // (the blur's readback is of the picture drawn before: a video's next frame)
   }
   // 2. ripple: every row slides sideways on a travelling wave that grows toward the bottom; the wave comes back to where it
   //    started once per loop of the water, `speed` times over

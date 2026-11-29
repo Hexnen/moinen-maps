@@ -149,6 +149,14 @@ const keyOf = (P, c, now = 1000) => { const { keys, base } = M.withKey(P, c, now
   const { sharedNow } = await import("../scripts/shared-clock.mjs");
   const A = W.weatherApi;
   const flag = () => writes.at(-1)?.["flags.moinen-maps.weather"];
+  // LOADWIN: between canvasTearDown and canvasReady the scene's weather is not loaded yet: no edit is saved (it would be the previous
+  // scene's weather written into this one); once the scene is ready the edits go through
+  W.registerWeather();
+  Hooks.callAll("canvasTearDown");
+  A.set("rain", { level: 3, over: 0 }); W.setParams({ seed: 7 });
+  await new Promise((r) => setTimeout(r, 0));
+  ok(writes.length === 0, `an edit while the scene loads writes nothing (${writes.length})`);
+  Hooks.callAll("canvasReady");
   const reset = () => W.setParams({ keys: [], base: null, tornadoes: [], lens: { level: "auto" } });
   // (setParams merges: clear the keys by writing a clean flag through the module's own load path is not exported; keys: [] patch works)
   reset();

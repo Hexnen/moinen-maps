@@ -105,6 +105,7 @@ class Pin extends PIXI.Container {
     const key = showGlyph ? `${doc.texture.src}|${S}` : "";
     if ( key !== this._glyphKey ) {
       this._glyphKey = key;
+      this._glyphLoading = null;             // (a key that comes back - note -> dot -> note - loads again)
       this.glyph.visible = false;
     }
     if ( showGlyph && !this.glyph.visible && this._glyphLoading !== key ) {
@@ -112,7 +113,7 @@ class Pin extends PIXI.Container {
       const src = doc.texture.src;
       this._glyphSrc = src;
       foundry.canvas.loadTexture(src).then((t) => {
-        if ( this.destroyed || this._glyphSrc !== src || !t?.valid ) return;
+        if ( this.destroyed || this._glyphSrc !== src || this._glyphKey !== key || !t?.valid ) return;
         this.glyph.texture = t;
         const target = S * 0.17, m = Math.max(t.width, t.height) || 1;
         this.glyph.scale.set(target / m);

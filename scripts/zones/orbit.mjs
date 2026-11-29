@@ -138,6 +138,32 @@ async function keepCombatants(oldDoc, made) {
 }
 const flagsOf = (data) => ((data.flags ??= {})[MODULE_ID] ??= {});
 
+/**
+ * The id of the token a move makes, worked out from the token that moves: the same on every client. The active GM may have two
+ * pages open (PC + tablet, two tabs: same user, `busyIds` is per page) and both answer the same request; the server refuses the
+ * second token with an id that is taken, so only one page makes the copy and deletes the original (the other stands back).
+ */
+export function moveId(srcId) {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
+  for ( const ch of `mm-orbit:${srcId}` ) { const c = ch.charCodeAt(0); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2 ^ c, 0x85ebca6b) ^ (h2 >>> 13); }
+  let out = "";
+  for ( let i = 0; i < 16; i++ ) {
+    h1 = Math.imul(h1 ^ (h1 >>> 15), 0x2c1b3c6d) ^ h2; h2 = Math.imul(h2 ^ (h2 >>> 16), 0x297a2d39) + i;
+    out += A[(h1 >>> 0) % 62];
+  }
+  return out;
+}
+/** Make the moved token under its move id: { made }, or { made, theirs } when another page of this GM made it first (it moves it). */
+async function createMoved(scene, data, options) {
+  try { const [made] = await scene.createEmbeddedDocuments("Token", [data], { ...options, keepId: true }); return { made }; }
+  catch ( err ) {
+    const other = scene.tokens.get(data._id);
+    if ( other ) return { made: other, theirs: true };
+    throw err;
+  }
+}
+
 /** Throw a token to orbit: it leaves its map and appears on the Orbit scene (a player's call becomes a request to the GM). */
 export async function sendToOrbit(token, { thrown = false } = {}) {
   const doc = token?.document ?? token;
@@ -154,14 +180,14 @@ export async function sendToOrbit(token, { thrown = false } = {}) {
     const orbit = await ensureOrbitScene();
     if ( !orbit ) return null;
     const from = doc.parent, data = doc.toObject();
-    delete data._id;
+    data._id = moveId(doc.id);
     const f = flagsOf(data);
     delete f.floor; delete f.land; delete f.orbitReq;
     f.alt = "orbit";
     f.orbitFrom = { scene: from.id, x: doc.x, y: doc.y, elevation: doc.elevation ?? 0, thrown: !!thrown, at: Date.now() };
     Object.assign(data, orbitSlot(orbit, data), { elevation: 0 });
-    const [made] = await orbit.createEmbeddedDocuments("Token", [data], { mmOrbit: { dir: "up", from: from.id } });
-    if ( made ) { await keepCombatants(doc, made); await from.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "up", to: orbit.id } }); }
+    const { made, theirs } = await createMoved(orbit, data, { mmOrbit: { dir: "up", from: from.id } });
+    if ( made && !theirs ) { await keepCombatants(doc, made); await from.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "up", to: orbit.id } }); }
     return made ?? null;
   } finally { busyIds.delete(doc.uuid); }
 }
@@ -183,14 +209,14 @@ export async function bringBack(token, sceneId = null, alt = "ground") {
       ?? game.scenes.find((s) => s.active && !isOrbit(s)) ?? null;
     if ( !target ) { ui.notifications.warn(T("noMap")); await doc.update({ [`flags.${MODULE_ID}.-=land`]: null, [`flags.${MODULE_ID}.-=orbitReq`]: null, [`flags.${MODULE_ID}.alt`]: "orbit" }); return null; }
     const data = doc.toObject();
-    delete data._id;
+    data._id = moveId(doc.id);
     const f = flagsOf(data);
     delete f.orbitFrom; delete f.land; delete f.floor; delete f.orbitReq;
     if ( alt && alt !== "ground" && alt !== "orbit" ) f.alt = alt; else delete f.alt;
     const home = target.id === from.scene && Number.isFinite(from.x);
     Object.assign(data, home ? { x: from.x, y: from.y, elevation: from.elevation ?? 0 } : { ...landingSlot(target, data), elevation: 0 });
-    const [made] = await target.createEmbeddedDocuments("Token", [data], { mmOrbit: { dir: "down", from: doc.parent.id } });
-    if ( made ) { await keepCombatants(doc, made); await doc.parent.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "down", to: target.id } }); }
+    const { made, theirs } = await createMoved(target, data, { mmOrbit: { dir: "down", from: doc.parent.id } });
+    if ( made && !theirs ) { await keepCombatants(doc, made); await doc.parent.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "down", to: target.id } }); }
     return made ?? null;
   } finally { busyIds.delete(doc.uuid); }
 }

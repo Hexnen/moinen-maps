@@ -232,6 +232,9 @@ export function onCanvasReady() {
 }
 
 function onWaterEvent(kind) {
+  // a new set was loaded (another client's save, another scene): the undo steps are whole layers of the set before it and would
+  // write the other client's paint away
+  if ( kind === "loaded" ) { undo.length = 0; redo.length = 0; }
   // masks were replaced (another set loaded, the grid resampled, cleared): rebuild the overlay
   if ( kind === "loaded" || kind === "edited" ) { if ( overlay && !stroke ) { const S = Water.state(); if ( !S || overlayImg?.width !== S.w || overlayImg?.height !== S.h ) buildOverlay(); else paintOverlay(null); } }
 }

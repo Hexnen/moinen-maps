@@ -36,11 +36,15 @@ let storeId = null;
 const isStoreDoc = (j) => j?.flags?.[MODULE_ID]?.isStore === true;
 export const isStore = isStoreDoc;
 export const resetStore = () => { storeId = null; };
+// (two GM clients may each make a store at the same moment: every client takes the same one, the lowest id, and the active GM
+// merges the others into it - mergeStores)
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const allStores = () => game.journal.filter(isStoreDoc).sort(byId);
 function storeDoc() {
   if ( !game.user.isGM ) return null;
   let d = storeId && game.journal.get(storeId);
   if ( d ) return d;
-  d = game.journal.find(isStoreDoc) ?? null;
+  d = allStores()[0] ?? null;
   storeId = d?.id ?? null;
   return d;
 }
@@ -51,8 +55,36 @@ async function ensureStore() {
     name: "Moinen Maps: district attributes (GM only, do not delete)", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
     flags: { [MODULE_ID]: { isStore: true, store: {} } }
   });
-  storeId = made.id;
-  return made;
+  storeId = null;
+  return storeDoc() ?? made;
+}
+
+/**
+ * More than one store (two GM clients made one each): the active GM copies what only the others hold into the chosen one (the
+ * lowest id; a district in both keeps the chosen store's list) and deletes the others. Runs in the write queue.
+ */
+export function mergeStores() {
+  if ( !game.user.isGM || !game.users.activeGM?.isSelf || allStores().length < 2 ) return Promise.resolve(false);
+  return queued(async () => {
+    storeId = null;
+    const [keep, ...extra] = allStores();
+    if ( !extra.length ) return false;
+    const have = keep.flags?.[MODULE_ID]?.store ?? {}, upd = {};
+    for ( const x of extra ) for ( const [sid, map] of Object.entries(x.flags?.[MODULE_ID]?.store ?? {}) ) {
+      for ( const [did, list] of Object.entries(map ?? {}) ) {
+        const key = `flags.${MODULE_ID}.store.${sid}.${did}`;
+        if ( Array.isArray(list) && !Array.isArray(have[sid]?.[did]) && !(key in upd) ) upd[key] = list;
+      }
+    }
+    if ( Object.keys(upd).length ) await keep.update(upd);
+    await JournalEntry.deleteDocuments(extra.map((x) => x.id));
+    return true;
+  });
+}
+/** A store journal was created, changed or deleted (main.mjs hooks): choose the store again; merge when there are several. */
+export function onStoreDoc(kind) {
+  if ( kind !== "update" ) storeId = null;
+  if ( kind !== "delete" ) mergeStores().catch((err) => console.warn(`${MODULE_ID} | attribute store merge`, err));
 }
 
 /** The attributes of a district as this user may see them. GM: everything. Player: only what was published. */

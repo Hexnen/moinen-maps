@@ -89,7 +89,15 @@ function clientState(now = sharedNow()) {
 
 function load(scene = canvas.scene) {
   P = M.cleanParams(scene?.flags?.[MODULE_ID]?.[M.FLAG]);
+  loadedFor = scene?.id ?? null;
 }
+/**
+ * The scene whose weather P holds. While the next scene loads (canvasTearDown .. canvasReady) canvas.scene is already that scene
+ * but P is not its weather yet: an edit then (the bar stays clickable, a nudge timer fires) would save one scene's weather into the
+ * other, so edits wait until P is the shown scene's.
+ */
+let loadedFor = null;
+const live = () => !!canvas.scene && loadedFor === canvas.scene.id;
 
 // This page's saves in flight (own-write.mjs): the echo of an earlier save (or another client's save) arriving while a later save of
 // ours is still on its way must not reset P to the scene, which does not hold that later save yet - the next edit would be built on
@@ -151,6 +159,7 @@ export function teardown() {
   wetCache = { t: -1, v: null }; wetSince = null;
   clearInterval(outTimer); outTimer = 0;
   saves.reset();
+  P = M.cleanParams(); loadedFor = null;
 }
 
 function onUpdateScene(scene, changed, options) {
@@ -234,7 +243,7 @@ function syncStorm(st) {
 
 /** The lightning's settings (GM): { on, rate (per minute), power 0..1, near 0..1, bolts }; takes effect a moment ahead on every client. */
 export function setStorm(patch = {}) {
-  if ( !game.user.isGM || !canvas.scene ) return null;
+  if ( !game.user.isGM || !live() ) return null;
   P = M.cleanParams({ ...P, storm: SM.withChange(P.storm ?? null, patch, sharedNow() + M.LEAD_MS) });
   refresh(); tell("params");
   prewarm();
@@ -295,6 +304,7 @@ function syncTornadoes() {
 
 /** A GM edit of the tornado list: the finished ones are dropped, the list cleaned, saved; every client follows the flag. */
 function saveTornadoes(list) {
+  if ( !live() ) return Promise.resolve(false);
   const now = sharedNow(), grid = canvas.grid?.size ?? 100;
   P = M.cleanParams({ ...P, tornadoes: list.filter((T) => !TM.phase(T, now, grid).gone) });
   syncTornadoes(); tell("changed");
@@ -488,7 +498,7 @@ function shelterSoon() {
 /* ---------------------------------------------------------------- edits (GM) */
 
 async function write(upd) {
-  if ( !game.user.isGM || !canvas.scene ) return false;
+  if ( !game.user.isGM || !live() ) return false;
   try { await saves.send(canvas.scene, upd); return true; } catch ( err ) { console.warn(`${MODULE_ID} | weather: could not save`, err); return false; }
 }
 const flagKey = `flags.${MODULE_ID}.${M.FLAG}`;
@@ -500,7 +510,7 @@ function save() { return write(put({}, flagKey, canvas.scene?.flags?.[MODULE_ID]
  * now + the lead). One scene write; every client ramps from the shared clock.
  */
 export function change(chg, { over = M.DEFAULT_DUR, at = null } = {}) {
-  if ( !game.user.isGM || !canvas.scene ) return null;
+  if ( !game.user.isGM || !live() ) return null;
   const now = at ?? sharedNow();
   const { keys, base } = M.withKey(P, chg, now, { dur: Math.max(0, Number(over) || 0), lead: at === null ? M.LEAD_MS : 0 });
   P = M.cleanParams({ ...P, keys, base });
@@ -511,7 +521,7 @@ export function change(chg, { over = M.DEFAULT_DUR, at = null } = {}) {
 
 /** Dry the ground now (GM): the newest started key stays (a running change goes on); the wetness starts again from 0. */
 export function dryNow() {
-  if ( !game.user.isGM || !canvas.scene ) return;
+  if ( !game.user.isGM || !live() ) return;
   const now = Math.round(sharedNow());
   const started = P.keys.filter((k) => k.t <= now), later = P.keys.filter((k) => k.t > now), keep = started[started.length - 1];
   const from = keep ? M.stateAt(P, keep.t) : M.stateAt(P, now);
@@ -524,7 +534,7 @@ export function dryNow() {
 
 /** Layer settings (GM): { on, who, ground: {...}, lens: {...}, seed }. */
 export function setParams(patch) {
-  if ( !game.user.isGM ) return;
+  if ( !game.user.isGM || !live() ) return;
   P = M.cleanParams({ ...P, ...patch, ground: { ...P.ground, ...(patch.ground ?? {}) }, lens: { ...P.lens, ...(patch.lens ?? {}) }, fire: { ...P.fire, ...(patch.fire ?? {}) },
     clouds: { ...P.clouds, ...(patch.clouds ?? {}) } });
   refresh(); tell("params");
@@ -644,8 +654,10 @@ export function registerWeatherSettings() {
 
 export function registerWeather() {
   moduleApi.weather = weatherApi;
-  setWindProvider(() => (P.on && canvas.scene ? M.resolve(P, sharedNow()).wind : null));
-  setVortexProvider(() => (P.on && canvas.scene && P.tornadoes.length ? TM.vortices(P.tornadoes, sharedNow(), canvas.grid?.size ?? 100) : []));
+  // (weather hidden from the players - who "gm" - leaves their fire alone too, as fireWetNow does)
+  const hidden = () => P.who === "gm" && !game.user.isGM;
+  setWindProvider(() => (P.on && canvas.scene && !hidden() ? M.resolve(P, sharedNow()).wind : null));
+  setVortexProvider(() => (P.on && canvas.scene && !hidden() && P.tornadoes.length ? TM.vortices(P.tornadoes, sharedNow(), canvas.grid?.size ?? 100) : []));
   setFireWetProvider(fireWetNow);
   Hooks.once("init", registerWeatherSettings);
   Hooks.on("clientSettingChanged", dropSettings);

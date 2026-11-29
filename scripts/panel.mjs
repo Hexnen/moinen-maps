@@ -399,7 +399,11 @@ void MODULE_ID;
 // switching "players may list districts" on or off mid-session must reach the players at once: the button comes or goes (and the
 // open list closes when it is switched off). (The scene config cache is dropped by config.mjs's own updateScene hook, which runs first.)
 let mayList = null;
-Hooks.on("canvasReady", () => { mayList = game.user?.isGM ? null : playersMayList(); });
+Hooks.on("canvasReady", () => {
+  mayList = game.user?.isGM ? null : playersMayList();
+  // (a list a player opened on the scene before stays open over this one only when this scene lets players list districts)
+  if ( mayList === false && panel?.rendered ) panel.close();
+});
 Hooks.on("updateScene", (scene, changed) => {
   if ( game.user?.isGM || scene.id !== canvas.scene?.id || !changed?.flags?.[MODULE_ID] ) return;
   const may = playersMayList();
