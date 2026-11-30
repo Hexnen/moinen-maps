@@ -153,9 +153,10 @@ function selfCheck(ms, retried = false) {
  * Strokes that seem to have gone, said in the Damage panel and the console (never fixed silently): the published manifest names
  * strokes the scene no longer holds (while there is paint and damage is on, every publish brings the manifest up to date, so a
  * lasting mismatch means strokes were dropped), a browser tab running the module from before layout 3 wrote the scene, or a save
- * dropped strokes nobody undid (Store.SNAPSHOT keeps them).
+ * dropped strokes nobody undid (Store.SNAPSHOT keeps them). GM only (the owner's rule): a player's client neither checks nor logs it.
  */
 function integrity(scene) {
+  if ( !game.user?.isGM ) { status.warning = ""; return; }
   const F = scene?.flags?.[MODULE_ID] ?? {}, f = F[Model.FLAG], warn = [];
   if ( Model.mixedLayout(f, F[Model.OBJS]) ) warn.push(game.i18n.localize("MOINENMAPS.Destr.mixedLayout"));
   const M = S && Store.manifestOf(S), ids = new Set((S?.objects ?? []).map((o) => o.id));
@@ -221,6 +222,7 @@ function onUpdateScene(scene, changed, options, _userId) {
     const F = scene.flags?.[MODULE_ID]?.[Model.FLAG];
     S.baked = F?.baked ?? S.baked; S.entries = Array.isArray(F?.entries) ? F.entries : S.entries;
     Store.baseMain(S, "entries");                    // (read from the scene: the baseline a later save compares with)
+    if ( gm ) integrity(scene);                      // (checked again against the new manifest: a mismatch seen before it arrived, e.g. right after an undo, clears)
     Trace.event("remote-manifest", { base: S.baked?.base ?? null });
     tell("status");
     warmCheck(300);       // (a stroke whose chunk was republished under the same signature: the picture here follows)
