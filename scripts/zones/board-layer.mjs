@@ -327,9 +327,6 @@ export function labelBoxOf(t) {
   return { x, y, w: hw * 2, h: hh * 2, x0: x + s.dx - hw, y0: y + s.dy - hh, x1: x + s.dx + hw, y1: y + s.dy + hh };
 }
 
-/** Take the marks off a token. */
-export const unmarkToken = (t) => markToken(t, null);
-
 /* ---------------------------------------------------------------- lines and the route (one layer above the tokens) */
 
 export class BoardLayer {

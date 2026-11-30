@@ -1,14 +1,14 @@
 import { MODULE_ID, sceneConfig, allPresets, findPinType, typeLabel, pinTypeOf } from "./config.mjs";
 import { NOTE_CAT, categoryOf, hiddenState, setHidden } from "./filter.mjs";
 import { thumb } from "./presets.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
 /**
  * The pin filter: a small draggable legend floating over scenes where pins are on, or a panel in the GM's Pins workspace dock. Pins are grouped by type; a group's eye hides or shows
  * the whole type, its arrow unfolds the list of that type's pins, and each pin can be hidden on its own (or panned to). Client-side only.
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const MARGIN = 8;
 
 let el = null, sig = "", raf = 0;

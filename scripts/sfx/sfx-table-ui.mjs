@@ -11,10 +11,11 @@
 import { MODULE_ID } from "../config.mjs";
 import * as PF from "./sfx-prefs.mjs";
 import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING } from "./sfx-size.mjs";
+import { esc } from "../util/html.mjs";
+import { T as T0 } from "../util/i18n.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
-const T = (k) => game.i18n.localize(`MOINENMAPS.Sfx.${k}`);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const T = (k) => T0(`Sfx.${k}`);
 const get = (k) => { try { return PF.clean(k, game.settings.get(MODULE_ID, k)); } catch { return PF.TABLE[k]?.def; } };
 const isGM = () => !!game.user?.isGM;
 const GROUPS = [["letters", ["sfxLetters", "sfxWordsWorld", "sfxLayer"]], ["size", SIZE_GROUPS.map((g) => SIZE_SETTING[g])]];

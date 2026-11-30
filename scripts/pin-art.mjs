@@ -379,9 +379,6 @@ const GLYPHS = {
   }
 };
 
-/** Every glyph id that has a drawer ("star" is the plain burst). */
-export const GLYPH_IDS = Object.keys(GLYPHS);
-
 const burstCache = new Map();
 /** Canvas of the cream burst for a glyph + variant (rendered once). */
 export function burstCanvas(glyph, variant = 0) {

@@ -18,13 +18,11 @@
  * A piece that is a string is words. Text pieces are cut to the field's length together (the names and the drawing never count).
  */
 
-const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-export const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+import { esc } from "../util/html.mjs";
+export { esc };
 const text = (v, max) => { if ( v == null || v === "" ) return null; const s = String(v).replace(/\s+/g, " ").trim(); return s ? s.slice(0, max) : null; };
 
 export const SIGN_LIMITS = Object.freeze({ pieces: 10, depth: 3, kids: 4, classes: 8, name: 120, n: 8, nodeText: 8 });
-/** the fields of a thing the map draws whose text may come as pieces */
-export const SIGN_FIELDS = Object.freeze(["label", "tip", "hint", "cost", "title", "sub"]);
 const TAGS = new Set(["i", "b", "span"]);
 const CLS_RE = /^[A-Za-z_][A-Za-z0-9_-]{0,47}$/;
 

@@ -2,6 +2,8 @@ import { MODULE_ID } from "../config.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as D from "./director.mjs";
 import { barSpot } from "./core.mjs";
+import { escapeHTML as esc } from "../util/html.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * THE GM'S DIRECTOR BAR: a small strip at the bottom-left of the canvas during play (GMs only, while the director is on). It says what
@@ -10,8 +12,6 @@ import { barSpot } from "./core.mjs";
  * It listens only to the director's hook (no ticker).
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const CSS = `
 #mm-dir-bar { position: fixed; z-index: 31; bottom: 10px; left: 330px; display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px; border-radius: 16px;
   background: rgba(14,12,10,0.86); border: 1px solid rgba(233,196,106,0.35); box-shadow: 0 4px 16px rgba(0,0,0,0.45); color: #ece6da; font-size: 0.78rem; pointer-events: auto; }

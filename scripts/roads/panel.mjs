@@ -5,6 +5,8 @@ import * as Editor from "./editor.mjs";
 import { kindSwatch } from "./art.mjs";
 import * as Graph from "./graph.mjs";
 import { writeControl, isEcho, optFold, keepFolds } from "../workspace/ui.mjs";
+import { escapeHTML as esc } from "../util/html.mjs";
+import { T as T0, F as F0 } from "../util/i18n.mjs";
 
 /**
  * The roads' controls, in three sections that can be mounted into any element: "brush" (the tool, road kind, width, lanes,
@@ -12,9 +14,8 @@ import { writeControl, isEcho, optFold, keepFolds } from "../workspace/ui.mjs";
  * applies at once; the scene is saved a moment later.
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.Roads.${k}`);
-const F = (k, d) => game.i18n.format(`MOINENMAPS.Roads.${k}`, d);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+const T = (k) => T0(`Roads.${k}`);
+const F = (k, d) => F0(`Roads.${k}`, d);
 let uid = 0;
 // which folding groups are open (kept while the controls are drawn again)
 const roadFolds = new Set();

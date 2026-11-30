@@ -10,6 +10,7 @@ import { extendSection } from "../workspace/registry.mjs";
 import { esc, optRange, optSelect, optCheck, optHint, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
 import { FOLLOW, followOf } from "../zones/board-core.mjs";
 import { chipSpot } from "../zones/room.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * COMBAT STAGE (every client; the leader's events and shots are the director's as before: turn, the active combatant's move, its attack,
@@ -32,7 +33,6 @@ import { chipSpot } from "../zones/room.mjs";
  * Idle: hooks only; no ticker, no timer. While the camera is parked away: a keydown listener and the chip (placed again on a 300 ms timer while it shows).
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
 const KEY = "dirStage";
 let setCache = null;
 export const stageSettings = () => (setCache ??= SC.sanitizeStage((() => { try { return game.settings.get(MODULE_ID, KEY); } catch { return null; } })()));

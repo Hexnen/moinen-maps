@@ -6,6 +6,8 @@ import * as Interact from "./interact.mjs";
 import { BoardLayer, markToken, layoutToken, dimToken, shiftLabel, labelBoxOf, followToken, syncLifted } from "./board-layer.mjs";
 import * as Room from "./room.mjs";
 import { cleanSigns, piecesHtml } from "./signs-core.mjs";
+import { esc } from "../util/html.mjs";
+import { t } from "../util/i18n.mjs";
 
 /**
  * Interaction on the map, wired (dev/zones-api.md 25-33): what a combat module shows and senses ON the map instead of in a panel.
@@ -27,13 +29,12 @@ import { cleanSigns, piecesHtml } from "./signs-core.mjs";
  */
 
 const CHANNEL = `module.${MODULE_ID}`;
-const L = (k, d) => (d ? game.i18n.format(`MOINENMAPS.Zones.board.${k}`, d) : game.i18n.localize(`MOINENMAPS.Zones.board.${k}`));
+const L = (k, d) => t(`Zones.board.${k}`, d);
 const me = () => game.user?.id ?? null;
 const sceneId = () => canvas.scene?.id ?? null;
 const isGM = (id) => !!game.users?.get?.(id)?.isGM;
 const gmIds = () => (game.users?.filter?.((u) => u.isGM) ?? []).map((u) => u.id);
 const emit = (msg, recipients = null) => { try { game.socket?.emit(CHANNEL, { t: "board", scene: sceneId(), b: HL.BOOT, ...msg }, ...(recipients ? [{ recipients }] : [])); } catch ( err ) { console.warn(`${MODULE_ID} | zones: socket`, err); } };
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const docOf = (w) => { const id = BC.tokenIdOf(w); return id ? canvas.scene?.tokens?.get(id) ?? null : null; };
 const objOf = (id) => { const t = canvas.scene?.tokens?.get(id)?.object; return t && !t.destroyed ? t : null; };
 const hiddenTok = (id) => canvas.scene?.tokens?.get(id)?.hidden === true;

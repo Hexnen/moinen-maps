@@ -3,6 +3,8 @@ import { pick } from "./interact.mjs";
 import { BORDER_KINDS, ARMOR, FEATURES, TERRAINS, TAGS, FIRE_MAX, FLOORS_MAX } from "./marks.mjs";
 import { WALL_STATES, DOOR_STATES, DOOR_BUILT, ARMOR_MAX, built } from "./borders.mjs";
 import { STATE_KINDS, EDGE_KINDS, NAME_RE } from "./states.mjs";
+import { esc } from "../util/html.mjs";
+import { t } from "../util/i18n.mjs";
 
 /**
  * The right-click menu of the Zones section (GM). A plain HTML popover at the cursor; it closes on Escape, a click elsewhere, a
@@ -22,8 +24,7 @@ import { STATE_KINDS, EDGE_KINDS, NAME_RE } from "./states.mjs";
  */
 
 let el = null, offs = [], page = "features";
-const Z = (k, d) => (d ? game.i18n.format(`MOINENMAPS.Zones.${k}`, d) : game.i18n.localize(`MOINENMAPS.Zones.${k}`));
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const Z = (k, d) => t(`Zones.${k}`, d);
 const api = () => Zones.zonesApi;
 
 export function close() {

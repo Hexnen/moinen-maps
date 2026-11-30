@@ -7,6 +7,7 @@ import { standInShot } from "./standin-core.mjs";
 import { Screen, clientOpts, clientGet } from "./stage.mjs";
 import * as Ov from "./overlay.mjs";
 import { PAGE } from "../own-write.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * THE DIRECTOR (runtime): events -> shots -> every client's screen.
@@ -52,7 +53,6 @@ export async function setOn(on) {
   if ( on ) { const b = Dir.sanitize(setting("director")); if ( b.over.enabled === false ) { delete b.over.enabled; await game.settings.set(MODULE_ID, "director", b); } }
   await game.settings.set(MODULE_ID, "directorOn", !!on);
 }
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
 
 /* ---------------------------------------------------------------- settings */
 

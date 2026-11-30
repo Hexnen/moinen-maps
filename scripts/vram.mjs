@@ -283,7 +283,6 @@ export const lastSample = () => last;
 
 /* ---------------------------------------------------------------- settings, events, api */
 
-export const METER_MODES = ["auto", "always", "warn", "off"];
 export function registerVramSettings() {
   game.settings.register(MODULE_ID, "vramMeter", {
     name: "MOINENMAPS.Setting.vramMeter", hint: "MOINENMAPS.Setting.vramMeterHint", scope: "client", config: true, type: String, default: "auto",

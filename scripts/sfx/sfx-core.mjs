@@ -35,8 +35,6 @@ export const LATE_MS = 700;
     two fifths of the screen width so the destruction it letters and the panels around it stay readable; pre words and satellites
     under a quarter (they are parts of the sound) */
 export const CEIL_K = { main: 0.6, pre: 0.38, sec: 0.38 };
-/** a fire word waiting for its flames to show waits at most this long (a client whose fire never draws: no word) */
-export const GATE_MAX_MS = 6000;
 
 /** FNV-1a of a string -> uint32 (the same everywhere). */
 export function hashStr(s, h = 2166136261) { s = String(s); for ( let i = 0; i < s.length; i++ ) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
@@ -149,7 +147,6 @@ export const engineArea = (r, voice, grid = 100) => Math.max(grid * 0.15, Math.m
 
 /* ---------------------------------------------------------------- what a damage area sounds like */
 
-export const DESTR_TYPES = ["blast", "collapse", "scorch", "flood", "cracks", "gash"];
 export const DESTR_CAUSES = ["none", "fire", "acid", "lightning", "arcane", "impact", "claws", "water", "decay", "frost"];
 const TYPE_VOICE = { blast: "blast", collapse: "cavein", scorch: "scorch", flood: "splash", cracks: "crack", gash: "slash" };
 /** how long each damage type's entry sounds (ms at the destruction's speed 1) */
@@ -617,8 +614,6 @@ export function capWords(words, room) {
 
 /** When an event must be handed to the gathering so that its EARLIEST word (a cave-in's pre word at tPre) is played on time. */
 export const dueAt = (e) => Math.min(e.t, e.tPre ?? e.t) - GATHER_MS;
-/** Is a word too late to play at `now` (its sound, `ms` long, is over)? */
-export const tooLate = (w, now) => now - w.t > Math.max(LATE_MS, (w.ms ?? 0) * 0.6);
 
 /* ---------------------------------------------------------------- placement on this client's screen */
 

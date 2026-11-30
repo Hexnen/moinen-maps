@@ -80,7 +80,6 @@ vec4 bspline(sampler2D t, vec2 u, vec2 sz) {
   float sx = s.x / (s.x + s.y), sy = s.z / (s.z + s.w);
   return mix(mix(texture(t, o.yw), texture(t, o.xw), sx), mix(texture(t, o.yz), texture(t, o.xz), sx), sy);
 }`;
-export const GLSL_BSPLINE = BSP;
 
 /** The smooth show pass of a pass whose cached value is its final colour (the tornado's ground): a B-spline read of the cells. */
 export function showSmooth(v) {
@@ -94,23 +93,6 @@ uniform vec2 uCellSz;
 out vec4 fragColor;
 ${BSP}
 void main() { fragColor = bspline(uCells, ${v} - uCellO, uCellSz); }`;
-}
-
-/** The show pass of a pass with NO footprint filter (one value per cell, e.g. the tornado's ground): a fetch of the cell under the
- * pixel (`v` = the source's cell varying). The cached value is the source's final colour. */
-export function showNearest(v) {
-  return `#version 300 es
-precision highp float;
-precision highp int;
-in vec2 ${v};
-uniform sampler2D uCells;
-uniform vec2 uCellO;
-uniform vec2 uCellN;
-out vec4 fragColor;
-void main() {
-  ivec2 q = clamp(ivec2(floor(${v}) - uCellO), ivec2(0), ivec2(uCellN) - 1);
-  fragColor = texelFetch(uCells, q, 0);
-}`;
 }
 
 const MARGIN = 3;

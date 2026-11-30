@@ -8,3 +8,20 @@ dev/**/*.mp4
 dev/**/*.mov
 dev/**/*.mkv
 dev/**/*.gif
+
+# dev evidence and run output stay local, not in the public repo (cleanup MM-29, 2026-11-30).
+# Scripts and notes in these folders stay tracked: the handoff docs name them as re-runnable tools.
+dev/*-ev/**/*.png
+dev/*-ev/**/*.jpg
+dev/*-ev/**/*.json
+dev/*-ev/**/*.log
+dev/*-ev/**/*.txt
+dev/videos/
+dev/perf/**/*.png
+dev/perf/**/*.jpg
+dev/perf/**/*.json
+dev/perf/**/*.log
+dev/stage-js/out/
+dev/out-*/
+dev/**/*.log
+electron.pid

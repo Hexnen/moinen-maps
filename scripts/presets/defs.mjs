@@ -150,5 +150,3 @@ export const BUILTIN = Object.freeze([
     ]
   }
 ]);
-
-export const builtinIds = () => BUILTIN.map((d) => d.id);

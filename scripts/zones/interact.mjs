@@ -6,6 +6,8 @@ import { pairKey } from "./marks.mjs";
 import * as View from "./view.mjs";
 import * as Room from "./room.mjs";
 import { piecesHtml } from "./signs-core.mjs";
+import { esc } from "../util/html.mjs";
+import { t } from "../util/i18n.mjs";
 
 /**
  * Highlights and zone picking, wired (dev/zones-api.md 17-18): the public calls a combat module makes, the module socket that
@@ -34,7 +36,7 @@ let layer = null, autoId = 0, PICK = null, pickSeq = 0, askSeq = 0;
 /** Picks asked of other users: request id -> { user, resolve, timer }. */
 const ASKED = new Map();
 
-const L = (k, d) => (d ? game.i18n.format(`MOINENMAPS.Zones.${k}`, d) : game.i18n.localize(`MOINENMAPS.Zones.${k}`));
+const L = (k, d) => t(`Zones.${k}`, d);
 const me = () => game.user?.id ?? null;
 const sceneId = () => canvas.scene?.id ?? null;
 const gmIds = () => (game.users?.filter?.((u) => u.isGM) ?? []).map((u) => u.id);
@@ -791,7 +793,6 @@ function endPick(result) {
   p.resolve(result);
 }
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 const GAP = 8;
 /** The interface part an element belongs to, as a box: the piece that sits directly on the page (a bar, a panel), else the element itself. */

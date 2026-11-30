@@ -58,7 +58,6 @@ export const TABLE = {
 export const TABLE_KEYS = Object.keys(TABLE);
 export const MIGRATED_KEY = "sfxTableMigrated", MIGRATION = 1;
 /** the old per-seat (client) keys and the old world switch, read only by the migration */
-export const OLD_CLIENT = { sfxLetters: "sfxLetters", sfxLayer: "sfxLayer", sfxWords: "sfxWordsWorld" };
 export const OLD_WORLD_SWITCH = "sfxLettersWorld";
 export const NOTICE_LS = "moinen-maps.sfxTableNotice";
 

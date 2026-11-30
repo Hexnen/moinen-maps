@@ -1,5 +1,7 @@
 import { MODULE_ID } from "./config.mjs";
 import { LAYERS, WARN, want, onSample, lastSample, sample, registerVramSettings } from "./vram.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T, F } from "./util/i18n.mjs";
 
 /**
  * The VRAM meter: a small draggable card over the canvas, per client (vram.mjs counts, this shows).
@@ -11,9 +13,6 @@ import { LAYERS, WARN, want, onSample, lastSample, sample, registerVramSettings 
  * Samples are taken at idle every 3 s while the card is on screen (2 s open, 5 s while it waits to warn); never per frame.
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const F = (k, d) => game.i18n.format(`MOINENMAPS.${k}`, d);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const MARGIN = 8;
 const ROWS = [...LAYERS, "buffers", "canvas"];
 const GB = 1024 ** 3;

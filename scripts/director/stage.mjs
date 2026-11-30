@@ -4,9 +4,9 @@ import { createFx } from "./screen.mjs";
 
 /**
  * THE SCREEN (the director's one engine for camera and screen effects), the Foundry side. It was the cinematic mode's
- * "CinematicFx"; destruction/cinematic-fx.mjs re-exports it under that name.
+ * "CinematicFx" and keeps that export name.
  *
- * CINEMATIC SCREEN EFFECTS, the Foundry side: the real environment for cinematic-fx-logic.mjs (page overlay under #interface, the canvas
+ * CINEMATIC SCREEN EFFECTS, the Foundry side: the real environment for screen.mjs (page overlay under #interface, the canvas
  * stage, the app ticker, canvas.animatePan, the canvas element for the player's abort input) and this client's own opt-out settings.
  *
  *   CinematicFx.begin(snapshot, { strokes, bounds })   snapshot = the show's frozen settings ({ r } from cinematic-core snapshot(), or the

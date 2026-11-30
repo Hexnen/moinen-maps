@@ -1,4 +1,4 @@
-import { MODULE_ID } from "../config.mjs";
+import { MODULE_ID, dbg } from "../config.mjs";
 import { work, gcPick, packAreaAtlases, packShellAreas } from "./chunks.mjs";
 
 /**
@@ -516,7 +516,7 @@ export async function collectGarbage(sceneId, { grace = 15 * 60000, cap = 400, m
     // the scene's chunk folder (every file), and the module's folder: files of the first format (water-, destruction-, flood-*.png)
     done.push(...await sweep(chunkDir(sceneId), () => true, { grace, cap, max, left }));
     done.push(...await sweep(root(), (name) => /^(water|destruction|flood)-.+\.png$/.test(name), { grace, cap: Infinity, max, left }));
-    if ( done.length ) console.log(`${MODULE_ID} | GC: ${done.length} unused bake file(s) emptied`, done);
+    if ( done.length ) dbg(`GC: ${done.length} unused bake file(s) emptied`, done);
     // more to do: the next batch soon (a minute), or the files still in their grace when it has passed
     if ( left.more ) followGc(sceneId, 60000);
     else if ( Number.isFinite(left.waitUntil) ) followGc(sceneId, Math.max(60000, left.waitUntil - Date.now() + 5000));

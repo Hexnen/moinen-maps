@@ -3,6 +3,7 @@ import * as Model from "./model.mjs";
 import * as Water from "./water.mjs";
 import { activeToolName } from "../tools.mjs";
 import { trackMarkers } from "../workspace/markers.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * Painting the water's masks (GM): three brush tools (still water, river, fall) and an eraser, a ring cursor and a translucent
@@ -14,7 +15,6 @@ export const WATER_TOOLS = { "mm-w-water": "water", "mm-w-river": "river", "mm-w
 const OVERLAY = { water: [47, 134, 214], river: [70, 208, 208], fall: [255, 255, 255] };
 const UNDO_MAX = 12;
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const opt = (k) => game.settings.get(MODULE_ID, k);
 

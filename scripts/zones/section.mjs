@@ -6,6 +6,7 @@ import { presets } from "./presets.mjs";
 import * as Styles from "./styles.mjs";
 import * as Model from "./model.mjs";
 import { playPanel } from "./play-panel.mjs";
+import { t } from "../util/i18n.mjs";
 
 /**
  * Zones as a workspace section (takes over the "zones" placeholder of soon.mjs). Tools: the hand, the pencil, the eraser; actions:
@@ -27,7 +28,7 @@ function watch() {
   });
 }
 
-const Z = (k, d) => (d ? game.i18n.format(`MOINENMAPS.Zones.${k}`, d) : game.i18n.localize(`MOINENMAPS.Zones.${k}`));
+const Z = (k, d) => t(`Zones.${k}`, d);
 
 function statusText() {
   const z = Zones.zones(), S = Zones.state();

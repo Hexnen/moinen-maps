@@ -64,7 +64,6 @@ export function ratioHeight(target, ar) {
   const visible = ar >= target ? 1 : ar / target;
   return clamp(50 * (1 - visible), 0, 30);
 }
-export const RATIOS = { "2.39": 2.39, "1.85": 1.85 };
 
 /**
  * The scene's cinematic block, validated: { v, mode, preview, preset ("custom", a shipped id or a user preset id), over }.

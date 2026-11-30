@@ -1,5 +1,5 @@
 /**
- * CINEMATIC SCREEN EFFECTS, the engine without Foundry (node-testable: dev/cinematic-fx.test.mjs). cinematic-fx.mjs supplies the real
+ * CINEMATIC SCREEN EFFECTS, the engine without Foundry (node-testable: dev/cinematic-fx.test.mjs). director/stage.mjs supplies the real
  * environment (document, canvas stage, ticker, animatePan, client settings); the tests supply a fake one.
  *
  * Elements (each can be off; the master `fx` switch and the client's opt-outs come through cinematic-core effective()):

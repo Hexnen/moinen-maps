@@ -19,11 +19,12 @@ import { api as moduleApi } from "../attrs.mjs";
 import { paintSpace, enlarge, lastLayout } from "./space.mjs";
 import { startAmbience, stopAmbience } from "./orbit-ambience.mjs";
 import { fightSpot, listSpot } from "./orbit-dock.mjs";
+import { esc } from "../util/html.mjs";
+import { t } from "../util/i18n.mjs";
 
 const ART = 6;            // scene pixels per art pixel
 const GRID = 100, COLS = 30, ROWS = 18;
-const T = (k, d) => (d ? game.i18n.format(`MOINENMAPS.Orbit.${k}`, d) : game.i18n.localize(`MOINENMAPS.Orbit.${k}`));
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const T = (k, d) => t(`Orbit.${k}`, d);
 
 /** The world's Orbit scene (null until a GM makes it). */
 export const orbitScene = () => game.scenes?.find((s) => !!s.getFlag(MODULE_ID, "orbit")) ?? null;

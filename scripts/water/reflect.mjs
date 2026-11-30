@@ -19,8 +19,6 @@ export const REFLECT_DEFAULTS = {
   reflectRipple: true, reflectAmp: 30, reflectFreq: 20, reflectSpeed: 1, reflectScan: false, reflectScanValue: 3,
   reflectLength: 100, reflectFade: 5, reflectTint: 3, reflectWho: "all"
 };
-export const REFLECT_KEYS = Object.keys(REFLECT_DEFAULTS);
-export const BLUR_TYPES = ["none", "3x3", "3x3hard", "5x5", "7x7", "9x9", "17x17", "5x3left", "17x3left", "3x17top", "5x5diagback", "5x5diagfwd"];
 
 /** Convolve a canvas in place (premultiplied alpha, so soft edges do not darken). Returns false when the canvas cannot be read. */
 let blurOut = null;

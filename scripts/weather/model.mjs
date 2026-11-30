@@ -40,7 +40,6 @@ export const VERSION = 2;
 export const KEEP_KEYS = 8;
 export const LEAD_MS = 300;             // a change starts this far ahead, so every client starts it on the same frame
 export const DEFAULT_DUR = 20000;       // ms
-export const MIN_DUR = 0;
 
 /** The effects drawn by this build, in draw order. */
 export const EFFECTS = ["rain", "snow", "sand", "dust", "embers", "wind", "clouds"];

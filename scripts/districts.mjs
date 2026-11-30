@@ -18,9 +18,9 @@ import { lightsSync, lightsCfg, lightFieldsHtml, readLightValues, wireLightField
 import { trackMarkers } from "./workspace/markers.mjs";
 import { listOf, updateFor } from "./districts-store.mjs";
 import { labelCfg, ensureFont, buildLabel, labelFieldsHtml, readLabelValues, wireFontPreview, fg, fgGroup, fitDialog, liveBarHtml, wireLiveBar, frameThrottle } from "./labels.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const SC = 10;                 // Clipper works on integers: world px * SC
 const FLAG = "districts";
 const PAINT = "mm-district", ERASE = "mm-district-erase";
@@ -901,9 +901,6 @@ export function onUpdateSceneDistricts(scene, changed) {
 }
 
 export function onCanvasPan() { for ( const v of VIEWS.values() ) { v.applyZoom(); v.checkRes(); } }
-export const _dbg = () => ({ stroke, listeners: !!listeners, layer: !!layer, brush: brushActive(), tool: activeToolName() });
-export const _commit = (s) => commit(s);
-export const _dbg2 = { finish, strokePaths, simplifyRing, fromPath };
 
 /* ------------------------------------------------------------------ API used by the districts panel */
 

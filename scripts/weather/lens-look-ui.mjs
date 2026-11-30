@@ -5,9 +5,9 @@
    table window (mm-sfxt tokens), with the rain's blue as its accent. */
 import { MODULE_ID } from "../config.mjs";
 import { LOOK_KEY, LOOKS, DEFAULT_LOOK, cleanLook, mayWrite } from "./lens-look.mjs";
+import { esc } from "../util/html.mjs";
 
 const I = (k) => game.i18n.localize(`MOINENMAPS.${k}`), LT = (k) => I(`Weather.look.${k}`);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const look = () => { try { return cleanLook(game.settings.get(MODULE_ID, LOOK_KEY)); } catch { return DEFAULT_LOOK; } };
 const cap = () => { try { return String(game.settings.get(MODULE_ID, "weatherLens") ?? "3"); } catch { return "3"; } };
 

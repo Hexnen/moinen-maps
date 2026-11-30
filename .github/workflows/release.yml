@@ -42,7 +42,8 @@ jobs:
           done
 
       - name: Build module.zip
-        run: zip -r module.zip module.json README.md scripts styles lang lib
+        # LETR's node checks (scripts/letters/check*.mjs) are dev-only; they stay in the repo (sync.mjs copies the folder) but not in the zip.
+        run: zip -r module.zip module.json README.md scripts styles lang lib -x 'scripts/letters/check*.mjs'
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2

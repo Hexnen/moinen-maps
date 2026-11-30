@@ -2,7 +2,7 @@ import { MODULE_ID } from "../config.mjs";
 import * as Cin from "./cinematic-core.mjs";
 import { esc, T, optRange, optSelect, optCheck, optHint, optFold, keepFolds, isEcho, writeControl, onSetting, bindSettings } from "../workspace/ui.mjs";
 import { extendSection } from "../workspace/registry.mjs";
-import { CinematicFx, clientOpts } from "./cinematic-fx.mjs";
+import { CinematicFx, clientOpts } from "../director/stage.mjs";
 
 /**
  * The cinematic SETTINGS PANEL: renderCinematicPanel(container, { scene, readOnly, store }) builds it into `container` and returns the

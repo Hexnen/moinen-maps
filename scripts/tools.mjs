@@ -7,10 +7,10 @@ import { registerPresetSettings, currentPinType, refreshToolButton } from "./pre
 import { fg, fgGroup, fitDialog, liveBarHtml, wireLiveBar, frameThrottle } from "./labels.mjs";
 import { GROUP, sections, sectionTool, activeSection } from "./workspace/registry.mjs";
 import { registerWorkspaceSettings, syncWorkspace, workspaceTool, useTool } from "./workspace/shell.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
 const PIN_TOOL = "mm-pin";
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 
 /** The tool in hand in the open workspace section (see workspace/shell.mjs), else "". Tool names are unique across sections. */
 export const activeToolName = () => workspaceTool();

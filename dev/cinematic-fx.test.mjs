@@ -1,8 +1,8 @@
-// Cinematic screen effects (cinematic-fx-logic.mjs) against a FAKE environment:   node dev/cinematic-fx.test.mjs
+// Cinematic screen effects (director/screen.mjs) against a FAKE environment:   node dev/cinematic-fx.test.mjs
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const L = await import(pathToFileURL(path.join(root, "scripts/destruction/cinematic-fx-logic.mjs")).href);
+const L = await import(pathToFileURL(path.join(root, "scripts/director/screen.mjs")).href);
 const C = await import(pathToFileURL(path.join(root, "scripts/destruction/cinematic-core.mjs")).href);
 let n = 0;
 const ok = (c, m) => { if ( !c ) { console.error(`FAIL ${m}`); process.exit(1); } n++; };

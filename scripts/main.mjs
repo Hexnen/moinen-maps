@@ -33,6 +33,7 @@ import { registerSmoothView } from "./view-smooth.mjs";
 import { registerWarmup } from "./warmup.mjs";
 import { registerLoadWarm } from "./load-warm.mjs";
 import { registerArrival } from "./arrival.mjs";
+import "./debug-api.mjs";   // the console debug handles gathered as api.debug (token drops, token fx, director sources, lights)
 registerRoads();   // roads and their traffic register their own hooks (scripts/roads)
 registerZones();   // zones drawn with a pencil, movement counted in zones (scripts/zones)
 registerOrbit();   // the shared Orbit scene: tokens thrown to orbit from any map, the strip of who is up there (scripts/zones/orbit.mjs)

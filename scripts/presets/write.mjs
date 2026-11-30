@@ -8,6 +8,7 @@ import { prepare as firePrepare } from "../fire/fire.mjs";
 import * as R from "./runtime-core.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { wetOf } from "./gun-fx.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * DESTRUCTION PRESETS, the GM's writer (P1 / P6 of dev/presets-design.md): one firing = the plan of core.mjs written into the layers
@@ -36,7 +37,6 @@ export const FLAG = "presetFirings";
 const undoStack = [], redoStack = [];
 const STACK_MAX = 50;
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
 
 /** The world a firing is expanded in. */
 export function envOf(scene = canvas.scene) {

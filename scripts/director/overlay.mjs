@@ -1,5 +1,6 @@
 import { edgeSpot, safeBox, topEdge } from "./core.mjs";
 import { restyle } from "./screen.mjs";
+import { escapeHTML as esc } from "../util/html.mjs";
 
 /**
  * DIRECTOR OVERLAYS (DOM, this client only): the caption of a take-over (a film lower third over the bottom letterbox bar), and the soft
@@ -56,7 +57,6 @@ const CHEVRON = `<svg class="mm-dir-chev" viewBox="0 0 80 80" aria-hidden="true"
 
 let root = null, panHook = null;
 const marks = new Set();
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 
 function host() {
   ensureStyle();

@@ -8,6 +8,7 @@ import { safeRect, freeRect, hitAt, hitsFresh, sliced } from "./overlay.mjs";
 import { restyle } from "./screen.mjs";
 import { extendSection } from "../workspace/registry.mjs";
 import { esc, optRange, optSelect, optCheck, optHint, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
+import { T, F } from "../util/i18n.mjs";
 
 /**
  * DIRECTOR SOURCE: TOKEN MOVEMENT AND COMBAT TURNS.
@@ -26,8 +27,6 @@ import { esc, optRange, optSelect, optCheck, optHint, isEcho, writeControl, onWo
  * Idle: no ticker listener, no timer; one ticker listener only while a follow take-over plays.
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const F = (k, data) => game.i18n.format(`MOINENMAPS.${k}`, data);
 const grid = () => canvas?.dimensions?.size ?? canvas?.grid?.size ?? 100;
 const live = () => !killed() && isOn() && canvas?.ready && isLeader();
 const KEY = "dirMove";

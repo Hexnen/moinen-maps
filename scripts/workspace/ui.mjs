@@ -1,12 +1,14 @@
 import { MODULE_ID } from "../config.mjs";
+import { escapeHTML as esc } from "../util/html.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * Small building blocks for options bars and dock panels: labelled controls bound to client settings, and a subscription to setting
  * changes so a control follows a value changed elsewhere (the [ ] keys, another panel, the module settings).
  */
+export { esc };
 
-export const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
-export const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
+export { T };
 export const setting = (k) => { try { return game.settings.get(MODULE_ID, k); } catch { return undefined; } };
 export const store = (k, v) => game.settings.set(MODULE_ID, k, v);
 

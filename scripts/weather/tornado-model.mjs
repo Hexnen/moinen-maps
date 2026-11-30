@@ -172,7 +172,6 @@ export function distAt(T, e, grid) {
 
 /** The wander offset (scene px) at elapsed seconds e. */
 const wPh = (s, k) => ((s * (k + 3) * 2654435761) >>> 0) / 4294967296 * 6.2832;
-export function wanderAt(T, e, grid) { return wanderInto(T, e, grid, [0, 0]); }
 function wanderInto(T, e, grid, out) {
   const w = T.wander * grid, s = T.seed;
   out[0] = w * (0.6 * Math.sin(0.41 * e + wPh(s, 1)) + 0.3 * Math.sin(1.07 * e + wPh(s, 2)) + 0.1 * Math.sin(2.31 * e + wPh(s, 3)));

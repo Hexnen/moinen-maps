@@ -40,9 +40,6 @@ const bakeQueue = [];           // strips to bake ahead (during a firing's lead-
 let softBox = null, softPool = [], softTex = null;
 const F = A.newFrame();
 
-/** Records with gun accents (what this layer draws). */
-export const gunItems = (rec) => (rec?.pending?.accent ?? []).filter((a) => a && (a.kind === "tracer" || a.kind === "hitFx" || a.kind === "muzzle"));
-
 export function take(rec) {
   const items = A.itemsOf(rec);
   if ( !items.length || reducedMotion() ) return;

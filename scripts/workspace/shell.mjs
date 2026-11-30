@@ -2,6 +2,8 @@ import { MODULE_ID } from "../config.mjs";
 import { GROUP, activeSection, sectionById, sectionTool } from "./registry.mjs";
 import { registerMarkerSettings, markerOpacity, previewMarkerOpacity, setMarkerOpacity, onMarkers } from "./markers.mjs";
 import { isEcho, writeControl } from "./ui.mjs";
+import { escapeHTML as esc } from "../util/html.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * The workspace on screen while one of our sections is picked in the second column of the scene controls (GM only):
@@ -15,9 +17,7 @@ import { isEcho, writeControl } from "./ui.mjs";
  * remembered per user.
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
 const L = (k) => game.i18n.localize(k);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const GAP = 12;
 /** Widgets of other modules that sit in the dock's corner, left of the sidebar (the Invincible challenge tracker). */
 const AVOID = ["#invincible-challenges"];

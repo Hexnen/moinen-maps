@@ -15,7 +15,7 @@ import * as Cin from "./cinematic-core.mjs";
  *    all a later load needs. If every GM leaves, the clients complete the show from the record; a GM who comes back settles what is left.
  *  - TOKENS carried by a staged stroke stay where they are until the stroke plays (tokens/carry.mjs: the carry runs with the entry; the
  *    real move is made at its end by ONE GM client). Undo of a staged stroke needs no token move (it never moved).
- *  - screen effects: `CinematicFx` (cinematic-fx.mjs, optional: when the file is missing everything below still works).
+ *  - screen effects: `CinematicFx` (director/stage.mjs, loaded lazily, optional: when the file is missing everything below still works).
  *  - kill switch: CONFIG.moinenMaps.noCinematic = true: the mode is ignored, nothing is staged, everything on screen at once.
  */
 export const HOOK = "moinenMapsCinematic";
@@ -51,7 +51,6 @@ export const blocksComposite = () => gm() && !killed() && previewOn() && stagedC
 export const showing = () => !!run && !run.ended;
 /** A show is on screen here (its strokes, or the effects' hold, camera return and bars out): work that can wait (a rim light by day) waits. */
 export const onScreen = () => showing() || !!Fx?.active;
-export const currentShow = () => run?.show ?? null;
 export const status = () => ({ mode: modeOf(), preview: P().preview, staged: stagedCount(), showing: showing(), showId: run?.show?.id ?? null, killed: killed(),
   scheduled: [...scheduled], revealed: [...revealed], fx: !!Fx });
 
@@ -62,7 +61,7 @@ export function bind(h) { host = h; }
 async function loadFx() {
   if ( fxTried ) return Fx;
   fxTried = true;
-  try { const m = await import("./cinematic-fx.mjs"); Fx = m.CinematicFx ?? m.default ?? null; }
+  try { const m = await import("../director/stage.mjs"); Fx = m.CinematicFx ?? m.default ?? null; }
   catch ( err ) { Fx = null; if ( !String(err?.message ?? err).match(/Failed to fetch|import|not found|Cannot find|404/i) ) console.warn(`${MODULE_ID} | cinematic: effects unavailable`, err); }
   return Fx;
 }

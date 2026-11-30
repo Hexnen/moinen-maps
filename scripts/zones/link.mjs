@@ -8,7 +8,6 @@
  */
 
 export const LEVEL_INTENSITY = [0, 6, 8, 10];
-export const intensityLevel = (i) => (i <= 6 ? 1 : i <= 8 ? 2 : 3);
 const SHARE = 0.25, FIRE_SHARE = 0.05;
 /** The x where each edge of ring `p` crosses the row y (the same test and formula as inRing), ascending. */
 function rowCrossings(p, y, out) {

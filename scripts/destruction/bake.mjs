@@ -208,12 +208,6 @@ export async function runBakePool(jobs, getMap, { n = 4, onDone = null, onProgre
   if ( error ) throw error;
 }
 
-/** RGBA -> PNG bytes, in the worker. */
-export function encodeInWorker(w, h, data) {
-  const copy = new Uint8ClampedArray(data);
-  return call({ kind: "encode", w, h, data: copy }, [copy.buffer]);
-}
-
 /** Let the worker go: every pending call is rejected and its watchdog cleared (an old watchdog must never kill a newer worker). */
 export function disposeBaker() {
   worker?.terminate(); worker = null; workerMap = ""; clearTimeout(idleTimer);

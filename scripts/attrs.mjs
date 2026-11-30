@@ -13,11 +13,11 @@ import { MODULE_ID, sceneConfig } from "./config.mjs";
 import { addDeletion } from "./flag-diff.mjs";
 import { listOf, patchFor } from "./districts-store.mjs";
 import { labelCfg } from "./labels.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
 const FLAG = "districts";
 export const HOOK = "moinenMaps.districtAttrChanged";
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const norm = (s) => String(s ?? "").trim();
 const sameName = (a, b) => norm(a).toLocaleLowerCase() === norm(b).toLocaleLowerCase();
 const toNum = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v))) ? null : Number(v);
@@ -35,7 +35,6 @@ export function fmt(v) {
 let storeId = null;
 const isStoreDoc = (j) => j?.flags?.[MODULE_ID]?.isStore === true;
 export const isStore = isStoreDoc;
-export const resetStore = () => { storeId = null; };
 // (two GM clients may each make a store at the same moment: every client takes the same one, the lowest id, and the active GM
 // merges the others into it - mergeStores)
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

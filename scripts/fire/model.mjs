@@ -1138,8 +1138,6 @@ export function lightsOf(items, geo, P, { bin = 3, max = 24, gap = 1, samples = 
   return lightsMerge(cl, geo, P, B, G, max, samples);
 }
 
-/** A12c: the light bin sizes lightsOf uses for `geo` (default bin): "B:SB" - the key of a field's precomputed clusters. */
-export function lightBinKey(geo, bin = 3) { return `${Math.max(2, Math.round(bin * geo.grid / geo.ap))}:${Math.max(1, Math.round(geo.grid / geo.ap))}`; }
 /** A12c: one area's light clusters (lightsOf's first pass), for the field worker: { key, bins } (plain objects, cloned to the page). */
 export function lightBins(area, field, geo, bin = 3) {
   const B = Math.max(2, Math.round(bin * geo.grid / geo.ap)), SB = Math.max(1, Math.round(geo.grid / geo.ap)), cl = [];

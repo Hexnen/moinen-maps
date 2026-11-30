@@ -11,7 +11,8 @@
  * More presets (other Year Zero games) register with registerPreset(); the scene stores the preset's id.
  */
 
-const L = (k, d) => (d ? game.i18n.format(`MOINENMAPS.Zones.${k}`, d) : game.i18n.localize(`MOINENMAPS.Zones.${k}`));
+import { t } from "../util/i18n.mjs";
+const L = (k, d) => t(`Zones.${k}`, d);
 
 /** "1 zone", "3 zones" - with the language's plural forms (Polish: 1 strefa, 3 strefy, 5 stref). */
 export function zonesText(n) {

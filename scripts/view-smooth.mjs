@@ -223,8 +223,9 @@ export function registerSmoothView() {
   Hooks.on("canvasInit", () => { zoomStop(); applyPacing(); });
   Hooks.on("canvasReady", () => {
     applyPacing();
-    // once the display rate is known: what the pacing gives, in the console
-    setTimeout(() => { const i = pacingInfo(); if ( i.hz ) console.log(`moinen-maps | frame pacing ${describe(i)}`); }, 2000);
+    // once the display rate is known: what the pacing gives, in the console with the module's debug switch on (config.mjs is loaded
+    // lazily: this file stays importable in node without Foundry's Hooks)
+    setTimeout(() => { const i = pacingInfo(); if ( i.hz ) import("./config.mjs").then(({ dbg }) => dbg(`frame pacing ${describe(i)}`)); }, 2000);
   });
   // api.view.pacing() / api.view.zoom() (after main.mjs has set the api object at ready)
   Hooks.once("ready", () => setTimeout(() => { const m = game.modules.get(MODULE_ID); if ( m ) { m.api ??= {}; m.api.view = { pacing: pacingInfo, zoom: zoomInfo }; } }, 0));

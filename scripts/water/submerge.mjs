@@ -12,7 +12,6 @@ import { wetAt, anyWet } from "./wet.mjs";
  */
 
 export const SUBMERGE_DEFAULTS = { submergeOn: true, submergeStrength: 6, submergeDepth: 10, submergeBubbles: true, submergeWho: "all" };
-export const SUBMERGE_KEYS = Object.keys(SUBMERGE_DEFAULTS);
 
 const STEP_MS = 90;
 const REDUCED = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");

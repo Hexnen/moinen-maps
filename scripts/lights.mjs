@@ -20,9 +20,9 @@
 import { MODULE_ID, sceneConfig, reducedMotion, LIGHT_DEFAULTS } from "./config.mjs";
 import { fg } from "./labels.mjs";
 import { perfLow } from "./perf-mode.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const TAU = Math.PI * 2;

@@ -8,6 +8,8 @@ import { restyle } from "./screen.mjs";
 import { HOOK, R, gmState, myMode, killed, isOn, busy, holds, cameraHeld, typing, escTaken } from "./director.mjs";
 import { isOrbit } from "../zones/orbit.mjs";
 import * as Reveal from "../net/reveal.mjs";
+import { escapeHTML as esc } from "../util/html.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * DIRECTOR SOURCE: SCENE TRANSITIONS (each client on its own; no socket, no leader). See scene-core.mjs for the idea.
@@ -32,10 +34,8 @@ import * as Reveal from "../net/reveal.mjs";
 
 const SKEY = "dirArrival", FLAG = "dirScene", LAST = "mm-dir-last-scene";
 const setting = (k) => { try { return game.settings.get(MODULE_ID, k); } catch { return undefined; } };
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
 export const settings = () => SC.cleanSettings(setting(SKEY));
 const grid = () => canvas?.dimensions?.size ?? 100;
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const PAN_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Numpad8", "Numpad2", "Numpad4", "Numpad6"]);
 
 function registerSettings() {

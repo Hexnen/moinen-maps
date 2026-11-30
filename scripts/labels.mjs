@@ -5,9 +5,9 @@
  * Only fonts that already exist in Foundry (CONFIG.fontDefinitions, user-added fonts) are offered here; nothing is bundled or downloaded.
  */
 import { sceneConfig, osReducedMotion } from "./config.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const BASE = 64;                       // labels are rendered large and scaled down, so they stay sharp when zooming in
 const INK = "#15110f", CREAM = "#fff3e2";
 

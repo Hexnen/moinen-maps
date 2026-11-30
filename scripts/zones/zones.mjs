@@ -23,6 +23,7 @@ import { interactApi, registerInteract } from "./interact.mjs";
 import { boardApi, registerBoard, flashToken } from "./board.mjs";
 import { methodOf, byHandOf } from "./room.mjs";
 import { saveGate } from "../own-write.mjs";
+import { esc } from "../util/html.mjs";
 
 /**
  * Zones of the open scene. The GM draws loose pencil lines (scripts/zones/editor.mjs); every area the lines close off is a zone
@@ -878,7 +879,6 @@ export function hasLifeSupport(actor) {
   const n = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
   return !!actor?.items?.some((i) => ["lifesupport", "podtrzymywaniezycia"].some((w) => n(i.name).startsWith(w)));
 }
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /** A small tag on a token that is not on the ground (only where the zones show). */
 function altBadge(t) {

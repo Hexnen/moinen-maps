@@ -10,6 +10,8 @@ import { REFLECT_DEFAULTS } from "./reflect.mjs";
 import { SUBMERGE_DEFAULTS } from "./submerge.mjs";
 import { useTool } from "../workspace/shell.mjs";
 import { writeControl, isEcho, optFold, keepFolds } from "../workspace/ui.mjs";
+import { escapeHTML as esc } from "../util/html.mjs";
+import { T } from "../util/i18n.mjs";
 
 /**
  * The water settings: every setting of the engine, on six tabs (Look, Water, River, Fall, Rods, Output), applied live
@@ -17,9 +19,7 @@ import { writeControl, isEcho, optFold, keepFolds } from "../workspace/ui.mjs";
  * Shown as a panel of the Water workspace dock (it used to be a window of its own).
  */
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
 const has = (k) => game.i18n.has(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const label = (key) => has(`Water.f.${key}`) ? T(`Water.f.${key}`) : key;
 const hint = (key) => has(`Water.h.${key}`) ? T(`Water.h.${key}`) : "";
 const hexOf = (c) => `#${String(c).replace("#", "")}`;

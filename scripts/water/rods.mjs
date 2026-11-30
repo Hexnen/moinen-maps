@@ -143,8 +143,6 @@ const worldPoint = (ev) => canvas.canvasCoordinatesFromClient({ x: ev.clientX, y
 /** A screen distance in art pixels. */
 const artPx = (screenPx) => screenPx / zoom() / S().px;
 
-export const selectedRod = () => selected;
-
 function commit(list, { snapshot = true } = {}) {
   if ( snapshot ) undo.push(clone(rods())), undo.length > UNDO_MAX && undo.shift();
   attach(list);

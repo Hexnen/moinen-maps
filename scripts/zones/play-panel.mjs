@@ -2,6 +2,7 @@ import { esc } from "../workspace/ui.mjs";
 import * as Zones from "./zones.mjs";
 import { playOf } from "./borders.mjs";
 import { told, KIND_ICON, kindName, brief, atName, spotName, edgeKindName } from "./menu.mjs";
+import { t } from "../util/i18n.mjs";
 
 /**
  * The "In play" panel of the Zones dock (GM): everything that happened on this map during play and stays until somebody takes it
@@ -11,7 +12,7 @@ import { told, KIND_ICON, kindName, brief, atName, spotName, edgeKindName } from
  * and is told whose the changes are.
  */
 
-const Z = (k, d) => (d ? game.i18n.format(`MOINENMAPS.Zones.${k}`, d) : game.i18n.localize(`MOINENMAPS.Zones.${k}`));
+const Z = (k, d) => t(`Zones.${k}`, d);
 const HOVER = "mm-ui.play";
 
 export function playPanel(host) {

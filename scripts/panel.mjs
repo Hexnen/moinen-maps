@@ -8,9 +8,9 @@ import { swatchesHtml, wireSwatches } from "./tools.mjs";
 import { fitDialog, liveBarHtml, wireLiveBar, frameThrottle } from "./labels.mjs";
 import { attrsOf, setAttrById, stepAttrById, totals, fmt } from "./attrs.mjs";
 import { setDraft, clearDraft, listDistricts, saveDistricts, panToDistrict, pulseDistrict, previewHover, openEditor, setLocalHidden, isLocalHidden } from "./districts.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const { ApplicationV2 } = foundry.applications.api;
 
 let UID = 0;

@@ -3,6 +3,8 @@ import { compositePin } from "./pin-art.mjs";
 import { refreshPins } from "./pin.mjs";
 import { fg } from "./labels.mjs";
 import { useTool } from "./workspace/shell.mjs";
+import { escapeHTML as esc } from "./util/html.mjs";
+import { T } from "./util/i18n.mjs";
 
 /**
  * Pin presets: the palette (a docked panel holding one preset's pins) and the preset manager (a docked panel to create / edit /
@@ -10,8 +12,6 @@ import { useTool } from "./workspace/shell.mjs";
  */
 
 const TOOL = "mm-pin";
-const T = (k) => game.i18n.localize(`MOINENMAPS.${k}`);
-const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const get = (k) => { try { return game.settings.get(MODULE_ID, k); } catch { return ""; } };
 
 export function registerPresetSettings() {
