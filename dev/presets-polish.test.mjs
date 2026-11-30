@@ -6,6 +6,7 @@
 //      shiver showed the crater's ring before the blast reached it); the GPU piece shader's divisor stays > 0
 //   D. no night rims at all (owner's decision 2026-11-29; was: cause-fx addRim, a mottled inside lift and a light-facing lip band):
 //      nothing in the destruction layer makes, files or shows one; the glowing causes keep their lights
+import { readSrc } from "./src-family.mjs";
 import * as C from "../scripts/presets/core.mjs";
 import { BUILTIN } from "../scripts/presets/defs.mjs";
 import { readFileSync } from "node:fs";
@@ -49,7 +50,7 @@ ok(layer("grenade", "crater").cause === "fire", "grenade crater is charred (caus
 /* D */
 {
   const src = readFileSync(new URL("../scripts/destruction/cause-fx.mjs", import.meta.url), "utf8");
-  const rd = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const rd = (p) => readSrc(p);
   const all = [src, ...["destruction/display.mjs", "destruction/destruction.mjs", "net/stream.mjs", "net/chunks.mjs", "net/preload.mjs"].map((p) => rd(`../scripts/${p}`))].join("\n");
   ok(!/addRim|setRim|rimTexture|rimSlice|rimQueue|rimArgs|g\.rim\b|rimK|gunPocks|RimStore|rim-job|rimsOf/.test(all), "no night rim: nothing makes, files or shows one");
   ok(/g\.light = \{ bloom, pool, tex/.test(src) && /lt\.bloom\.alpha = /.test(src), "the glowing causes keep their light pool and bloom");

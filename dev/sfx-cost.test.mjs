@@ -5,13 +5,14 @@
 //   SOURCE   sfx.mjs burnRooms builds that list (the walk over up to UI_VISIT page elements, uiBoxes) only once a run has a spot in
 //            view: measured live 2026-11-16 (lane 5, GM 1600x900 and a player 1280x720) the walk took 6-14 ms once a second for as
 //            long as any fire burned on the scene - also with the lettering off and with every seat looking elsewhere
+import { srcOf, fnSrc } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as SEAT from "../scripts/sfx/sfx-seat.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SRC = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
+const SRC = srcOf("scripts/sfx/sfx.mjs");
 let n = 0; const failed = [];
 const ok = (c, m) => { if ( c ) n++; else failed.push(m); };
 
@@ -32,7 +33,7 @@ const lazy = () => { let h = null; return { ...base, hard: { [Symbol.iterator]()
 ok(JSON.stringify(SEAT.burnRoom(spots, { ...base, hard })) === JSON.stringify(SEAT.burnRoom(spots, lazy())) && built === 1, "ROOM the same layout whether the panels list is built ahead or on first need");
 
 /* SOURCE */
-const fn = SRC.slice(SRC.indexOf("function burnRooms(want) {"), SRC.indexOf("function capK(")  /* MAPBURN2: restated - the run clock is gone with the runs; the slice still ends after burnRooms */);
+const fn = fnSrc("scripts/sfx/sfx.mjs", "burnRooms");
 ok(fn.length > 500 && (fn.match(/uiBoxes\(\)/g) ?? []).length === 1 && /if \( on\.length \) hard \?\?= \[\.\.\.uiBoxes\(\), \.\.\.pinBoxes\(v0\), \.\.\.tokenBoxes\(v0\)\];/.test(fn),
   "SOURCE burnRooms walks this seat's panels only once a run has a spot in this view");
 ok(/SEAT\.burnRoom\(on\.map\(\(i\) => p\.at\(i, now\)\), \{ k, kMin, below, v, hard: hard \?\? \[\], soft, taken, maxShift, motion \}\)/.test(fn), "SOURCE the run's layout gets the same lists as before");

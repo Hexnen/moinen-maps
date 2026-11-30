@@ -1,6 +1,7 @@
 // EFFECTS2: the Superhero plough, the rain's lightning, Detonate and words sized by rank (scripts/sfx/sfx-events.mjs, the meteor's
 // page in sfx-page.mjs, the wiring in sfx.mjs / display.mjs / destruction.mjs). Each group fails on the build before EFFECTS2 (no
 // sfx-events.mjs: the import fails; the meteor's one-ride descent; no bus hook) and names what it holds.
+import { readSrc } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as E from "../scripts/sfx/sfx-events.mjs";
@@ -18,7 +19,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
 const failed = [];
 const group = (id, fn) => { try { fn(); } catch ( err ) { failed.push(`${id}: ${String(err?.message ?? err).split(/\r?\n/)[0]}`); } };
 const V = createVocab(), KINDS = new Set(V.list("en").map((k) => k.id));
-const src = (f) => fs.readFileSync(new URL(`../scripts/${f}`, import.meta.url), "utf8");
+const src = (f) => readSrc(f);
 
 // a plough: the carrier runs 1600 ms to the right; three tokens join the pile one after another
 const hit = (id, t0, x0) => ({ id, t0, p: [x0, 500, t0, x0 + 200, 500, t0 + 400, x0 + 600, 500, 1600] });

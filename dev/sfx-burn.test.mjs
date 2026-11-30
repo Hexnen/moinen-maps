@@ -19,6 +19,7 @@
 //           never holds two fire words at once (a reference view: two), where MAPBURN2's rule held three and more; hisses of one
 //           area are STAGE.quiet apart; every event word at the lines' size class; deep inside a fire no word
 //   SOURCE  the runtime letters lines (no run), bounded and seated as above
+import { srcOf, section } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,7 +29,7 @@ import * as C from "../scripts/sfx/sfx-core.mjs";
 import * as EV from "../scripts/sfx/sfx-events.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SRC = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8"), CORE = fs.readFileSync(path.join(root, "scripts/sfx/sfx-core.mjs"), "utf8");
+const SRC = srcOf("scripts/sfx/sfx.mjs"), CORE = fs.readFileSync(path.join(root, "scripts/sfx/sfx-core.mjs"), "utf8");
 let n = 0; const failed = [];
 const ok = (c, m) => { if ( c ) { n++; if ( process.env.BURN_VERBOSE ) console.log("  ok", m); } else failed.push(m); };
 
@@ -243,7 +244,7 @@ for ( const [id, lv] of HEATS ) {
 
 /* SOURCE */
 {
-  const burn = SRC.slice(SRC.indexOf("- a burning fire's sound: its lines */"), SRC.indexOf("- this client's screen */"));
+  const burn = section("scripts/sfx/sfx.mjs", "- a burning fire's sound: its lines */", "- this client's screen */");
   ok(burn.length > 3000 && !/L\.sustain\(/.test(burn) && /const h = L\.play\(call\.text, call\.opts\);/.test(burn), "SOURCE a burning fire is lettered line by line (L.play), not as a run");
   ok(/const id = `\$\{a\.id\}\|\$\{sl\.turn\}`; if \( spoken\.has\(id\) \) continue;/.test(burn) && /if \( a\.colour !== sl\.colour \) continue;/.test(burn), "SOURCE an area speaks once a turn, in its colour's slot");
   ok(/startAt: toPerf\(line\.t0\)/.test(burn) && /if \( now >= line\.t0 \+ ph\.ms \* BURN\.LINE\.join \) return note/.test(burn), "SOURCE a line begins on its shared instant; a seat too late for it leaves it out");
@@ -254,7 +255,7 @@ for ( const [id, lv] of HEATS ) {
     "SOURCE a spot deep in a fire is not lettered; a seat's own shift is held to the rim's cover (else the line is left out there)");
   ok(/const ev = BURN\.lineYields\(stageSpoken\(\), acx, acy, line\.t0\);\s+if \( ev \) return note\(\{ out: "stage", by: ev\.key \}\);/.test(burn), "SOURCE a line asks the stage before any seat rule");
   ok(/stopAt\(h, line\.t0 \+ BURN\.LINE\.slot - BURN\.LINE\.exit\);/.test(burn) && /linesUp\.push\(up\);/.test(burn), "SOURCE a line is sent off before its slot ends and is known to the stage while up");
-  const stage = SRC.slice(SRC.indexOf("- MAPBURN3: the one stage of every fire word */"), SRC.indexOf("- a burning fire's sound: its lines */"));
+  const stage = section("scripts/sfx/sfx.mjs", "- MAPBURN3: the one stage of every fire word */", "- a burning fire's sound: its lines */");
   ok(stage.length > 2000 && /BURN\.stageSilent\(\[\.\.\.fireStage\.values\(\)\]\.filter\(\(o\) => o\.spoke\), c\)/.test(stage) && /stopAt\(l\.h, c\.t - BURN\.STAGE\.clear\)/.test(stage), "SOURCE one stage: an event asks it once, a line up there leaves before the word lands");
   ok(/if \( !stageAsk\(\{ key: e\.key, type, t: ts, x: q\.x, y: q\.y, ms: e\.ms \}\) \) continue;/.test(SRC) && /const FIRE_EVENT = \{ fire: "catch", flare: "flare", out: "out", douse: "douse" \};/.test(SRC), "SOURCE the fire layer's catch, flare, out and douse ask the stage");
   ok(/if \( !stageAsk\(\{ key: `steam\|\$\{s\.t\}\|\$\{pl\.key\}`, type: "steam"/.test(SRC) && /const w = rimEvent\(w0, pl\.st, pl\.group\);/.test(SRC), "SOURCE the rain's hiss stands at the rim and asks the stage");

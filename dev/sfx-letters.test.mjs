@@ -10,6 +10,7 @@
 //  E. placement: off tokens and other words, satellites dropped before they overlap, inside the view, off-screen not played;
 //  F. determinism (the same everywhere) and variety;
 //  G. wiring pins: display.enter calls the bus, fire.mjs tells the bus what shows, main.mjs registers, settings in both languages.
+import { srcOf } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as C from "../scripts/sfx/sfx-core.mjs";
@@ -166,7 +167,7 @@ for ( const l of ["en", "pl"] ) {
   for ( const k of ["set", "setHint", "all", "big", "off", "wordsAuto", "wordsEn", "wordsPl", "layer", "layerHint", "layers.ground", "layers.tokens", "layers.weather", "layers.overlay", "layers.top"] ) ok(typeof j[`MOINENMAPS.Sfx.${k}`] === "string", `${l} MOINENMAPS.Sfx.${k}`);
 }
 // (MAPSFXSEAT: the runtime is sfx.mjs + its table planning sfx-table.mjs, split out so two simulated seats can run it: dev/sfx-seat.test.mjs)
-const sfx = fs.readFileSync(new URL("../scripts/sfx/sfx.mjs", import.meta.url), "utf8") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
+const sfx = srcOf("scripts/sfx/sfx.mjs") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
 // (GMALLMAPS: the layer ids live in the pure sfx-prefs.mjs, sfx.mjs re-exports them; the setting is the table's now)
 const PREFS = fs.readFileSync(new URL("../scripts/sfx/sfx-prefs.mjs", import.meta.url), "utf8");
 ok(/LAYER_IDS = \["ground", "tokens", "weather", "overlay", "top"\]/.test(PREFS) && /export const LAYER_IDS = PF\.LAYER_IDS;/.test(sfx) && sfx.includes('register(MODULE_ID, "sfxLayer"') && /\.\.\.layerOpts\(\)/.test(sfx), "the display layer is a setting over the engine's world layers, passed with every word");

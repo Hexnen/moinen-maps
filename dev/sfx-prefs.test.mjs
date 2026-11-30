@@ -11,6 +11,7 @@
 //   MIGRATE   the GM's own old client values become the table's once (the old switch "for everyone" off wins; a world value already
 //             there is kept; defaults write nothing; the marker stops a second run; a player's old values are never taken)
 //   PURE      sfx-prefs: clean, tableOf, shareOf against the rule before GMALLMAPS
+import { srcOf } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -248,7 +249,7 @@ await group("MIXED", async () => {
   ok(stored() === "auto" && new Set([status(a).lang, status(b).lang, status(g2).lang]).size === 1, "'game language' stored with no active GM: still one set on every seat");
   ok(on(a, () => a.sfx.tableNow().lang) === on(b, () => b.sfx.tableNow().lang), "and the window's table (api.sfx.prefs) says the same on both");
   // the source: no seat's language in the runtime's resolution; the window offers the two sets only and its Defaults write nothing
-  const sfx = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8"), uiSrc = fs.readFileSync(path.join(root, "scripts/sfx/sfx-table-ui.mjs"), "utf8");
+  const sfx = srcOf("scripts/sfx/sfx.mjs"), uiSrc = fs.readFileSync(path.join(root, "scripts/sfx/sfx-table-ui.mjs"), "utf8");
   ok(/^const lang = \(\) => PF\.wordsOf\(get\("sfxWordsWorld", "auto"\)\);$/m.test(sfx) && !/C\.langOf\(/.test(sfx), "sfx.mjs resolves the word set from the stored value alone");
   const lines = sfx.split(/\r?\n/).filter((l) => /i18n\??\.lang/.test(l));
   ok(lines.length === 2 && lines.every((l) => /PF\.wordsFor\(game\.i18n\?\.lang\)|guiLang: \(\) => game\.i18n\?\.lang/.test(l)), `the interface language is read only to NAME the set on a GM's seat (${lines.length} lines)`);

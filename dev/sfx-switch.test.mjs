@@ -10,6 +10,7 @@
 //            both ways, only by the GM seat that wrote, settled after one pass, a quick double change kept, nothing without that module
 //   TABS     the dock panel is added to the three tabs (Destruction with fire, Weather, Tokens), writes at once, follows the world;
 //            the table window shows the same pair; texts in both languages
+import { readSrc } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,7 +22,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; if ( process.env.SWITCH_VERBOSE ) c
 const failed = [];
 const group = async (id, fn) => { try { await fn(); } catch ( err ) { failed.push(`${id}: ${String(err?.message ?? err).split(/\r?\n/)[0]}`); } };
 const MOD = "moinen-maps", PU = "invincible-plus-ultra";
-const src = (f) => fs.readFileSync(path.join(root, "scripts", f), "utf8");
+const src = (f) => readSrc(f);
 
 /* ---------------------------------------------------------------- minimal Foundry around the seats (as dev/sfx-prefs.test.mjs) */
 const any = (name = "stub") => {

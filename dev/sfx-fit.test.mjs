@@ -10,6 +10,7 @@
 //   RIDE     a blast's wave word rides inside the view and off the panels; a clean way is today's
 //   BURN     one fire's spots never stand on each other; a small fire is crowded by the bigger phrases; today's spots kept where they fit
 //   STEP2    today's step is today's picture wherever it was not broken (the pure parts, against the base commit)
+import { srcOf } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,7 +30,7 @@ const failed = [];
 const group = async (id, fn) => { try { await fn(); } catch ( err ) { failed.push(`${id}: ${String(err?.message ?? err).split(/\r?\n/)[0]}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // (MAPSFXSEAT: the runtime is sfx.mjs + its table planning sfx-table.mjs, split out so two simulated seats can run it: dev/sfx-seat.test.mjs)
-const sfx = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8") + fs.readFileSync(path.join(root, "scripts/sfx/sfx-table.mjs"), "utf8");
+const sfx = srcOf("scripts/sfx/sfx.mjs") + fs.readFileSync(path.join(root, "scripts/sfx/sfx-table.mjs"), "utf8");
 const seatSrc = fs.readFileSync(path.join(root, "scripts/sfx/sfx-seat.mjs"), "utf8");
 const V = !!process.env.THUNDERFIT_VERBOSE;
 const area = (b) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);

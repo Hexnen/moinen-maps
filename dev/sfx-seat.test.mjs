@@ -14,6 +14,7 @@
 //             panels and the bomb's pin) and on a spread of windows and zooms, against the previous rule (base eab7e02: one group scale,
 //             one shift, a pin step): step order as drawn, not smaller than before, same side of the thing, nothing on a pin / panel / word
 //   GROUND    the ground classes from map pixels (the destruction bake's rule)
+import { srcOf } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,7 +33,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; if ( process.env.SEAT_VERBOSE ) con
 const failed = [];
 const group = async (id, fn) => { try { await fn(); } catch ( err ) { failed.push(`${id}: ${String(err?.message ?? err).split(/\r?\n/)[0]}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SRC = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
+const SRC = srcOf("scripts/sfx/sfx.mjs");
 const { setup } = await import(pathToFileURL(path.join(root, "scripts/letters/testenv.mjs")).href);
 const { sizeFor } = await import(pathToFileURL(path.join(root, "scripts/letters/size.mjs")).href);
 const E = await setup({ gm: true });

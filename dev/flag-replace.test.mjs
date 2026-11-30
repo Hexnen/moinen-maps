@@ -13,6 +13,7 @@
 //   4. without Foundry's operator replacing() falls back to "-=" keys; with it no deprecated syntax is used (no compatibility warning);
 //   5. source pins: the zones, roads, weather, fire, water, manifests, cinematic, orbit and title-card writes go through put()/saveUpdate,
 //      and no other whole-object write of a module flag is left in scripts/ (an allow-list names the array / primitive ones).
+import { fnSrc } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -213,7 +214,7 @@ check(!warnings.some((w) => /deletion|ForcedDeletion|no longer supported/i.test(
 
 /* ---------------------------------------------------------------- 5. source pins */
 const src = (p) => fs.readFileSync(path.join(root, p), "utf8");
-const zs = src("scripts/zones/zones.mjs"), save = zs.slice(zs.indexOf("export async function save()"), zs.indexOf("function flushSave()"));
+const save = fnSrc("scripts/zones/zones.mjs", "save");
 check((/(?:scene\.update\(|saves\.send\(scene, )Model\.saveUpdate\(S, scene\)\)/.test(save) || (/= Model\.saveUpdate\(S, scene, base\)/.test(save) && /saves\.send\(scene, upd\)/.test(save))) && !/\[`flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`\]: payload/.test(save), "zones save() writes Model.saveUpdate (not the bare payload)");
 const pins = {
   "scripts/roads/roads.mjs": /put\(\{\}, `flags\.\$\{MODULE_ID\}\.\$\{Model\.FLAG\}`/,

@@ -11,6 +11,7 @@
 //          over the whole view: off the pin, inside the view, its subject's share, panels and earlier words at most an edge)
 //   COST   the seat layout of the page on a crowded view (40 tokens, 6 pins, the GM's recorded panels): mean and worst single layout per
 //          seat under a stated budget (the trunk: 7.4 / 9.5 / 13.9 ms live per step; before the series 0.5 - 1.5 ms)
+import { srcOf, fnSrc } from "./src-family.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -289,8 +290,8 @@ for ( const S of ['gm', 'p1'] ) { const r = mainRows.filter((q) => q.S === S); o
 }
 // ---- the layout is made ahead of the page's first word, in an idle moment (sfx.mjs; the live take checks its frame times)
 {
-  const src = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
-  const prep = src.slice(src.indexOf("function prepPage(p) {"), src.indexOf("function prepPage(p) {") + 500);
+  const src = srcOf("scripts/sfx/sfx.mjs");
+  const prep = fnSrc("scripts/sfx/sfx.mjs", "prepPage");
   ok(src.includes("later(`pg|${rec.id}|prep`, first - PREP_LEAD - performance.now(), () => idle(() => prepPage(p)));") && prep.includes("if ( plans.job(p) ) plans.pump();") && /snap: \(grp\) => laySnap\(grp, mapView\(\),/.test(src),
     "a page's table and this seat's layout are made in idle moments before its first word (prepPage; MAPPLAN: in slices, dev/sfx-plan.test.mjs)");
 }
@@ -302,7 +303,7 @@ for ( const S of ['gm', 'p1'] ) { const r = mainRows.filter((q) => q.S === S); o
   const PREVoff = (q) => !(q.x > v.x0 && q.x < v.x1 && q.y > v.y0 && q.y < v.y1) ? "lettered" : "laid out";
   ok(PREVoff(below) === "lettered" && SEAT.offSpot(below, k, v) === "cut" && SEAT.offSpot(side, k, v) === "cut" && SEAT.offSpot(far, k, v) === "out",
     "PREV lettered a run whose source is just off the view (its block reaching in, cut by the edge); now such a spot is \"cut\" - not lettered on this seat -, one wholly off it \"out\"");
-  const src = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
+  const src = srcOf("scripts/sfx/sfx.mjs");
   ok(src.includes("const q = p.at(i, now); arr[i] = { dx: 0, dy: 0, box: null, room: SEAT.runBox(q, k), ok: SEAT.offSpot(q, k, v0, motion) === \"out\", off: true }"), "burnRooms letters an off-view spot only when offSpot says its run lies wholly outside the view");
 }
 // ---- seeded, nothing per seat at random

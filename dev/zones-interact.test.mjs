@@ -2,6 +2,7 @@
 // of another user), the GM's border editor write (editBorder), who runs the rules (the fire round, the wrecking numbers, the
 // distance badges) and the words of a refused write - with a stand-in Foundry and a recording stand-in PIXI (what is drawn is
 // counted, not looked at: that needs a live canvas).   node dev/zones-interact.test.mjs
+import { readSrc } from "./src-family.mjs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -51,7 +52,7 @@ globalThis.Hooks = {
   callAll(name, ...args) { for ( const fn of [...(hooks.get(name) ?? [])] ) fn(...args); return true; },
   call(name, ...args) { for ( const fn of [...(hooks.get(name) ?? [])] ) if ( fn(...args) === false ) return false; return true; }
 };
-const listeners = (o) => { o.ls = new Map(); o.addEventListener = (t, fn) => { (o.ls.get(t) ?? o.ls.set(t, []).get(t)).push(fn); }; o.removeEventListener = (t, fn) => { const l = o.ls.get(t); if ( l?.includes(fn) ) l.splice(l.indexOf(fn), 1); }; o.fire = (t, ev = {}) => { for ( const fn of [...(o.ls.get(t) ?? [])] ) fn({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...ev }); }; return o; };
+const listeners = (o) => { o.ls = new Map(); o.cap = new Map(); o.addEventListener = (t, fn, opt) => { (o.ls.get(t) ?? o.ls.set(t, []).get(t)).push(fn); o.cap.set(fn, opt === true || !!opt?.capture); }; o.removeEventListener = (t, fn) => { const l = o.ls.get(t); if ( l?.includes(fn) ) l.splice(l.indexOf(fn), 1); }; o.fire = (t, ev = {}) => { for ( const fn of [...(o.ls.get(t) ?? [])] ) fn({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...ev }); }; return o; };
 const classList = () => { const s = new Set(); return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), toggle: (c, on) => (on ? s.add(c) : s.delete(c)), contains: (c) => s.has(c), s }; };
 const els = [];
 const makeEl = () => { const e = listeners({ className: "", classList: classList(), style: {}, innerHTML: "", gone: false, setAttribute() {}, remove() { e.gone = true; }, append() {}, querySelector: () => e.btn ??= makeEl(), contains: () => false }); els.push(e); return e; };
@@ -233,8 +234,14 @@ click(500, 100);
 let res = await pr;
 check(res.ok === true && res.zone === "z3" && res.spot === "z3:elevated" && res.place.level === "elevated" && res.place.roof === true && res.x === 500 && res.id === 2, "a click on a zone on offer: the place the entry named (the rooftop of the building)");
 check(api.picking() === false && !document.body.classList.contains("mm-z-picking") && els.filter((e) => e.className === "mm-z-pick").every((e) => e.gone) && view.ls.get("pointerdown").length === (game.user.isGM ? 1 : 0), "the pick is over: banner, cursor and listeners are gone (the editor's own stay)");
-{ const src = (await import("node:fs")).readFileSync(new URL("../scripts/zones/interact.mjs", import.meta.url), "utf8");
-  check(/window\.addEventListener\("pointerdown", onDownW, true\)/.test(src) && !/view\.addEventListener\("pointerdown"/.test(src) && /const onDownW = \(ev\) => \{ if \( ev\.target === view \) onDown\(ev\); \};/.test(src),
+{ // exercised: while a pick runs every left press listener on the window is a capture one and the pick adds none on the canvas view;
+  // a press on the window that is not on the view (a panel over the map) does not pick
+  const onView = () => [...(view.ls.get("pointerdown") ?? [])].join("|"), viewBefore = onView();
+  const pr2 = api.pick({ zones: ["z3"] }), downs = [...(window.ls.get("pointerdown") ?? [])];
+  window.fire("pointerdown", { button: 0, clientX: 500, clientY: 100, target: {} }); window.fire("pointerup", { button: 0, clientX: 500, clientY: 100, target: {} });
+  window.fire("keydown", { key: "Escape" });
+  const r2 = await pr2;
+  check(downs.length > 0 && downs.every((fn) => window.cap.get(fn) === true) && onView() === viewBefore && r2.reason === "cancelled",
     "fxp (U184): the pick takes the left press on the window in the capture phase (PIXI listens on the canvas in the capture phase: a token under the click was selected)"); }
 pr = api.pick();
 window.fire("keydown", { key: "Escape" });
@@ -954,7 +961,7 @@ await api.removeZoneState(sm.result.id); await api.removeEdge(ed.result.id);
   const en = JSON.parse(fs.readFileSync(path.join(root, "lang/en.json"), "utf8")), pl = JSON.parse(fs.readFileSync(path.join(root, "lang/pl.json"), "utf8"));
   const missing = [];
   for ( const f of ["menu", "interact", "play-panel", "section"] ) {
-    const src = fs.readFileSync(path.join(root, `scripts/zones/${f}.mjs`), "utf8");
+    const src = readSrc(`zones/${f}.mjs`);           // (interact.mjs with the parts split from it: dev/src-family.mjs)
     for ( const m of src.matchAll(/\b[ZL]\((?:"([^"]+)"|`([^`]+)`)/g) ) {
       const parts = (m[1] ?? m[2]).split(/\$\{[^}]*\}/), full = `MOINENMAPS.Zones.${parts[0]}`;
       const has = (j) => (parts.length === 1 ? full in j : Object.keys(j).some((k) => k.startsWith(full) && k.endsWith(parts[parts.length - 1])));

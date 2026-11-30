@@ -10,6 +10,7 @@
 //   OUT      a fire going out is the fire's own last stage (TSSS…), in ash, at rank 1 - not the blue power-fail FIZZLE as big as the catch
 //   HINT     a bomb off a seat's whole view: its main word at that seat's view edge ("away", at most OFF_K) - before "off": no hint (take K)
 //   WIRED    sfx.mjs uses all of it (the rhythm, the yield, the entrance, the hiss, the stop of storm words before a fight)
+import { readSrc } from "./src-family.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,7 +29,7 @@ const V = createVocab(), KINDS = new Set(V.list("en").map((k) => k.id));
 
 let n = 0; const failed = [];
 const ok = (c, m) => { if ( c ) n++; else failed.push(m); };
-const src = (f) => fs.readFileSync(path.join(root, "scripts", f), "utf8");
+const src = (f) => readSrc(f);
 
 /* ---------------------------------------------------------------- RHYTHM / RANK / MID on the real storm model */
 const RAIN = () => 1;

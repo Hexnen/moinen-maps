@@ -4,6 +4,7 @@
 //     (withPin) changes exactly the strokes it names;
 //  3. a scene from before (settings on the scene, strokes without `pr`) is converted on load: the same pixels, the settings in the strokes;
 //  4. destruction redo and the bake watchdog (source level).
+import { srcOf } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -77,13 +78,31 @@ const stampedBake = bakeOf(stamped.objects.map((o) => disc(o.id, o.t, o.x0 + 3, 
 ok(same(legacyBake, stampedBake), "converting a scene from before: the same pixels");
 ok(Model.pinStrokes(stamped) === stamped, "converting twice changes nothing");
 
-// 4. source level: redo and the watchdog
-const D = fs.readFileSync(path.join(root, "scripts/destruction/destruction.mjs"), "utf8"), E = fs.readFileSync(path.join(root, "scripts/destruction/editor.mjs"), "utf8"), B = fs.readFileSync(path.join(root, "scripts/destruction/bake.mjs"), "utf8");
-ok(/const redoStack = \[\]/.test(D) && /export function redoLast\(\)/.test(D), "a redo stack and redoLast");
-ok(/redoStack\.push\(\{ S, o: gone \}\)/.test(D), "an undo puts the stroke on the redo stack");
-ok(/S\.objects = \[\.\.\.\(S\.objects \?\? \[\]\), ob\];\s*redoStack\.length = 0;/.test(D), "a new stroke empties the redo stack");
-ok(/export function clearAll\(\) \{\s*if \( !S \) return;\s*redoStack\.length = 0;/.test(D), "Clear all empties the redo stack");
+// 4. redo, exercised (destruction.mjs paint / undo / redo / Clear all); the editor's keys, the bake watchdog and the pinned-setting
+//    rule at source level (dev/src-family.mjs: split-proof)
+const stub = () => { const C = class {}; return new Proxy(C, { get: (t, k) => (k in t ? t[k] : stub()) }); };
+globalThis.PIXI ??= new Proxy({}, { get: (t, k) => (t[k] ??= stub()) });
+globalThis.CONFIG ??= {};
+Object.assign(globalThis.game, { user: { isGM: true, id: "gm" }, users: [], settings: { get: () => null, register() {} }, modules: new Map(), i18n: { localize: (s) => s } });
+{ let i = 0; foundry.utils.randomID = () => `s${String(++i).padStart(14, "0")}`; }
+globalThis.window ??= globalThis; globalThis.document ??= { addEventListener() {} };
+canvas.scene = { id: "SCN", width: 1000, height: 800, flags: {}, update: async () => {} };
+const DS = await imp("scripts/destruction/destruction.mjs");
+DS.ensureState();
+const ids = () => DS.state().objects.map((o) => o.id).join();
+const s1 = DS.paintStroke({ discs: [[200, 200, 40]] }), s2 = DS.paintStroke({ discs: [[500, 400, 40]] });
+ok(s1 && s2 && s1 !== s2 && ids() === [s1, s2].join(), "two strokes painted");
+ok(DS.redoLast() === false, "nothing to redo before an undo");
+ok(DS.undoLast() === true && ids() === s1, "an undo takes the last stroke back");
+ok(DS.redoLast() === true && ids() === [s1, s2].join(), "an undo puts the stroke on the redo stack: redoLast brings it back (same id)");
+ok(DS.redoLast() === false, "a redo is used once");
+DS.undoLast(); const s3 = DS.paintStroke({ discs: [[700, 600, 30]] });
+ok(s3 && DS.redoLast() === false && ids() === [s1, s3].join(), "a new stroke empties the redo stack");
+DS.undoLast(); DS.clearAll();
+ok(ids() === "" && DS.redoLast() === false && ids() === "", "Clear all empties the redo stack");
+const D = srcOf("scripts/destruction/destruction.mjs"), E = fs.readFileSync(path.join(root, "scripts/destruction/editor.mjs"), "utf8"), B = fs.readFileSync(path.join(root, "scripts/destruction/bake.mjs"), "utf8");
 ok(/k === "y" \|\| e\.shiftKey \) redoStroke\(\); else undoStroke\(\)/.test(E) && /redo: redoLast/.test(D), "Ctrl+Shift+Z and Ctrl+Y redo in the editor");
 ok(/p\.rearm\?\.\(\)/.test(B) && /m\.progress !== undefined \) \{ (clearTimeout\(timer\)|timer\(\)); timer = arm\(\)/.test(B), "a bake that reports progress re-arms the watchdog (own worker and the pool's lanes)");
 ok(/const live = changed\.every\(\(k\) => LIVE_PARAMS\.has\(k\) \|\| \(S\.params\.pin && Pin\.PIN_SET\.has\(k\)\)\)/.test(D), "changing a pinned setting bakes nothing");
 console.log(`destruction-params: ${n} checks ok`);
+process.exit(0);                       // (the live module's bake and save timers are not run)

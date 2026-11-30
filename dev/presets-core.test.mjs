@@ -13,6 +13,7 @@
 //      kinds and causes, discs with levels 1..3, own looks of known keys, a timed path for the guns
 //   J. "unused = unchanged": the API file registers nothing (no hook, setting, ticker, flag); the brush's entry changes only for a
 //      stroke that brings an id / pr / keepPath (scripts/destruction/destruction.mjs edited)
+import { srcOf } from "./src-family.mjs";
 import * as C from "../scripts/presets/core.mjs";
 import { BUILTIN } from "../scripts/presets/defs.mjs";
 import * as FM from "../scripts/fire/model.mjs";
@@ -202,7 +203,7 @@ for ( const id of ["uzi", "heliHmg", "grenade", "bomb"] ) {
   ok(!/^\s*Hooks\.(on|once)/m.test(w) && !/settings\.register/.test(w), "J the writer has no top-level hook or setting");
   const main = readFileSync(new URL("../scripts/main.mjs", import.meta.url), "utf8");
   ok(main.includes('import "./presets/presets.mjs"') && !main.includes("presets/write.mjs"), "J main imports only the API (the writer is loaded on the first firing)");
-  const ds = readFileSync(new URL("../scripts/destruction/destruction.mjs", import.meta.url), "utf8");
+  const ds = srcOf("scripts/destruction/destruction.mjs");
   ok(ds.includes('|| stroke.keepPath) && stroke.path?.length > 1') && ds.includes("typeof stroke.id === \"string\" && Model.safeId(stroke.id)") && ds.includes("pr: stroke.pr ? Pin.pinDiff({ ...Pin.PIN_DEFAULTS, ...stroke.pr }) : S.params.pin ? Pin.pinDiff(S.params) : null"),
     "J the brush's entry: the preset fields are opt-in (no id / pr / keepPath = as before)");
 }

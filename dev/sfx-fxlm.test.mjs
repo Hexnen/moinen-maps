@@ -13,6 +13,7 @@
 //  F14 nothing of this client's history changes a word (no per-client word memory)
 //  F15 a gun's rattle is the engine's stream of its sound kind (no stacked "\n" words measured as one line)
 //  F16 a scene change leaves nothing behind (no callback of the old scene feeds the new one)
+import { srcOf, fnSrc } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as C from "../scripts/sfx/sfx-core.mjs";
@@ -26,7 +27,7 @@ const failed = [];
 const group = (id, fn) => { try { fn(); } catch ( err ) { failed.push(`${id}: ${String(err?.message ?? err).split(/\r?\n/)[0]}`); } };
 const V = createVocab(), KINDS = new Set(V.list("en").map((k) => k.id)), G = 100;
 // (MAPSFXSEAT: the runtime is sfx.mjs + its table planning sfx-table.mjs, split out so two simulated seats can run it: dev/sfx-seat.test.mjs)
-const sfx = fs.readFileSync(new URL("../scripts/sfx/sfx.mjs", import.meta.url), "utf8") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
+const sfx = srcOf("scripts/sfx/sfx.mjs") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
 const ov = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 const ar = (b) => (b.x1 - b.x0) * (b.y1 - b.y0);
 
@@ -218,7 +219,7 @@ group("F15", () => {
 
 /* F16: a scene change leaves nothing behind */
 group("F16", () => {
-  ok(/function teardown\(full = true\) \{\n\s*gen\+\+;/.test(sfx) && /recent = \[\]/.test(sfx.slice(sfx.indexOf("function teardown"))), "F16 teardown starts a new generation and clears the echo memory");
+  ok(/function teardown\(full = true\) \{\n\s*gen\+\+;/.test(sfx) && /recent = \[\]/.test(fnSrc("scripts/sfx/sfx.mjs", "teardown")), "F16 teardown starts a new generation and clears the echo memory");
   ok(/if \( g0 !== gen \|\| !L/.test(sfx) && /if \( g0 === gen \) fn\(\)/.test(sfx), "F16 every waiting callback of the old scene is void in the new one");
   ok(!/loading\?\.then\(\(\) => \{ pending\.push/.test(sfx), "F16 events of the old scene are never pushed back after the engine loads");
 });

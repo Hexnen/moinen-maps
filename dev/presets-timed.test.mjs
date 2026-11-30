@@ -10,6 +10,7 @@
 //      path time (= the walk's own time of that hit): the hits open in sequence at their impact
 //   F. wiring (static): the brush's entry, the writer (no LEAD stand-in; paintStroke with at / ps; saveNow), the director (ps skipped,
 //      one event per firing), the display (only a preset's stroke that is gone dissolves; the rest fades as before)
+import { readSrc } from "./src-family.mjs";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,7 +31,7 @@ const MID = "moinen-maps";
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if ( !c ) { fails++; console.log(`FAIL ${msg}`); } };
 const J = (v) => JSON.stringify(v);
-const read = (p) => readFileSync(path.join(root, p), "utf8");
+const read = (p) => readSrc(p);
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 /* A */

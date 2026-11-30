@@ -19,6 +19,7 @@
 //   PUSH    a word this seat laid out is not shoved by a later blast (the engine's shove differs per seat: the player's word off the window)
 //   GUN     a gun's walk has no page: its record does not silence its pocks (sfx-page mayPage; the page test checks every preset)
 //   WIRING  the runtime uses all of it
+import { srcOf } from "./src-family.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -229,13 +230,13 @@ function drawDet(S, prev) {
   const party = el({ ...plain, backgroundColor: "rgb(20, 20, 30)" }, [], { left: 96, top: 510, right: 336, bottom: 790, width: 240, height: 280 });
   const roots = [el(plain, filler), party], env = { style: (e) => e.cs, vw: 1600, vh: 900 };
   const hit = (rs) => rs.some((r) => r.x0 === 96 && r.y0 === 510);
-  const src = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8"), mx = Number(/const UI_VISIT = (\d+);/.exec(src)?.[1]);
+  const src = srcOf("scripts/sfx/sfx.mjs"), mx = Number(/const UI_VISIT = (\d+);/.exec(src)?.[1]);
   ok(!hit(C.uiRects(roots, env)) && mx >= 6000 && hit(C.uiRects(roots, { ...env, max: mx })) && /vh: innerHeight, max: UI_VISIT,/.test(src), `PREV the walk stopped at 900 elements and missed the party panel; the seat walks ${mx}`);
 }
 
 // ---- WIRING
 {
-  const src = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8"), tab = fs.readFileSync(path.join(root, "scripts/sfx/sfx-table.mjs"), "utf8");
+  const src = srcOf("scripts/sfx/sfx.mjs"), tab = fs.readFileSync(path.join(root, "scripts/sfx/sfx-table.mjs"), "utf8");
   ok(/if \( PG\.mayPage\(rec\) \) \{\n\s*for \( const d of rec\.d \?\? \[\] \) if \( d\?\.id \) owned\.d\.add\(d\.id\);/.test(src), "planPage owns a record's strokes only when it may page");
   ok(/const beats = SEAT\.thinBeats\(C\.streamBeats\(W\)\), rows = SEAT\.streamRows\(beats\);/.test(src), "a stream's beats are thinned to its rows before it plays");
   ok(/seat = SEAT\.streamSeat\(at\(\), \{ view: mapView\(\), unit, panels: uiBoxes\(\), dir, zoom, rows, scale: kFix \}\)/.test(src) && /at: \(\) => seatNow\(\)\.at, to, dir,/.test(src) && /logCall\(\{ \.\.\.w, text: w\.text \?\? w\.kind \}/.test(src), "a located stream plays through its seat rule and is logged");

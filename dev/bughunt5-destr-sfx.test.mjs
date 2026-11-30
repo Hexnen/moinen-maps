@@ -5,6 +5,7 @@
 //   C. a canvas redraw of the SAME scene does not settle and remove a running cinematic show
 //   D. the map lettering window: rows the GM did not edit follow the table; Save writes only the rows the GM edited
 //   E. a fire word that comes due after the fire layer was hidden on this seat is not lettered; hiding cancels what was scheduled
+import { srcOf, fnSrc } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -60,16 +61,31 @@ const ok = (c, msg) => { n++; if ( !c ) { fails++; console.log(`FAIL ${msg}`); }
 
 /* B. own writes by page tag */
 {
-  const s = src("scripts/destruction/destruction.mjs");
+  const s = srcOf("scripts/destruction/destruction.mjs");
   ok(/import \{ tagged, fromHere \} from "\.\.\/own-write\.mjs";/.test(s) && /const own = fromHere\(options\)/.test(s) && !/userId === game\.user\.id/.test(s),
     "B: onUpdateScene knows this page's echo by its tag (a second tab of the same GM is another client)");
   const ups = [...s.matchAll(/scene\.update\(upd(?:, (tagged\(\)))?\)/g)];
   ok(ups.length >= 3 && ups.every((m) => m[1] === "tagged()"), `B: every destruction write of this page is tagged (${ups.map((m) => m[1] ?? "none")})`);
+  // exercised: a GM paints a stroke and saves; the scene write carries this page's tag (own-write.mjs PAGE)
+  const mk = () => { const C = class {}; return new Proxy(C, { get: (t, k) => (k in t ? t[k] : mk()) }); };
+  globalThis.PIXI ??= new Proxy({}, { get: (t, k) => (t[k] ??= mk()) });
+  globalThis.CONFIG ??= {};
+  globalThis.game = { user: { isGM: true, id: "gm" }, users: [], settings: { get: () => null, register() {} }, modules: new Map(), i18n: { localize: (x) => x } };
+  { let i = 0; foundry.utils.randomID = () => `b${String(++i).padStart(14, "0")}`; }
+  globalThis.window ??= globalThis; globalThis.document ??= { addEventListener() {} };
+  const writes = [];
+  canvas.scene = { id: "SCN", width: 1200, height: 800, flags: { [MID]: {} }, update: async (upd, options) => { writes.push(options); } };
+  const OW = await imp("scripts/own-write.mjs"), DS = await imp("scripts/destruction/destruction.mjs");
+  DS.ensureState();
+  const id = DS.paintStroke({ discs: [[300, 300, 40]] });
+  await DS.save();
+  ok(id && writes.length === 1 && OW.fromHere(writes[0]) && writes[0][OW.KEY] === OW.PAGE, `B: a GM's stroke saved: the scene write is tagged with this page (${JSON.stringify(writes)})`);
+  delete canvas.scene;
 }
 
 /* C. a redraw of the same scene */
 {
-  const c = src("scripts/destruction/cinematic.mjs"), d = src("scripts/destruction/destruction.mjs");
+  const c = src("scripts/destruction/cinematic.mjs"), d = srcOf("scripts/destruction/destruction.mjs");
   ok(/export function reset\(\{ leaving = true \} = \{\}\)/.test(c) && /if \( leaving && r && !r\.ended && gm\(\)/.test(c), "C: reset settles and removes the show only when leaving the scene");
   ok(/function teardown\(_canvas, options\)/.test(d) && /Cine\.reset\(\{ leaving \}\)/.test(d) && /options\.nextScene\?\.id \?\? null\) !== \(canvas\.scene\?\.id \?\? null\)/.test(d),
     "C: teardown passes whether canvasTearDown goes to another scene");
@@ -96,8 +112,8 @@ const ok = (c, msg) => { n++; if ( !c ) { fails++; console.log(`FAIL ${msg}`); }
 
 /* E. fire hidden on this seat */
 {
-  const s = src("scripts/sfx/sfx.mjs");
-  const play = s.slice(s.indexOf("function play(w) {"), s.indexOf("function play(w) {") + 800);
+  const s = srcOf("scripts/sfx/sfx.mjs");
+  const play = fnSrc("scripts/sfx/sfx.mjs", "play");
   ok(/grpOf\(w\) === "fire" && !\(Fire\.shownHere\?\.\(\) \?\? true\) \) \{ seatSkip\(w, "fire-hidden"\); return; \}/.test(play), "E: play skips a fire word on a seat whose fire layer is hidden");
   ok(/else if \( !fireShownWas && was \) fireHidden\(\);/.test(s) && /function fireHidden\(\) \{[\s\S]{0,400}seenEvent\.delete\(k\)/.test(s), "E: hiding the layer cancels its scheduled words (keys leave seenEvent)");
 }

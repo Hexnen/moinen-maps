@@ -6,6 +6,7 @@
 // ORDER: applyFloorOrder puts a floor tile's mesh at 246 (under the damage 247), a raised one back at Foundry's TILES (500).
 // DRAW: drawFloor hands each floor tile to the 2D context with its mesh's placement and the document's alpha.
 // WIRING: every bake key in destruction.mjs is made from groundKey, the scene map samples the floor, map patches lay the floor.
+import { srcOf } from "./src-family.mjs";
 import fs from "node:fs";
 
 let n = 0, fails = 0;
@@ -107,7 +108,7 @@ ok(F.floorOverlaps({ x0: 190, y0: 140, x1: 300, y1: 300 }) && !F.floorOverlaps({
 
 // ---- WIRING (source text)
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
-const D = read("../scripts/destruction/destruction.mjs"), S = read("../scripts/destruction/source.mjs");
+const D = srcOf("scripts/destruction/destruction.mjs"), S = read("../scripts/destruction/source.mjs");
 const Disp = read("../scripts/destruction/display.mjs"), M = read("../scripts/destruction/masked-map.mjs");
 ok(!/backgroundInfo\(\)\?\.path/.test(D) && (D.match(/groundKey\(\)/g) ?? []).length >= 9, "every bake key in destruction.mjs is made from groundKey()");
 ok(/wireFloorTiles\(/.test(D), "destruction.mjs bakes again when the floor changes");

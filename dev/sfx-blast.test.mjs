@@ -10,6 +10,7 @@
 //            most two flash drawings, a volley of three spends no more flash than one blast, the word joins `keep` AFTER the call
 //   WORD     the lead's main word plays without its own flash accent (the table option), its contact known ahead from the measure
 //   WIRING   sfx.mjs calls it where it must and under the table's switches
+import { srcOf, section } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -226,19 +227,19 @@ await group("WORD", async () => {
 });
 
 await group("WIRING", () => {
-  const s = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
+  const s = srcOf("scripts/sfx/sfx.mjs");
   ok(/import \* as BL from "\.\/sfx-blast\.mjs"/.test(s), "sfx.mjs uses sfx-blast.mjs");
   ok(/p\.bl = BL\.blastOfPage\(pg, rec, grid\(\)\); noteBlast\(p\.bl\)/.test(s), "a firing's blast is known when its page is");
   ok(/const bl = w\.role === "main" \? blastLead\(q, p\.bl\) : null;[\s\S]{0,1800}if \( bl && !q\.blast \) armBlast\(q, bl\);\s*\n\s*play\(q\);/.test(s), "a page's main word: lead decided before the seat's own rules; a seat that got the firing late asks the frame with the word");
   ok(s.includes("later(`pg|${rec.id}|blast`, toPerf(mw.t) - BL.AHEAD_MS - performance.now(), () => pageBlast(p, mw));"), "a firing's frame is asked AHEAD_MS before its main word");
-  const pb = s.slice(s.indexOf("function pageBlast("), s.indexOf("/** how long before a page's first word"));
+  const pb = section("scripts/sfx/sfx.mjs", "function pageBlast(", "/** how long before a page's first word");
   ok(pb.length > 100 && /plans\.ask\(/.test(pb) && /q\.dropped \|\| q\.blast/.test(pb) && /mode\(\) === "off"/.test(pb) && /stepFor\(SZ\.groupOfPageWord\(w, p\.grp\)\) === 0/.test(pb) && /const bl = blastLead\(q, p\.bl\);\s*\n\s*if \( bl \) armBlast\(q, bl\);/.test(pb), "asked ahead: on the table's planned main word, once, under the lettering's switches");
-  const rb = s.slice(s.indexOf("function reBlast("), s.indexOf("/** A gun's rattle"));
+  const rb = section("scripts/sfx/sfx.mjs", "function reBlast(", "/** A gun's rattle");
   ok(rb.length > 100 && /BL\.viewMoved\(B\.at, camNow\(\)\)/.test(rb) && /B\.h\.stop\(\)/.test(rb) && /armBlast\(w, \{ b: B\.b, lead: B\.lead \}, true\)/.test(rb) && /if \( w\.blast \) \{ reBlast\(w\);/.test(s), "a view that moved since the asking: the frame is stopped and asked again when the word starts");
   ok(/BL\.blastOfMoment\(/.test(s) && /if \( bl && mine\.includes\(mw\) \) armBlast\(mw, bl\);/.test(s), "a blast that is no firing gets its frame with its main word");
-  const lead = s.slice(s.indexOf("function blastLead("), s.indexOf("const seatOpt"));
+  const lead = section("scripts/sfx/sfx.mjs", "function blastLead(", "const seatOpt");
   ok(/L\.impact\.mode\?\.\(\) === "off"\s*\) return null;/.test(lead) && /const key = noteBlast\(b\), lead = BL\.volley\(blasts\)\.get\(key\) === "lead"/.test(lead) && /if \( lead \) w\.noFlash = true;/.test(lead), "the table's impact switch off: none; the volley rule; a lead's word marked");
-  const arm = s.slice(s.indexOf("function armBlast("), s.indexOf("function reBlast("));
+  const arm = section("scripts/sfx/sfx.mjs", "function armBlast(", "function reBlast(");
   ok(arm.length > 100 && /const vw = mapView\(\)/.test(arm) && /!BL\.inView\(b, vw\)/.test(arm) && /!hereVisible\(b\.x, b\.y\)/.test(arm), "only a seat that has the blast in view and may see the place");
   ok(/L\.contactAt\(L\.measure\(w\.text, \{ \.\.\.optsOf\(w\), reduced: false \}\)\?\.plan, w\.t\)/.test(arm) && /seat: seatNeeds\(\)/.test(arm) && /keep, seat/.test(arm), "the blow at the word's contact on the table's clock; the seat's needs passed");
   ok(!/vision:|setMode|gentle: false|reduced: false \}\)\)\s*;?\s*$/m.test(arm.replace(/reduced: false \}\)\?\.plan/, "")), "nothing in the call raises a seat");

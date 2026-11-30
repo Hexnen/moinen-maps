@@ -11,6 +11,7 @@
 //   SEATS   two seats (different window, zoom): the same way, the same pose at the same instant in cap heights where both have room; a
 //           seat with a panel in the way shortens it in proportion and never crosses the panel, the view's edge or the thing it letters
 //   WIRING  the runtime uses all of it
+import { readSrc } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -31,7 +32,7 @@ let n = 0; const failed = [], V = !!process.env.DIRECT_VERBOSE;
 const ok = (c, m) => { if ( c ) { n++; if ( V ) console.log("  ok", m); } else failed.push(m); };
 const group = (id, fn) => { try { fn(); } catch ( err ) { failed.push(`${id}: threw ${String(err?.stack ?? err).split(/\r?\n/).slice(0, 3).join(" | ")}`); } };
 const near = (a, b, e = 1e-3) => Math.abs(a - b) <= e;
-const src = (f) => fs.readFileSync(path.join(root, "scripts", f), "utf8");
+const src = (f) => readSrc(f);
 
 group("PURE", () => {
   const right = D.wayOf({ x: 0, y: 0 }, { x: 300, y: 0 }), downR = D.wayOf([0, 0], [300, 300]), up = D.wayOf([0, 0], [0, -200]);

@@ -1,6 +1,7 @@
 // EFFECTS1: the page of a preset firing (scripts/sfx/sfx-page.mjs, SPEC-EFFECTS 3.4 + the owner's answers). Records are built the way
 // presets/write.mjs builds them (core.mjs expand, debris fires timed by their chunk's flight, the burst a fire-layer stroke with its db).
 // Each group fails on the build before EFFECTS1 (no sfx-page.mjs: the import fails) and names what it holds.
+import { srcOf } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as C from "../scripts/presets/core.mjs";
@@ -133,7 +134,7 @@ group("GUNS", () => {
 });
 // SOURCE: sfx.mjs plays the page (the firing hook) and leaves the owned strokes silent
 group("WIRE", () => {
-  const s = fs.readFileSync(new URL("../scripts/sfx/sfx.mjs", import.meta.url), "utf8") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
+  const s = srcOf("scripts/sfx/sfx.mjs") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
   ok(/firingPage\(/.test(s), "sfx.mjs plans firing pages");
   ok(/owned/.test(s), "sfx.mjs keeps owned strokes silent");
   // a fire's lasting word never overlaps its own echo (leftover): no "echo" treatment on the burn sustain
@@ -147,7 +148,7 @@ group("WIRE", () => {
 // UNREPEATED: a page never says the same word twice (leftover: two debris words of one bomb, and the meteor's first two ejecta,
 // showed the same text); written in the page's order on every client
 group("UNREPEATED", () => {
-  const s = fs.readFileSync(new URL("../scripts/sfx/sfx.mjs", import.meta.url), "utf8") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
+  const s = srcOf("scripts/sfx/sfx.mjs") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
   ok(/PG\.unrepeated\(/.test(s) && s.indexOf("PG.unrepeated(") < s.search(/PG\.pickSpots?\(/), "sfx.mjs writes each page word unrepeated, before its spot is picked");
   for ( const id of ["meteor", "bomb"] ) {
     const { pg } = page(id, {}, GEST.point);
@@ -192,7 +193,7 @@ group("BRUSH", () => {
 });
 // UNLOCATED: owner's answers 2 and 4 - a gun with no source token, or a source this client cannot see, is heard generally on screen
 group("UNLOCATED", () => {
-  const s = fs.readFileSync(new URL("../scripts/sfx/sfx.mjs", import.meta.url), "utf8") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
+  const s = srcOf("scripts/sfx/sfx.mjs") + fs.readFileSync(new URL("../scripts/sfx/sfx-table.mjs", import.meta.url), "utf8");
   ok(/function screenReport\(/.test(s) && /space: "screen"/.test(s), "a screen report exists");
   ok(/!reported && hits\.length/.test(s), "no shooter: the report is shown on screen");
   ok(/!shooterSeen\(it\.from, it\.fr\)/.test(s), "hidden shooter: on screen, not at its place");

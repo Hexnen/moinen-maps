@@ -21,6 +21,7 @@
 //            `recent` untouched, planMoment's picture the same with and without it - and no fresh settle left inside the flush
 //   SOURCE   sfx.mjs: every writer of the ledger settles the pictures in flight, every reader of a time window goes through plans.read; a job's deps are frozen at its start; a word
 //            is asked for 140 ms ahead and played at the table's instant as before
+import { srcOf, fnSrc } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -354,8 +355,8 @@ function rig(W, { cost = 0, S = SEATS[0] } = {}) {
 
 /* ---------------------------------------------------------------- SOURCE */
 {
-  const src = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
-  const fac = src.slice(src.indexOf("const ledger = {"), src.indexOf("};", src.indexOf("const ledger = {")));
+  const src = srcOf("scripts/sfx/sfx.mjs");
+  const fac = fnSrc("scripts/sfx/sfx.mjs", "ledger");
   ok(/const tableLedger = SEAT\.makeLedger\(\);/.test(src) && (fac.match(/plans\.settle\(\); (return )?tableLedger\./g) ?? []).length === 5 && /clear: \(\) => \{ plans\.clear\(\); tableLedger\.clear\(\); \}/.test(fac)
     && fac.includes("boxes: (t0, t1, skip) => plans.read(t0, t1, (l) => l.boxes(t0, t1, skip)),") && fac.includes("count: (t0, t1) => plans.read(t0, t1, (l) => l.count(t0, t1)),") && src.includes("  ledger: tableLedger,\n  now: () => performance.now(),")
     && ["list", "add", "boxes", "count", "has", "get", "prune"].every((k) => new RegExp(`(get )?${k}[:(]`).test(fac)), "SOURCE every writer of the map's ledger first settles the pictures in flight; a reader of a time window gets the whole pictures' answer (plans.read)");
@@ -370,8 +371,8 @@ function rig(W, { cost = 0, S = SEATS[0] } = {}) {
 }
 
 {
-  const src = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
-  const wm = src.slice(src.indexOf("function warmMoment() {"), src.indexOf("function warmMoment() {") + 1600);
+  const src = srcOf("scripts/sfx/sfx.mjs");
+  const wm = fnSrc("scripts/sfx/sfx.mjs", "warmMoment");
   ok(/pending\.push\(e\);[\s\S]{0,260}warmMoment\(\);\n\}/.test(src) && /gatherTimer = 0; warmGen\+\+;/.test(src) && wm.includes("pending.map((e) => ({ ...e }))") && wm.includes("add: () => null") && wm.includes("memo: new Map()") && wm.includes("recent.map((r) => ({ ...r }))"),
     "SOURCE a moment is warmed while its events are gathered - on copies, a memo of its own, the ledger only read - and the flush ends it");
 }

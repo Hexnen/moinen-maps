@@ -2,6 +2,7 @@
 // fire and weather lettering each get a table setting 0 (none) / 1 (smaller) / 2 (today's size, default) / 3 (bigger), chosen by the GM.
 // Each group fails on the build before SFXSIZE (no sfx-size.mjs: the import fails) and names what it holds. Sizes are measured with
 // the engine's own size model (scripts/letters/size.mjs, read only).
+import { readSrc } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as SZ from "../scripts/sfx/sfx-size.mjs";
@@ -18,7 +19,7 @@ let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 const failed = [];
 const group = (id, fn) => { try { fn(); } catch ( err ) { failed.push(`${id}: ${String(err?.message ?? err).split(/\r?\n/)[0]}`); } };
-const src = (p) => fs.readFileSync(new URL(`../scripts/${p}`, import.meta.url), "utf8");
+const src = (p) => readSrc(p);
 // (MAPSFXSEAT: the runtime is sfx.mjs + its table planning sfx-table.mjs, split out so two simulated seats can run it: dev/sfx-seat.test.mjs)
 const sfx = src("sfx/sfx.mjs") + src("sfx/sfx-table.mjs");
 const SEAT_SRC = src("sfx/sfx-seat.mjs");

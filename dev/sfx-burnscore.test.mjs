@@ -10,6 +10,7 @@
 //            ink inside the block the seat keeps clear in both motion types and at every heat, up and gone again within a slot and a
 //            bit, a seat joining a line late letters the same word in step
 //   SOURCE   sfx.mjs passes the score word by word, the glow rule, and tells a smoulder by its score too
+import { srcOf } from "./src-family.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,7 +22,7 @@ globalThis.__letrRealST = (f) => setImmediate(f);
 const { setup } = await import(pathToFileURL(path.join(root, "scripts/letters/testenv.mjs")).href);
 const { drawnOf, LEGIBLE_ALPHA } = await import(pathToFileURL(path.join(root, "scripts/letters/check-sustain.mjs")).href);
 const { isPink } = await import(pathToFileURL(path.join(root, "scripts/letters/design.mjs")).href);
-const SRC = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
+const SRC = srcOf("scripts/sfx/sfx.mjs");
 
 let n = 0; const failed = [];
 const ok = (c, m) => { if ( c ) { n++; if ( process.env.BURN_VERBOSE ) console.log("  ok", m); } else failed.push(m); };

@@ -6,6 +6,7 @@
 // (scripts/letters/testenv.mjs, read only), the same planning code the runtime runs (sfx-table), and log every word they draw (key,
 // text, size, place, instant, layer, words). The logs (sha1 per seat and case) must be equal; a probe (one table value changed) must
 // change them, so a blind harness cannot pass.
+import { srcOf } from "./src-family.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -34,7 +35,7 @@ const G = 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 /* ---- the runtime's resolution, as source, from both trees */
-const NOW = fs.readFileSync(path.join(root, "scripts/sfx/sfx.mjs"), "utf8");
+const NOW = srcOf("scripts/sfx/sfx.mjs");
 const OLD = execFileSync("git", ["show", `${BASE}:scripts/sfx/sfx.mjs`], { cwd: root, maxBuffer: 64 << 20 }).toString("utf8");
 const line = (src, re, what) => { const m = src.match(re); if ( !m ) throw new Error(`${what} not found`); return m[0]; };
 function resolver(src, tag) {
