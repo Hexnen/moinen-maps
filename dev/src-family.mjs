@@ -13,13 +13,13 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** the files to be split (cleanup plan MM-22..25) -> the part files split out of them (paths from the module root) */
+/** the files split in cleanup C7 (plan MM-22..25) -> the part files split out of them (paths from the module root) */
 export const SPLIT_PARTS = Object.freeze({
-  "scripts/destruction/destruction.mjs": [],
-  "scripts/zones/zones.mjs": [],
-  "scripts/sfx/sfx.mjs": [],
-  "scripts/zones/interact.mjs": [],
-  "scripts/districts.mjs": []
+  "scripts/destruction/destruction.mjs": ["scripts/destruction/publish-warm.mjs", "scripts/destruction/edit-io.mjs"],
+  "scripts/zones/zones.mjs": ["scripts/zones/zones-altitude.mjs", "scripts/zones/zones-places.mjs", "scripts/zones/zones-play.mjs", "scripts/zones/zones-move.mjs"],
+  "scripts/sfx/sfx.mjs": ["scripts/sfx/sfx-settings.mjs", "scripts/sfx/sfx-fire.mjs", "scripts/sfx/sfx-ui.mjs"],
+  "scripts/zones/interact.mjs": ["scripts/zones/label-layout.mjs", "scripts/zones/interact-socket.mjs"],
+  "scripts/districts.mjs": ["scripts/districts-bake.mjs", "scripts/districts-paint.mjs"]
 });
 
 const norm = (f) => f.replace(/\\/g, "/").replace(/^(\.\.\/|\.\/)+/, "").replace(/^(?!scripts\/)/, "scripts/");

@@ -756,7 +756,11 @@ function sync() {
 /* ---------------------------------------------------------------- settings + the panel */
 
 function registerSettings() {
-  game.settings.register(MODULE_ID, KEY, { scope: "world", config: false, type: Object, default: { ...SC.STAGE_DEFAULTS }, onChange: () => { setCache = null; if ( !stageSettings().on ) endStage(); } });
+  const changed = () => { setCache = null; if ( !stageSettings().on ) endStage(); };
+  game.settings.register(MODULE_ID, KEY, { scope: "world", config: false, type: Object, default: { ...SC.STAGE_DEFAULTS }, onChange: changed });
+  // (a reset deletes the Setting document: Foundry runs no onChange for that (client/documents/setting.mjs), so the cache stayed stale
+  // while the panel was closed)
+  onWorldSetting([KEY], changed, { hooks: ["deleteSetting"] });
   game.settings.register(MODULE_ID, FOLLOW_KEY, {
     name: T("DirStage.follow"), hint: T("DirStage.followHint"), scope: "client", config: true, type: String, default: "auto",
     choices: Object.fromEntries(FOLLOW.map((v) => [v, T(`DirStage.follow_${v}`)])), onChange: () => { if ( follow() === "off" ) { st.parked = null; } sync(); }

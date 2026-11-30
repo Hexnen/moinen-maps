@@ -35,6 +35,8 @@ import { frontPath } from "../tokens/plough-core.mjs";
 import { sharedNow, ageOf } from "../shared-clock.mjs";
 import { entryStart } from "./entry-join.mjs";
 import { tagged, fromHere } from "../own-write.mjs";
+import { bakeLanes, flushRebaked, pauseBaking, persisting, rebakeMode, scheduleIdleRebake, schedulePersist, stopPublish, warmCheck, warmHold, warmTimer } from "./publish-warm.mjs";
+import { applyParams, backups, clearAll, detonate, edited, flushSave, newVariation, paintStroke, redoLast, removeStrokes, restoreBackup, save, saveTimer, savesInFlight, scheduleSave, setObjectCause, setParams, stopSave, undoLast } from "./edit-io.mjs";
 
 /**
  * The destruction of the open scene: loads the mask from the scene flag, bakes it (worker) or takes a cached or published bake,
@@ -50,7 +52,7 @@ import { tagged, fromHere } from "../own-write.mjs";
  * "params" | "status" | "brush").
  */
 
-let S = null, display = null, gen = 0, bakeTimer = 0, saveTimer = 0, persistTimer = 0;
+let S = null, display = null, gen = 0, bakeTimer = 0;
 let lastRecs = null;                // the strokes on screen (their hash is computed only when asked: 4 MB of FNV costs ~20 ms)
 /*
  * STROKE RECORDS: what one stroke looks like (its sprites), from its chunk (memory, IndexedDB, the server) or baked here, keyed by
@@ -64,7 +66,7 @@ const depStats = { swaps: 0 };
 let shownRecs = new Map();           // stroke id -> record on screen (its older look stays until the new one is here)
 const staleRecs = new Map();         // stroke id -> its look from an older bake version (shown until its new record is in)
 const waitingSince = new Map();      // player: record key -> { t: when its chunk was first missed, wait } (bake it here after Policy.awaitChunk)
-let netAbort = null, persisting = null, persistAgain = false;
+let netAbort = null;
 let reshow = null;                   // the latest pass's show(): records that got their pixels go on screen through it
 let compositeShown = null;           // the settled composite the display draws its shells' bands from (composite.mjs)
 let compositeTimer = 0, compositeTries = 0;
@@ -82,11 +84,9 @@ Store.setSigsSink((key, out) => { const first = !sigsPut; sigsPut = { key, out }
 const SHOW_BATCH = 12, SHOW_PX = 1.2e6;     // (SHOW_PX: pixels of new looks one background step puts on screen)
 /** Strokes re-baked per idle pass in the background (a compatible older look being replaced). */
 const IDLE_BATCH = 3;
-let inflight = null, again = null, paramRev = 0, publishBackoff = 0, publishRetryAt = 0, editedHere = false, shownKey = "", shownMask = null, playedBlast = null, forceEntry = false, loaded = false, checkTimer = 0;
+let inflight = null, again = null, paramRev = 0, editedHere = false, shownKey = "", shownMask = null, playedBlast = null, forceEntry = false, loaded = false, checkTimer = 0;
 // another GM's stroke save arrived while this GM had a save pending and was not loaded: read the scene again once our save is back
 let remoteSkipped = false;
-// saves of this GM on their way to the server (save() / flushSave between scene.update and its answer): they count as pending too
-let savesInFlight = 0;
 let strokes = [];                    // edits since the last bake started: { box (art px), a, b (art px) }
 const played = new Set();            // area hashes already shown on this client (they never enter again)
 const entryLog = new Map();          // GM: area hash -> { t (server time), o, d } of entries played here, for the flag
@@ -107,6 +107,12 @@ const fnv = (a, h = 2166136261) => { for ( let i = 0; i < a.length; i++ ) h = Ma
 // the shared wall clock (ms since 1970, server's clock): game.time.serverTime is the world's UPTIME in v14, so a moment stored with it
 // lay hours ahead after a relaunch and every entry waited hidden for it (the damage looked gone). Legacy / far-future moments: settled
 const now = () => sharedNow();
+/** the GM edited here (edit-io.mjs): this client publishes what it bakes */
+function markEdited() { editedHere = true; }
+/** a setting that changes the pixels (edit-io.mjs): the pass in flight is stale; `entry`: what is new enters again (a new variation) */
+function paramsChanged(entry = false) { if ( entry ) forceEntry = true; paramRev++; }
+/** the downloads of this scene's chunks share one abort (teardown aborts it) */
+function netStart() { netAbort ??= new AbortController(); }
 
 /* ---------------------------------------------------------------- lifecycle */
 
@@ -169,11 +175,12 @@ function teardown(_canvas, options) {
   flushSave();
   gen++;
   Progress.end("destruction", false);
-  for ( const t of [bakeTimer, saveTimer, persistTimer, checkTimer, idleTimer, rebakeTimer, warmTimer, warmHold, darkTimer] ) clearTimeout(t);
-  warmTimer = warmHold = darkTimer = 0; persisting = null;
+  for ( const t of [bakeTimer, checkTimer, rebakeTimer, darkTimer] ) clearTimeout(t);
+  stopSave(); stopPublish();                       // (edit-io.mjs, publish-warm.mjs: their timers and state)
+  darkTimer = 0;
   rebakeQueue = []; status.rebake = null; status.olderLook = null;
-  inflight = null; publishBackoff = 0; publishRetryAt = 0; editedHere = false; remoteSkipped = false;
-  bakeTimer = saveTimer = persistTimer = 0;
+  inflight = null; editedHere = false; remoteSkipped = false;
+  bakeTimer = 0;
   Editor.teardown();
   clearTimeout(compositeTimer); compositeTimer = 0; compositeTries = 0; lastDark = null; clearTimeout(settleTimer); settleTimer = 0; settleTries = 0;
   if ( display?.composite ) { display.composite.destroy(); display.composite = null; }
@@ -182,7 +189,7 @@ function teardown(_canvas, options) {
   display?.destroy(); display = null;
   S = null; shownKey = ""; shownMask = null; strokes = []; again = null; forceEntry = false;
   played.clear(); entryLog.clear(); playedBlast = null; loaded = false; lastRecs = null;
-  netAbort?.abort(); netAbort = null; recs.clear(); plainRecs.clear(); shownRecs = new Map(); staleRecs.clear(); waitingSince.clear(); persistAgain = false;
+  netAbort?.abort(); netAbort = null; recs.clear(); plainRecs.clear(); shownRecs = new Map(); staleRecs.clear(); waitingSince.clear();
   forgetSceneMap();
   disposeBaker();
   Object.assign(status, { baking: false, waiting: false, progress: 0, error: "", warning: "", source: "", stats: null, hash: "", areas: [] });
@@ -1370,13 +1377,7 @@ function maybeBlast(first = false) {
   if ( S.params.anim && late < (first ? 4000 : 15000) ) { const t = performance.now() - late; if ( !display.pixelSource && (display.shellCount || display.stats.atlasFreed) ) pixelsForEntries().then(() => display?.detonate(t)); else { display.askPixelsAhead?.(); display.detonate(t); } }   // the shared moment (in the future, or already running)
 }
 
-/* ---------------------------------------------------------------- publishing the chunks (GM) */
-
-/**
- * A moment after a bake is on screen (sooner for a small edit): the strokes the manifest does not name yet are encoded in the codec
- * worker (in parallel with the next bake), uploaded (only what the server lacks, a few at a time) and named in the manifest together
- * with the entries that played since. One run at a time; a run asked for meanwhile follows it.
- */
+/* ---------------------------------------------------------------- publishing the chunks, warm refresh, bake lanes, idle Rebake: publish-warm.mjs */
 /* ---------------------------------------------------------------- pinned older looks and Rebake all (bake-policy.mjs) */
 
 /** The strokes on screen whose look is older than the current code's for their kind: { n, from, to, ids } or null. */
@@ -1483,452 +1484,12 @@ function scheduleSettleRedraw(ms = 2500) {
   }, ms);
 }
 
-/* ---------------------------------------------------------------- warm refresh (a client on the scene while the GM republishes) */
-
-/*
- * A Rebake all can give a stroke the SAME signature (its inputs, and the INPUTS of the strokes under it) and the same bake version but other
- * pixels, so the GM publishes a NEW chunk id under the entry. A client that is already on the scene took the new manifest over without
- * fetching anything (manifest-only echo) and kept showing the old chunk until its next reload. warmCheck compares the records here with the
- * manifest: a record whose entry names another chunk (same signature) is fetched - the nearest to the view first, a few at a time, at the
- * pace the stream's download queue allows - and goes on screen as a silent swap (a new look under the same inputs: no entry, no fade), a
- * few strokes per frame. Never baked here. After a long list (a Rebake all) it waits for the GM's bundles (the manifest is followed a few
- * seconds later by the bundle flag: one request for ~100 chunks) for at most WARM_HOLD.
- */
-const WARM_PARALLEL = 4, WARM_MANY = 24, WARM_HOLD = 10000, WARM_RETRY = 30000;
-const warmBad = new Map();           // chunk id -> when it could not be had (not asked again for WARM_RETRY)
-let warmRun = 0, warmTimer = 0, warmHold = 0, warmSince = 0;
-export function warmCheck(ms = 0) {
-  clearTimeout(warmTimer); clearTimeout(warmHold); warmHold = 0;
-  warmTimer = setTimeout(() => { warmTimer = 0; warmGo(false).catch((err) => console.warn(`${MODULE_ID} | destruction: warm refresh`, err)); }, ms);
-}
-/** The records whose stroke's manifest entry names another chunk now, nearest first: [{ r, e, rk, index, prio }]. */
-function warmStale() {
-  if ( !S || !S.enabled || !Store.hasSigs(S) || status.rebake ) return [];
-  const M = Store.manifestOf(S), scene = canvas.scene, bg = groundKey();
-  const base = Store.baseKey(scene, S, bg);
-  if ( !M || !Store.sameBase(M.base, base, Store.legacyBaseKey(scene, S, bg)) ) return [];
-  const FS = Store.sigsOf(S), list = [], t = Date.now();
-  S.objects.forEach((o, index) => {
-    if ( o.k ) return;
-    const rk = `${base}|${o.id}|${FS[index].sig}`, r = recs.get(rk), e = Store.entryOf(M, o.id);
-    // (a record baked here that the verification found other than the GM's chunk: `r.mismatch` names the chunk it differs from)
-    const changed = Policy.chunkChanged(r, e, FS[index].sig) || !!(r && e && r.mismatch && r.mismatch === e.id && e.sig === FS[index].sig);
-    if ( changed && !(t - (warmBad.get(e.id) ?? -1e9) < WARM_RETRY) ) list.push({ r, e, rk, index });
-  });
-  return list.length ? prioritise(list, objectsIn()) : list;
-}
-/**
- * Player: the records baked HERE (the GM's chunk had not come within the wait) of strokes the manifest now names a chunk for under the same
- * signature. They were never compared with the GM's chunk, so a bake that came out other than his stayed on this screen for good (no fetch,
- * no warm event: "warm player stuck", 0 requests). [{ r, e, rk, index }].
- */
-function warmLocal() {
-  if ( game.user.isGM || !S || !S.enabled || !Store.hasSigs(S) || status.rebake || status.baking ) return [];
-  const M = Store.manifestOf(S), scene = canvas.scene, bg = groundKey(), base = Store.baseKey(scene, S, bg);
-  if ( !M || !Store.sameBase(M.base, base, Store.legacyBaseKey(scene, S, bg)) ) return [];
-  const FS = Store.sigsOf(S), list = [];
-  S.objects.forEach((o, index) => {
-    if ( o.k ) return;
-    const rk = `${base}|${o.id}|${FS[index].sig}`, r = recs.get(rk), e = Store.entryOf(M, o.id);
-    if ( Policy.localUnverified(r, e, FS[index].sig) && r.checked !== e.id ) list.push({ r, e, rk, index });
-  });
-  return list;
-}
-/** Encode the local bakes (in the codec worker): those that came out as the GM's chunk adopt its id; the others are marked `mismatch` (warmStale then fetches the GM's chunk). */
-async function warmVerify(local, M) {
-  const my = gen, S0 = S;
-  const out = await encodeBatched(local.map((w) => ({ key: w.rk, sprites: w.r.sprites })));
-  if ( my !== gen || S !== S0 ) return;
-  const byKey = new Map(out.map((o) => [o.key, o])); let swap = 0;
-  for ( const w of local ) {
-    if ( recs.get(w.rk) !== w.r ) continue;
-    w.r.checked = w.e.id;
-    if ( Policy.verifyVerdict(byKey.get(w.rk)?.id, w.e) === "same" ) { w.r.id = w.e.id; w.r.dir = M.dir; w.r.baked = false; w.r.ver = w.e.ver ?? w.r.ver; }
-    else { w.r.mismatch = w.e.id; swap++; }
-  }
-  Trace.event("warm-verify", { n: local.length, swap });
-}
-async function warmGo(force) {
-  const run = ++warmRun, local = warmLocal();
-  if ( local.length ) {
-    const my0 = gen, S1 = S;
-    try { await warmVerify(local, Store.manifestOf(S)); } catch ( err ) { console.warn(`${MODULE_ID} | destruction: warm verify`, err); }
-    if ( my0 !== gen || S !== S1 || run !== warmRun ) return;
-  }
-  const list = warmStale();
-  if ( !list.length ) return;
-  const my = gen, S0 = S, M = Store.manifestOf(S);
-  if ( list.length > WARM_MANY && !force && !Net.bundlesFor(list.map((w) => w.e.id)).length && (!warmSince || Date.now() - warmSince < WARM_HOLD) ) {
-    warmSince ||= Date.now();
-    Trace.event("warm-hold", { n: list.length });
-    warmHold = setTimeout(() => { warmHold = 0; warmGo(true).catch(() => {}); }, Math.max(100, WARM_HOLD - (Date.now() - warmSince)));
-    return;
-  }
-  warmSince = 0;
-  Trace.event("warm-refresh", { n: list.length, bundles: Net.bundlesFor(list.map((w) => w.e.id)).length });
-  netAbort ??= new AbortController();
-  const live = () => run === warmRun && my === gen && S === S0;
-  let next = 0, landed = 0, pend = 0;
-  // (the swapped areas are new groups: the flooded holes (flood.mjs sync, on this hook) move into them - else a hole whose area was swapped
-  // after its last sync kept no water here until a reload: "warm player stuck", the picture short of the GM's by the water and its wet look)
-  const flush = async () => { pend = 0; if ( my === gen && reshow ) { await reshow(); tell("status"); } await new Promise((r) => setTimeout(r, 16)); };
-  const worker = async () => {
-    while ( next < list.length && live() ) {
-      const w = list[next++];
-      if ( recs.get(w.rk) !== w.r ) continue;                       // replaced meanwhile
-      const got = await Net.getChunk(M.dir, w.e.id, { prio: w.prio, signal: netAbort?.signal }).catch(() => null);
-      if ( !live() ) return;
-      if ( !(got?.sprites && got.F === META_FIELDS) ) { warmBad.set(w.e.id, Date.now()); continue; }
-      if ( recs.get(w.rk) !== w.r ) continue;
-      recs.set(w.rk, { rk: w.rk, objId: w.r.objId, own: w.r.own, id: w.e.id, ver: w.e.ver, dir: M.dir, sprites: got.sprites });
-      landed++; pend += got.sprites.reduce((a, q) => a + (q.w * q.h || 0), 0);
-      if ( pend >= SHOW_PX ) await flush();                         // (a sync costs ~5-9 ms per Mpx of new looks: never more than SHOW_PX at once)
-    }
-  };
-  const tick = setInterval(() => { if ( pend && live() ) flush(); }, 120);
-  try { await Promise.all(Array.from({ length: Math.min(WARM_PARALLEL, list.length) }, worker)); }
-  finally { clearInterval(tick); }
-  if ( my === gen && landed ) { await flush(); Trace.event("warm-done", { n: landed, of: list.length, swaps: depStats.swaps }); scheduleSettleRedraw(); }
-  if ( my === gen && S === S0 && run === warmRun && next >= list.length ) warmCheck(500);     // (what could not be had waits WARM_RETRY; a manifest that changed meanwhile is read again)
-}
-Hooks.on("updateScene", (scene, changed) => {
-  if ( scene.id !== canvas.scene?.id || !warmHold || !("chunkBundle" in (changed?.flags?.[MODULE_ID] ?? {})) ) return;
-  setTimeout(() => { if ( !warmHold ) return; clearTimeout(warmHold); warmHold = 0; warmGo(true).catch(() => {}); }, 50);     // (the bundles are registered by their own hook first)
-});
-
-/* ---------------------------------------------------------------- how many workers a big bake uses */
-
-/**
- * Lanes (workers) for a big bake: the client setting "Bake threads" (auto, or 1-8). Auto: the logical cores minus two (the page and
- * the GPU's process keep theirs), 2 to 8; only 2 in performance mode Low, while the tab is hidden, or on a battery running low and
- * not charging. Each lane is a separate thread (the page only takes the results, a slice per frame).
- */
-let battery = null;
-try { globalThis.navigator?.getBattery?.().then((b) => { battery = b; }).catch(() => {}); } catch { /* not offered */ }
-export function bakeLanes() {
-  let set = "auto";
-  try { set = String(game.settings.get(MODULE_ID, "destrThreads") ?? "auto"); } catch { /* not registered yet */ }
-  if ( set !== "auto" ) return Math.max(1, Math.min(8, Number(set) || 2));
-  const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-  let n = Math.max(2, Math.min(8, cores - 2));
-  const saving = battery && !battery.charging && battery.level < 0.25;
-  if ( perfLow() || document.visibilityState === "hidden" || saving ) n = 2;
-  return n;
-}
-
-/* ---------------------------------------------------------------- re-baking a compatible older look (GM, in the background) */
-
-/** "background" (default: when this tab is idle), "ask" (only on Rebake all), "now" (at load, as before). Client setting. */
-export function rebakeMode() {
-  try { const v = game.settings.get(MODULE_ID, "destrRebake"); return ["background", "ask", "now"].includes(v) ? v : "background"; } catch { return "background"; }
-}
-let lastInput = Date.now(), idleTimer = 0;
-for ( const ev of ["pointerdown", "keydown", "wheel"] ) globalThis.addEventListener?.(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true });
-/** A few strokes at a time, only while nobody uses this tab (3 s without input, the tab visible, no other bake running). */
-function scheduleIdleRebake(ms = 4000) {
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    idleTimer = 0;
-    if ( !S || !status.compat || rebakeMode() !== "background" ) return;
-    if ( Date.now() - lastInput < 3000 || document.visibilityState !== "visible" || inflight ) return scheduleIdleRebake(2000);
-    Trace.event("bake-idle", { left: status.compat.left });
-    rebake({ awaitPublish: false, idle: true });
-  }, ms);
-}
-
-/** The breaker tripped: no more automatic bakes or publishes on this client until "Bake now" (api.destruction.bakeNow) or a reload. */
-function pauseBaking(kind, why) {
-  const msg = game.i18n.localize("MOINENMAPS.Destr.bakePaused");
-  Object.assign(status, { baking: false, waiting: false, paused: true, error: msg });
-  Trace.event("breaker", { kind, why, tripped: breaker.tripped });
-  console.warn(`${MODULE_ID} | destruction: ${kind} of the same strokes again and again (${why}) - automatic baking paused on this client`, breaker.tripped);
-  tell("status");
-}
-
-function schedulePersist(fresh = 0) {
-  clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => { persistTimer = 0; persist(); }, Math.max(fresh <= 2 ? 300 : 900, publishRetryAt - Date.now()));
-}
-
-async function persist() {
-  if ( persisting ) { persistAgain = true; return; }
-  // one GM publishes: the one who painted here, or the active GM (two GMs never race on the files and the flag)
-  if ( !S || !canvas.scene || !game.user.isGM || !(editedHere || isActiveGM()) ) return;
-  persisting = persistOnce().finally(() => { persisting = null; if ( persistAgain ) { persistAgain = false; schedulePersist(0); } });
-  return persisting;
-}
-
-async function persistOnce() {
-  const my = gen, scene = canvas.scene, bg = groundKey();
-  const base = Store.baseKey(scene, S, bg), key = Store.makeKey(scene, S, bg);
-  if ( shownKey !== key ) return;                   // not all on screen yet: the bake that completes it asks again
-  // (a manifest of 0.4.1 with the same settings counts as the same: its entries stay, rewritten with the version they were baked at)
-  const M = Store.manifestOf(S), dir = Net.chunkDir(scene.id), same = M?.dir === dir && Store.sameBase(M.base, base, Store.legacyBaseKey(scene, S, bg));
-  // (versions no longer decide who may publish: every entry carries the version it was baked with, and an entry is only replaced by a
-  // record of the same stroke baked with a newer version, or by a changed stroke - never downgraded)
-  seedKnown(scene);
-  const c = {}, todo = [], FS = Store.sigsOf(S);
-  for ( const [index, o] of S.objects.entries() ) {
-    if ( o.k ) continue;
-    const sig = FS[index].sig, r = recs.get(`${base}|${o.id}|${sig}`);
-    if ( !r ) return;                                // should not happen once complete; a later run publishes
-    const e = same ? Store.entryOf(M, o.id) : null, pick = Policy.entryChoice(e, sig, r, (id) => Net.known(dir).has(id));
-    if ( pick.keep ) {
-      c[o.id] = Policy.entryString(sig, e.id, e.ver);
-      // (a record baked here again - a Rebake all of the same look - is the stored chunk: it can let go of its pixels like a loaded one)
-      if ( !r.id && !r.shell && !r.sprites.lean && e.id && Net.known(dir).has(e.id) && onScreen(r) ) { r.id = e.id; r.dir = dir; dry(r); }
-    }
-    else if ( pick.use ) c[o.id] = Policy.entryString(sig, pick.use.id, pick.use.ver ?? CORE_VERSION);
-    else todo.push({ o, sig, r, same: pick.encode, e });
-  }
-  const stale = M ? Object.keys(M.c).filter((id) => !(id in c) && !todo.some((q) => q.o.id === id)) : [];
-  if ( !todo.length && same && !stale.length && Object.keys(c).every((id) => M.c[id] === c[id]) && M.key === key ) return;
-  if ( !breaker.hit("publish", key) ) { pauseBaking("publish", "manifest keeps changing"); return; }
-  Trace.event("publish", { n: todo.length, of: Object.keys(c).length + todo.length, over: M?.base ?? null })
-  try {
-    if ( Date.now() < publishRetryAt ) { schedulePersist(0); return; }
-    if ( todo.length ) {
-      const t = performance.now();
-      // (a record that let go of its pixels - a chunk of another folder, a copied scene - gets them back to be encoded here)
-      const dryOnes = todo.filter((q) => q.r.sprites.lean || q.r.shell);
-      if ( dryOnes.length && !(await Promise.all(dryOnes.map((q) => hydrate(q.r)))).every(Boolean) ) { schedulePersist(0); return; }
-      const out = await encodeBatched(todo.map((q) => ({ key: q.o.id, sprites: q.r.sprites })));
-      status.perf.encode = Math.round(performance.now() - t);
-      const byKey = new Map(out.map((e) => [e.key, e]));
-      for ( const q of todo ) {
-        const e = byKey.get(q.o.id);
-        q.r.id = e.id; q.r.dir = dir;
-        // a bake that came out as the very bytes of the entry's chunk (the usual Rebake all of a stroke nothing changed under): the entry stays
-        Net.keep(e.id, e.bytes, { F: META_FIELDS, sprites: q.r.sprites });
-        c[q.o.id] = q.same && e.id === q.same ? Policy.entryString(q.sig, q.e.id, q.e.ver) : Policy.entryString(q.sig, e.id, q.r.ver ?? CORE_VERSION);
-      }
-      const t2 = performance.now();
-      await Net.upload(dir, out.map((e) => ({ id: e.id, bytes: e.bytes })));   // (only what the server lacks: a chunk the entry names that is gone is put back too)
-      status.perf.upload = Math.round(performance.now() - t2);
-      // the records just published (a Rebake all's: ~250 MB of RGBA on "map" kept for the whole session) let go of their pixels like the
-      // ones loaded from chunks (they come back with hydrate when an area has to be built again)
-      for ( const q of todo ) if ( !q.r.shell && !q.r.sprites.lean && q.r.id && q.r.dir && onScreen(q.r) ) dry(q.r);
-    }
-    if ( my !== gen || !S ) return;
-    await save();                                    // the strokes first, so the signatures mean the same to everyone
-    // every chunk this pass encoded is the one its entry names (a Rebake all of what nothing changed): the manifest is not written again
-    // (its `at` alone would reach every client as an echo; entries that played since still go out)
-    if ( same && !stale.length && M.key === key && Object.keys(M.c).length === Object.keys(c).length && Object.keys(c).every((id) => M.c[id] === c[id]) && ![...entryLog.values()].some((e) => !e.t) ) {
-      publishBackoff = 0; publishRetryAt = 0;
-      Trace.event("publish-same", { n: todo.length });
-      tell("status");
-      return;
-    }
-    const baked = { v: 2, dir, base, key, at: now(), c, path: null, metaRows: null };
-    // the entries that played since: everybody here plays them a moment after the upload, at the same server time
-    const at = now() + 700, keep = new Set(display?.groups.keys() ?? []);
-    for ( const e of entryLog.values() ) if ( !e.t ) e.t = at;
-    for ( const [h, e] of entryLog ) if ( !keep.has(h) || ageOf(e.t, at) > 60000 ) entryLog.delete(h);
-    S.entries = [...entryLog.values()];
-    // the manifest key by key: a new stroke adds one entry, an undo deletes one (flag-diff.mjs)
-    const BK = `flags.${MODULE_ID}.${Model.FLAG}.baked`, stored = scene.flags?.[MODULE_ID]?.[Model.FLAG]?.baked;
-    const upd = { [`flags.${MODULE_ID}.${Model.FLAG}.entries`]: S.entries };
-    setChanged(upd, BK, stored, baked, ["v", "dir", "base", "key", "at", "path", "metaRows"]);
-    syncMap(upd, `${BK}.c`, stored?.c, c);
-    await scene.update(upd, tagged());
-    if ( my !== gen || !S ) return;   // the scene changed meanwhile: this manifest is the old scene's, never the new one's
-    S.baked = { ...baked, c };
-    Store.baseMain(S, "entries");                    // (written here, outside flagUpdate)
-    publishBackoff = 0; publishRetryAt = 0;
-    Net.scheduleGc(scene.id);
-    scheduleComposite(800);      // (soon: players whose shells lost their bands with this change take the new composite)
-    tell("status");
-  } catch ( err ) {
-    // try again later (15 s, 30 s, 1 min, ... 8 min); warn once
-    if ( !publishBackoff ) ui.notifications.warn(game.i18n.localize("MOINENMAPS.Destr.publishFailed"));
-    publishBackoff = Math.min(8 * 60000, publishBackoff ? publishBackoff * 2 : 15000);
-    publishRetryAt = Date.now() + publishBackoff;
-    console.warn(`${MODULE_ID} | could not publish the destruction (next try in ${publishBackoff / 1000} s)`, err);
-    if ( my === gen ) schedulePersist(0);
-  }
-}
-
-/**
- * Encode strokes in the codec worker: their pixels are COPIED into it, so they go in messages of a few MB with a pause between (~250 MB at
- * once on a Rebake all of "map" held the page 250-300 ms). `objs`: [{ key, sprites }] -> [{ key, id, bytes }].
- */
-async function encodeBatched(objs) {
-  const out = [];
-  for ( let i = 0, bytes = 0, part = []; i < objs.length; i++ ) {
-    part.push(objs[i]); bytes += objs[i].sprites.reduce((a, s) => a + s.img.byteLength, 0);
-    if ( bytes < POST_BYTES && i < objs.length - 1 ) continue;
-    out.push(...await Net.job({ kind: "objects", F: META_FIELDS, objs: part }));
-    part = []; bytes = 0;
-    if ( i < objs.length - 1 ) await new Promise((r) => setTimeout(r, 0));
-  }
-  return out;
-}
-
-/**
- * A pass of a Rebake all is done: its strokes' chunks are encoded and uploaded NOW (content addressed, the manifest still follows at the
- * end) and their records let go of their pixels - all 259 strokes of "map" were held until the end (~600 MB of heap on top of the
- * scene's, peak 1.3-1.5 GB). A record not drawn from its own pixels yet keeps them until the publish.
- */
-async function flushRebaked(ids) {
-  if ( !S || !game.user.isGM || !ids.length ) return;
-  const my = gen, scene = canvas.scene, base = Store.baseKey(scene, S, groundKey()), FS = Store.sigsOf(S), dir = Net.chunkDir(scene.id);
-  const at = new Map(S.objects.map((o, i) => [o.id, i])), todo = [];
-  for ( const id of ids ) {
-    const i = at.get(id), r = i === undefined ? null : recs.get(`${base}|${id}|${FS[i].sig}`);
-    if ( r && r.baked && !r.id && !r.shell && !r.sprites.lean && onScreen(r) ) todo.push({ id, r });
-  }
-  if ( !todo.length ) return;
-  try {
-    const out = await encodeBatched(todo.map((q) => ({ key: q.id, sprites: q.r.sprites })));
-    if ( my !== gen || !S ) return;
-    const byKey = new Map(out.map((e) => [e.key, e]));
-    for ( const q of todo ) { const e = byKey.get(q.id); if ( e ) { q.r.id = e.id; q.r.dir = dir; Net.keep(e.id, e.bytes, null); } }
-    await Net.upload(dir, out.map((e) => ({ id: e.id, bytes: e.bytes })));
-    // (a record is only dried once its chunk is on the server: the publish finds it there)
-    for ( const q of todo ) if ( my === gen && q.r.id && Net.known(dir).has(q.r.id) && !q.r.sprites.lean && onScreen(q.r) ) dry(q.r);
-  } catch ( err ) { console.warn(`${MODULE_ID} | destruction: a Rebake pass could not be stored early (the publish does it)`, err); for ( const q of todo ) if ( q.r.id && !Net.known(dir).has(q.r.id) ) q.r.id = null; }
-}
-
-/* ---------------------------------------------------------------- editing (GM) */
-
+/* ---------------------------------------------------------------- editing (GM): edit-io.mjs (ensureState and setEnabled stay here: they reset the bake state) */
 export function ensureState() {
   if ( !S ) { S = Model.blank(); playedBlast = null; tell("loaded"); }
   return S;
 }
 
-/**
- * A stroke ended: `box` (mask pixels) and `stroke` { buf (levels on the whole mask grid), erase, type, a, b (scene points), path }.
- * It becomes a new stroke object at the top; nothing painted before it changes. Without `stroke.buf` (clear), only the bake follows.
- */
-export function edited(box, stroke = null) {
-  if ( !S ) return;
-  S.rev = Model.nextRev();
-  if ( box && stroke?.buf ) {
-    const ab = artBox(box);
-    const a = stroke.a ? toArt(stroke.a) : [(ab.x0 + ab.x1) / 2, (ab.y0 + ab.y1) / 2];
-    // follows the stroke: the brush path is kept with the stroke (art px, ms since it began); the bake and the entry read it
-    let path = null;
-    // (a tear keeps it always: its brush path is the tear's spine)
-    if ( (S.params.directional || Model.TYPES[stroke.type ?? 0] === "gash" || stroke.keepPath) && stroke.path?.length > 1 && !stroke.erase ) path = simplify(stroke.path.map(([x, y, t]) => { const [ax, ay] = toArt({ x, y }); return [Math.round(ax), Math.round(ay), Math.round(t)]; }));
-    // (a preset's stroke (scripts/presets) brings its own id, its own look `pr` and keeps its path: none of these is set by the brush)
-    const id = typeof stroke.id === "string" && Model.safeId(stroke.id) && !S.objects.some((o) => o.id === stroke.id) ? stroke.id : foundry.utils.randomID(10);
-    const ob = Model.makeObject(stroke.buf, S.mw, box, { id, erase: !!stroke.erase, type: stroke.type ?? 0, path: path?.flat() ?? null, cause: stroke.cause || (S.params.pin ? S.params.cause : 0) || 0, pr: stroke.pr ? Pin.pinDiff({ ...Pin.PIN_DEFAULTS, ...stroke.pr }) : S.params.pin ? Pin.pinDiff(S.params) : null });
-    // a token carried by the stroke: its record (tokens/carry-core.mjs; not part of the signature, so nothing re-bakes)
-    const tk = stroke.carry && !stroke.erase ? carryRecord(stroke) : null;
-    if ( tk ) ob.tk = tk;
-    // a preset's stroke (scripts/presets): its entry start on the shared clock and its firing (timed-core.mjs; not part of the signature)
-    const at = Timed.cleanAt(stroke.at), ps = Timed.cleanPs(stroke.ps);
-    if ( at !== null && !ob.k ) ob.at = at;
-    if ( ps && !ob.k ) ob.ps = ps;
-    ob.s = Model.nextSeq(S);                         // its place in the order (layout 3 stores the strokes key by key)
-    // CINEMATIC: with the mode on (and the stroke in its scope) the stroke is STAGED: baked now, on screen at the show (cinematic.mjs); nothing about its pixels changes
-    if ( !ob.k && Cin.stagedNow(S.params.cinematic, { k: ob.k, tk: ob.tk, p: Cin.flatPath(stroke.path, toArt) }, Cine.killed()) ) {
-      const b = stroke.a && stroke.b ? toArt(stroke.b) : null;
-      ob.cin = Cin.stampOf(S.objects, now(), stroke.a ? a : null, b ? [b[0] - a[0], b[1] - a[1]] : null);
-    }
-    S.objects = [...(S.objects ?? []), ob];
-    redoStack.length = 0;
-    Model.compositeOver(S, ob);       // (the mask holds the strokes before it; the live stroke already drew itself there)
-    strokes.push({ box: ab, a, b: stroke.b ? toArt(stroke.b) : null, path, id });
-    if ( tk ) expectCarry(ob, !!ob.cin);
-  }
-  editedHere = true;
-  scheduleBake(); scheduleSave();
-  tell("edited");
-}
-
-/** The `tk` of a stroke that was dragged from a token: where the token starts and ends, the path in art px (thinned). */
-function carryRecord(stroke) {
-  const pts = stroke.path?.length > 1 ? simplify(stroke.path.map(([x, y, t]) => { const [ax, ay] = toArt({ x, y }); return [Math.round(ax), Math.round(ay), Math.round(t)]; })) : null;
-  const { ends, superhero } = stroke.carry, snap = stroke.carry.snap && !stroke.carry.free, r = Model.sceneRect();      // ("ignore the grid" beats snapping)
-  // a token an earlier stroke is still about to carry (its bake has not finished): it is grabbed (and ploughs, and is ploughed) where that stroke puts it
-  const pp = Carry.predicted(stroke.carry.grab.id), grab = pp ? { ...stroke.carry.grab, x0: pp.x, y0: pp.y } : stroke.carry.grab;
-  const snapFn = snap ? (x, y, w, h) => { const c = canvas.grid.getSnappedPoint({ x: x + w / 2, y: y + h / 2 }, { mode: CONST.GRID_SNAPPING_MODES.CENTER }); return [c.x - w / 2, c.y - h / 2]; } : null;
-  const tk = makeTk({ grab, a: stroke.a, b: stroke.b ?? stroke.a, path: pts, ends, rect: r, snap: snapFn });
-  // SUPERHERO: the tokens it ploughs through, computed once from the scene as it is now (tokens/plough-core.mjs; part of `tk`, so it changes no pixel and no chunk id)
-  if ( tk && superhero && game.user.isGM ) {
-    try { const hit = Carry.ploughOf(tk, { geo: carryGeo(), snap: snapFn ? { grid: canvas.grid.size, fn: snapFn } : null, rect: r }); if ( hit.length ) tk.hit = hit; }
-    catch ( err ) { console.warn("moinen-maps | superhero: the plough failed (the token is carried alone)", err); }
-  }
-  return tk;
-}
-
-/** A stroke that carries a token should enter (and with it the carry); if its entry never does (nothing to show, a failed bake), the carry plays on its own. */
-function expectCarry(ob, staged = false) {
-  const id = ob.id, scene = canvas.scene;
-  Carry.expect(id, ob.tk, staged);
-  if ( staged ) return;                               // (a staged stroke's carry plays in its show, cinematic.mjs)
-  setTimeout(() => { if ( canvas.scene === scene && S?.objects?.some((q) => q.id === id) && !Carry.started(id) ) Carry.play({ objId: id, tk: ob.tk, start: performance.now(), k: 1, delay: 0, geo: carryGeo(), real: true }); }, 12000);
-}
-
-/**
- * The cause of one stroke object (0: unspecified, it follows the scene default). Only that stroke bakes again (its hash holds its
- * cause); everything else stays exactly as it was. The new look fades over the old one.
- */
-export function setObjectCause(id, cause) {
-  if ( !S || !game.user.isGM ) return false;
-  const i = (S.objects ?? []).findIndex((o) => o.id === id);
-  if ( i < 0 || S.objects[i].k ) return false;
-  const c = Model.causeOf(cause);
-  if ( (S.objects[i].c | 0) === c ) return false;
-  S.objects = S.objects.map((o, k) => k === i ? Model.withCause(o, c) : o);
-  Model.composite(S);
-  S.rev = Model.nextRev();
-  editedHere = true;
-  scheduleBake(60); scheduleSave();
-  tell("edited");
-  return true;
-}
-
-let lookNoticeShown = false;
-export function setParams(patch) {
-  if ( !game.user.isGM ) return;
-  const before = S?.params ?? Model.PARAM_DEFAULTS;
-  const next = Model.cleanParams({ ...before, ...patch });
-  // nothing really changed (a control echoing the stored value): no state, no bake, no save, no hook
-  const changed = Object.keys(patch).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(before[k]));
-  if ( !changed.length ) return;
-  if ( !S ) ensureState();
-  S.params = next;
-  // (once per session, when strokes already exist: a look setting reaches only the strokes painted from now on)
-  if ( S.params.pin && !lookNoticeShown && S.objects?.length && changed.some((k) => k !== "cause" && Pin.PIN_SET.has(k)) ) { lookNoticeShown = true; ui.notifications?.info(game.i18n.localize("MOINENMAPS.Destr.lookNewOnlyNotice")); }
-  // (a scene that pins: the look settings are the strokes' own, a change reaches the strokes painted from now on - nothing bakes)
-  const live = changed.every((k) => LIVE_PARAMS.has(k) || (S.params.pin && Pin.PIN_SET.has(k)));
-  display?.setIdle(S.params.idle, S.params.fxWho); display?.setLook(lookOf(S.params));
-  if ( changed.includes("cinematic") ) { cineRefresh(); if ( game.user.isGM ) scheduleComposite(3000); }
-  if ( !live ) { paramRev++; scheduleBake(250); }
-  scheduleSave(); tell("params");
-}
-
-/**
- * "Apply to existing strokes": the Look settings as they are now become those of the given strokes (`ids`; null: every stroke, or the
- * ones in `scope`). Only a stroke whose settings really change is baked again - the one explicit way an old stroke takes a new setting.
- * Returns how many strokes changed.
- */
-export function applyParams(ids = null) {
-  if ( !S || !game.user.isGM ) return 0;
-  if ( !S.params.pin ) Model.pinStrokes(S);
-  const pr = Pin.pinDiff(S.params), cause = Model.causeOf(S.params.cause), want = ids ? new Set(ids) : null;
-  let n = 0;
-  S.objects = (S.objects ?? []).map((o) => {
-    if ( o.k || (want && !want.has(o.id)) ) return o;
-    if ( Pin.samePr(o.pr, pr) && (o.c | 0) === cause ) return o;
-    n++; return Model.withPin(o, pr, cause);
-  });
-  if ( !n ) return 0;
-  Model.composite(S);
-  S.rev = Model.nextRev(); editedHere = true;
-  paramRev++; scheduleBake(60); scheduleSave(); tell("edited"); tell("params");
-  Trace.event("apply-params", { n });
-  return n;
-}
-
-export function newVariation() {
-  if ( !S ) return;
-  S.seed = 1 + Math.floor(Math.random() * 99998);
-  forceEntry = true; paramRev++;
-  scheduleBake(50); scheduleSave(); tell("params");
-}
 
 export function setEnabled(on) {
   if ( !game.user.isGM || (S ? S.enabled : true) === !!on ) return;
@@ -1936,186 +1497,6 @@ export function setEnabled(on) {
   S.enabled = !!on;
   if ( on ) rebake(); else { gen++; display?.clear(); shownKey = ""; shownMask = null; tellShown(); }
   scheduleSave(); tell("params");
-}
-
-export function clearAll() {
-  if ( !S ) return;
-  redoStack.length = 0;
-  for ( const o of S.objects ?? [] ) S.dropOk?.add(o.id);          // on purpose: the save may delete them all (no snapshot)
-  S.objects = []; Model.composite(S);
-  Cine.reset();
-  Carry.cancelAll();
-  edited(null);
-  Editor.refreshOverlay();
-}
-
-/** Strokes taken back with undo, newest last ({ S, o }: the state they belong to). A new stroke, Clear all or another scene empties it. */
-const redoStack = [];
-
-/** Redo: the stroke the last undo took back comes again (as it was stored: same id, place and settings), and enters like a new one. */
-export function redoLast() {
-  while ( redoStack.length && redoStack.at(-1).S !== S ) redoStack.pop();
-  if ( !S || !redoStack.length ) return false;
-  let { o } = redoStack.pop();
-  if ( S.objects.some((q) => q.id === o.id) ) return false;
-  if ( o.tk ) o = { ...o, tk: { ...o.tk, rd: Date.now() } };       // (a redone carry: the mark that makes every other client play the carry too)
-  // (after the strokes placed before it: with a preset's strokes painted since the undo it goes under them, as a reload would put it)
-  const at = Timed.redoIndex(S.objects, o);
-  if ( at === S.objects.length ) { S.objects = [...S.objects, o]; Model.compositeOver(S, o); }
-  // (PERF: under later strokes only its own box changes - compositeBox redraws exactly that box in order, the same mask as a full
-  // composite; a full one per redo made 40 redos ~9x slower than 40 undos)
-  else { S.objects = [...S.objects.slice(0, at), o, ...S.objects.slice(at)]; Model.compositeBox(S, { x0: o.x0, y0: o.y0, x1: o.x0 + o.w - 1, y1: o.y0 + o.h - 1 }); }
-  const box = { x0: o.x0, y0: o.y0, x1: o.x0 + o.w - 1, y1: o.y0 + o.h - 1 }, ab = artBox(box);
-  if ( !o.k ) strokes.push({ box: ab, a: [(ab.x0 + ab.x1) / 2, (ab.y0 + ab.y1) / 2], b: null, path: null, id: o.id });
-  S.rev = Model.nextRev(); editedHere = true;
-  scheduleBake(); scheduleSave(); tell("edited");
-  Editor.refreshOverlay(box);
-  if ( carryOf(o.id) && !Cine.isPending(o.id) ) Carry.play({ objId: o.id, tk: o.tk, start: performance.now(), k: 1, delay: 0, geo: carryGeo(), real: true });   // (redone: the token is carried again; a staged stroke waits for its show)
-  else if ( carryOf(o.id) ) Carry.expect(o.id, o.tk, true);
-  return true;
-}
-
-/** Undo: the last stroke object goes; everything painted before it stays exactly as it was. */
-export function undoLast() {
-  if ( !S?.objects?.length ) return false;
-  // (a preset's strokes are the preset's: its own undo takes the whole firing back - scripts/presets; the brush's undo skips them)
-  const i = Timed.lastUndoable(S.objects);
-  if ( i < 0 ) return false;
-  const gone = S.objects[i];
-  S.dropOk?.add(gone.id);                                           // on purpose (several undos within one save pause: each one)
-  redoStack.push({ S, o: gone });                                   // (Ctrl+Shift+Z / Ctrl+Y: redoLast; a new stroke empties it)
-  if ( redoStack.length > 100 ) redoStack.shift();
-  S.objects = i === S.objects.length - 1 ? S.objects.slice(0, -1) : S.objects.filter((_, k) => k !== i);
-  if ( gone.tk ) Carry.undo(gone.tk, gone.id);                       // (a carried token goes back to where it was grabbed)
-  Model.compositeBox(S, { x0: gone.x0, y0: gone.y0, x1: gone.x0 + gone.w - 1, y1: gone.y0 + gone.h - 1 });     // (only its box changes)
-  edited(null);
-  Editor.refreshOverlay({ x0: gone.x0, y0: gone.y0, x1: gone.x0 + gone.w - 1, y1: gone.y0 + gone.h - 1 });
-  return true;
-}
-
-/**
- * Take strokes away by id (GM; a preset's undo): they go from the state and the next save; on every client their areas fade out (a
- * preset's stroke dissolves pixel by pixel, display.dropsOut), what lies under them stays as it was. A carried token goes back. -> how many.
- */
-export function removeStrokes(ids) {
-  if ( !S || !game.user.isGM ) return 0;
-  const want = new Set(Array.isArray(ids) ? ids : [ids]);
-  const gone = (S.objects ?? []).filter((o) => want.has(o.id));
-  if ( !gone.length ) return 0;
-  for ( const o of gone ) {
-    S.dropOk?.add(o.id);                                            // on purpose: the save deletes them (no snapshot)
-    if ( o.tk ) Carry.undo(o.tk, o.id);
-    clearTimeout(timedTimers.get(o.id)); timedTimers.delete(o.id);
-  }
-  S.objects = S.objects.filter((o) => !want.has(o.id));
-  for ( const o of gone ) Model.compositeBox(S, { x0: o.x0, y0: o.y0, x1: o.x0 + o.w - 1, y1: o.y0 + o.h - 1 });
-  edited(null);
-  Editor.refreshOverlay();
-  return gone.length;
-}
-
-/**
- * Paint one stroke from code (GM; scripts/presets): `discs` [[x, y, r, level?], ...] (scene px) and/or `mask` (a full-grid byte mask
- * of the scene's state, levels as the brush writes them), `type`, `level` (the discs' default), `cause`, `path` [[x, y, ms], ...]
- * (scene px; kept: the entry runs along it), `pr` its own look, `at` its entry start on the shared clock, `ps` its firing, `id` its
- * own id, `a` / `b` its start / end (scene px). The save follows as for a brush stroke (saveNow to write it at once). -> its id, or null.
- */
-export function paintStroke({ discs = null, mask = null, type = "blast", level = 2, cause = 0, path = null, pr = null, at = null, ps = null, id = null, a = null, b = null } = {}) {
-  if ( !game.user.isGM || !canvas.scene ) return null;
-  const s = ensureState();
-  const t = typeof type === "string" ? Math.max(0, Model.TYPES.indexOf(type)) : (type | 0) & 7;
-  const buf = { mask: new Uint8Array(s.mw * s.mh), mw: s.mw, mh: s.mh, mpx: s.mpx };
-  let box = null;
-  const grow = (q) => { if ( q ) box = box ? { x0: Math.min(box.x0, q.x0), y0: Math.min(box.y0, q.y0), x1: Math.max(box.x1, q.x1), y1: Math.max(box.y1, q.y1) } : q; };
-  if ( mask instanceof Uint8Array && mask.length === buf.mask.length ) {
-    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
-    for ( let i = 0; i < mask.length; i++ ) if ( mask[i] & 3 ) { buf.mask[i] = mask[i]; const x = i % s.mw, y = (i - x) / s.mw; if ( x < x0 ) x0 = x; if ( x > x1 ) x1 = x; if ( y < y0 ) y0 = y; if ( y > y1 ) y1 = y; }
-    if ( x1 >= 0 ) grow({ x0, y0, x1, y1 });
-  }
-  for ( const d of Array.isArray(discs) ? discs : [] ) {
-    const [x, y, r, lv] = d ?? [];
-    if ( ![x, y, r].every(Number.isFinite) || r <= 0 ) continue;
-    grow(Model.stamp(buf, x, y, r, { mode: "raise", level: Math.max(1, Math.min(3, Math.round(Number.isFinite(lv) ? lv : level))), type: t }));
-  }
-  if ( !box ) return null;
-  const pts = Array.isArray(path) ? path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p) => [p[0], p[1], Number.isFinite(p[2]) ? p[2] : 0]) : [];
-  const pt = (p) => (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? { x: p[0], y: p[1] } : p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
-  const A = pt(a) ?? (pts.length ? { x: pts[0][0], y: pts[0][1] } : null), B = pt(b) ?? (pts.length > 1 ? { x: pts.at(-1)[0], y: pts.at(-1)[1] } : null);
-  const n = S.objects.length;
-  edited(box, { id, buf: buf.mask, erase: false, type: t, cause: Model.causeOf(cause), a: A, b: B, path: pts.length > 1 ? pts : null, keepPath: pts.length > 1,
-    pr: pr && typeof pr === "object" ? pr : undefined, at, ps });
-  Editor.refreshOverlay();
-  return S.objects.length > n ? S.objects.at(-1).id : null;
-}
-
-/** Everyone sees every piece break again, at the same moment. */
-export async function detonate() {
-  if ( !S || !game.user.isGM ) return;
-  S.blast = { id: foundry.utils.randomID(), t: now() + 350, box: null };
-  await save();
-  maybeBlast();
-}
-
-let saveFor = null;                  // the scene a pending save belongs to
-function scheduleSave(ms = 700) {
-  clearTimeout(saveTimer);
-  saveFor = canvas.scene;
-  saveTimer = setTimeout(() => { saveTimer = 0; save(); }, ms);
-}
-
-/** A save still pending (a scene switch within the pause, the page going away): written now, to the scene it belongs to. */
-function flushSave() {
-  if ( !saveTimer || !S || !game.user.isGM || !saveFor ) return;
-  clearTimeout(saveTimer); saveTimer = 0;
-  const scene = saveFor, upd = Store.flagUpdate(S, scene);
-  saveFor = null;
-  if ( !Object.keys(upd).length ) return;
-  savesInFlight++;
-  const St = S;
-  scene.update(upd, tagged()).then(() => Store.committed(St, upd), (err) => console.warn(`${MODULE_ID} | destruction: could not save`, err)).finally(() => { savesInFlight = Math.max(0, savesInFlight - 1); });
-}
-
-export async function save(extra = null) {
-  if ( !S || !game.user.isGM || !canvas.scene ) return;
-  clearTimeout(saveTimer); saveTimer = 0;
-  // (`extra`: other keys written in the SAME update - a preset firing writes its fire strokes, its record and its damage at once)
-  const St = S, mine = Store.flagUpdate(S, canvas.scene), upd = extra ? { ...mine, ...extra } : mine;
-  if ( !Object.keys(upd).length ) return;                            // nothing changed: no write
-  savesInFlight++;
-  try { await canvas.scene.update(upd, tagged()); Store.committed(St, mine); } finally { savesInFlight = Math.max(0, savesInFlight - 1); }
-  if ( Store.snapshotIn(upd) ) integrity(canvas.scene);               // a drop nobody asked for: say it (the snapshot is in the scene)
-}
-
-/* ---------------------------------------------------------------- API */
-
-/**
- * Bring back strokes kept in the scene: `from` "v3" (the snapshot taken before a save dropped strokes nobody undid), "v2" (the copy
- * of the layout-2 array, written once with the scene's first layout-3 save) or "auto" (the snapshot when there is one). "merge"
- * (default): every kept stroke the scene lacks comes back after the strokes there are (nothing current is touched); "replace": the
- * scene's strokes become exactly the kept ones (strokes painted since are dropped - use only on purpose). Returns how many came back.
- */
-export async function restoreBackup({ mode = "merge", from = "auto" } = {}) {
-  if ( !game.user.isGM || !canvas.scene ) return 0;
-  const s = ensureState(), back = Store.backupObjects(canvas.scene, s, from);
-  if ( !back?.length ) { ui.notifications.warn(game.i18n.localize("MOINENMAPS.Destr.noBackup")); return 0; }
-  const replace = mode === "replace";
-  const have = new Set((replace ? [] : s.objects).map((o) => o.id));
-  const add = back.filter((o) => !have.has(o.id));
-  if ( replace ) for ( const o of s.objects ) s.dropOk?.add(o.id);
-  else { let next = Model.nextSeq(s); for ( const o of add ) o.s = next++; }     // after the strokes there are, in their own order
-  s.objects = replace ? add : [...s.objects, ...add];
-  Model.composite(s); s.rev = Model.nextRev();
-  editedHere = true;
-  await save();
-  integrity(canvas.scene);
-  rebake(); Editor.refreshOverlay(); tell("edited");
-  return add.length;
-}
-
-/** What a scene keeps (see restoreBackup): { v2: { at, n, ids }, v3: { at, n, gone } } (null where there is none). */
-function backups(scene = canvas.scene) {
-  const F = scene?.flags?.[MODULE_ID] ?? {}, B2 = F[Store.BACKUP], B3 = F[Store.SNAPSHOT];
-  return { v2: B2 ? { at: B2.at, n: B2.n, ids: (B2.o ?? []).map((o) => o?.id) } : null, v3: B3 ? { at: B3.at, n: B3.n, gone: B3.gone ?? [] } : null };
 }
 
 /* ---------------------------------------------------------------- CINEMATIC: putting a staged stroke on screen (cinematic.mjs decides when) */
@@ -2277,3 +1658,8 @@ export function registerDestruction() {
   window.addEventListener("beforeunload", () => { flushSave(); disposeBaker(); });
   document.addEventListener("visibilitychange", () => { if ( document.visibilityState === "hidden" ) flushSave(); });
 }
+
+export { bakeLanes, rebakeMode, warmCheck } from "./publish-warm.mjs";
+export { applyParams, clearAll, detonate, edited, newVariation, paintStroke, redoLast, removeStrokes, restoreBackup, save, setObjectCause, setParams, undoLast } from "./edit-io.mjs";
+// (for the parts split from this file: publish-warm.mjs, edit-io.mjs)
+export { POST_BYTES, S, SHOW_PX, artBox, breaker, carryGeo, carryOf, cineRefresh, depStats, display, dry, editedHere, entryLog, gen, hydrate, inflight, integrity, lookOf, markEdited, maybeBlast, netAbort, netStart, now, objectsIn, onScreen, paramsChanged, prioritise, recs, reshow, scheduleBake, scheduleComposite, scheduleSettleRedraw, shownKey, simplify, status, strokes, timedTimers, toArt };

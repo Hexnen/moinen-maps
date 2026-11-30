@@ -327,7 +327,11 @@ function onDeleteCombat(combat) {
 /* ---------------------------------------------------------------- settings + the panel of the Director section */
 
 function registerSettings() {
-  game.settings.register(MODULE_ID, KEY, { scope: "world", config: false, type: Object, default: { ...M.SET_DEFAULTS }, onChange: () => { setCache = null; } });
+  const changed = () => { setCache = null; };
+  game.settings.register(MODULE_ID, KEY, { scope: "world", config: false, type: Object, default: { ...M.SET_DEFAULTS }, onChange: changed });
+  // (a reset deletes the Setting document: Foundry runs no onChange for that (client/documents/setting.mjs), so the cache stayed stale
+  // while the panel was closed)
+  onWorldSetting([KEY], changed, { hooks: ["deleteSetting"] });
 }
 function renderPanel(hostEl) {
   const s0 = moveSettings();

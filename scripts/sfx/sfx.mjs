@@ -55,6 +55,9 @@ import * as RX from "./sfx-react.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { buildTimeline } from "../tokens/carry-core.mjs";
 import { hitsOf } from "../tokens/plough-core.mjs";
+import { bridge, engineMenu, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
+import { FIRE_EVENT, clearBurnOrder, clearLinesUp, fireTypeOf, offFlames, pageFireWords, rimEvent, rimMemo, scheduleBurn, shapeMemo, stageAsk, stageSkip, stopAt, stopBurn } from "./sfx-fire.mjs";
+import { clearUi, mapView, pinRects, sharedPins, sharedTokens, uiBoxes, uiCache, view } from "./sfx-ui.mjs";
 
 const MAX_AHEAD = 120000;      // events further ahead than this (a preset timed minutes ahead) are not scheduled
 const CLOCK_OK = 30, CLOCK_WAIT = 20000;  // ms: a seat's shared clock error a run joins on; how long after load a run waits for it
@@ -78,17 +81,13 @@ const seenEntry = new Map();   // area hash|start -> ms (an area waiting for its
 const seenEvent = new Set();   // event keys already played or scheduled here
 const alive = new Set();       // { box, h, obj } words of this module on screen
 const burns = new Map();       // burn key -> { plan, live, idx (the spots lettered here), all (the table's), off (this seat's rooms), subs: [the words up] }
-let burnOrder = [];            // MAPBURN2: the burn keys in the table's order (the biggest fire first): the voices of the areas
 const spoken = new Map();      // MAPBURN2: `${area}|${turn}` -> the line's shared instant: an area's line is lettered once
 const burnLog = [];            // MAPBURN2: the last lines of this seat (api.sfx.burnLines(): two seats compare)
 let fireSeen = new Map();      // fire stroke id -> the stroke as last seen
-let burnTimer = 0;
 const fireStage = new Map();   // MAPBURN3: fire event key -> its stage entry (sfx-burn stageEntry + spoke / why / by): the one stage of every fire word
-let linesUp = [];              // MAPBURN3: the burning lines up on this seat ({ h, cx, cy, t0 }): they leave before an event word lands in their areas
 let lastPlaced = [];          // the last words placed here (for checks: text, role, scene box, penalties)
 let recent = [];               // main words played lately (an echo of one is not lettered again)
 let shooters = [];             // gun firings from a token here: { pts (where its rounds land, scene px), t1 (perf ms) }
-let uiCache = { t: -1e9, rects: [] };
 // EFFECTS1: preset firings told as one page each (sfx-page.mjs): fid -> { rec, pg, ground }; what their strokes letter by
 // themselves is silent (owned): the page speaks for them
 const pages = new Map();
@@ -127,6 +126,8 @@ const ledger = {
   clear: () => { plans.clear(); tableLedger.clear(); }
 };
 let seatLog = [];
+/** (sfx-fire.mjs) the seat's log keeps its last 400 lines once it passes 600 */
+function capSeatLog() { if ( seatLog.length > 600 ) seatLog = seatLog.slice(-400); }
 let screenUp = [];              // MAPSFXSEAT2: this seat's unlocated words still up ({ box (CSS px), life [t0, t1] shared ms }): a new one keeps off them
 const holdMemo = new Map();     // word + look -> the engine's hold box (a page plans many words in one frame)
 const pageWaits = new Map();    // firing id -> the shared moment its page stops waiting for its strokes
@@ -137,47 +138,7 @@ const stats = { events: 0, clusters: 0, words: 0, dropped: 0, late: 0, stale: 0,
   // the ledger had to finish a picture at once, and the longest such stretch; the times a reader had a part of one planned for it)
   planN: 0, planMs: 0, planMax: 0, sliceMax: 0, planForced: 0, planForcedMax: 0, planPeek: 0, planPeekMax: 0 };
 
-/* ---------------------------------------------------------------- settings */
-
-const get = (k, d) => { try { return game.settings.get(MODULE_ID, k); } catch { return d; } };
-// (GMALLMAPS: every value is the TABLE's - world settings the GM writes; no seat override any more)
-export const mode = () => PF.clean("sfxLetters", get("sfxLetters", "all"));
-// (every seat must see the same word for the same moment: the WORLD's word set alone. MAPWIN: a set no GM's seat has named yet ("auto")
-// is the shared one on every seat, never this seat's interface language - sfx-prefs wordsOf; fixWords names it)
-const lang = () => PF.wordsOf(get("sfxWordsWorld", "auto"));
-// SFXSIZE: the size step of a group's lettering (sfx-size.mjs; world settings, the GM's for the table: every seat letters the same)
-// (MAPSWITCH: 0 also while the group's switch is off - sfx-size stepWith; the switch is a world setting like the size)
-export const stepFor = (g) => SZ.stepWith(get(SZ.ON_SETTING[g], true), get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT));
-const grpOf = T.grpOf;
-
-function registerSettings() {
-  const T = (k) => `MOINENMAPS.Sfx.${k}`;
-  // GMALLMAPS: every option of the map's lettering is the TABLE's: world scope, the GM's (restricted; a player's write is cancelled on
-  // his seat: guardWrite), live on every seat (onChange; a reset deletes the document: deleteSetting), shown in ONE window for everyone
-  // (sfx-table-ui.mjs, menu below; config: false keeps them out of Foundry's list, where a player would not see them at all)
-  const live = (fn) => () => { fn?.(); UI.follow(); };
-  game.settings.register(MODULE_ID, "sfxLetters", { name: T("set"), hint: T("setHint"), scope: "world", config: false, restricted: true, type: String, default: "all",
-    choices: { all: T("all"), big: T("big"), off: T("off") }, onChange: live(() => refresh()) });
-  // SFXSIZE: the lettering's size per group, chosen by the GM for the table (0 none, 1 smaller, 2 today's size, 3 bigger); live
-  for ( const g of SZ.SIZE_GROUPS ) game.settings.register(MODULE_ID, SZ.SIZE_SETTING[g], { name: T(`size.${g}`), hint: T(`size.${g}Hint`), scope: "world", config: false,
-    restricted: true, type: Number, default: SZ.SIZE_DEFAULT, range: { min: 0, max: 3, step: 1 }, onChange: live(() => sizeChanged(g)) });
-  // MAPSWITCH: the on / off switch per group, shown with the size in the group's own tab (sfx-tabs.mjs) and in the table window; live
-  for ( const g of SZ.SIZE_GROUPS ) game.settings.register(MODULE_ID, SZ.ON_SETTING[g], { name: T(`on.${g}`), hint: T(`on.${g}Hint`), scope: "world", config: false,
-    restricted: true, type: Boolean, default: true, onChange: live(() => sizeChanged(g)) });
-  // (the lettering engine's world layers, LETR contract v3; the next word takes the new layer)
-  game.settings.register(MODULE_ID, "sfxLayer", { name: T("layer"), hint: T("layerHint"), scope: "world", config: false, restricted: true, type: String, default: "overlay",
-    choices: Object.fromEntries(LAYER_IDS.map((k) => [k, T(`layers.${k}`)])), onChange: live() });
-  game.settings.register(MODULE_ID, "sfxWordsWorld", { name: T("wordsWorld"), hint: T("wordsWorldHint"), scope: "world", config: false, restricted: true, type: String, default: "auto",
-    choices: { auto: T("wordsAuto"), en: T("wordsEn"), pl: T("wordsPl") }, onChange: live(() => fixWords()) });
-  game.settings.register(MODULE_ID, PF.MIGRATED_KEY, { scope: "world", config: false, type: Number, default: 0 });
-  game.settings.registerMenu(MODULE_ID, "sfxTable", { name: T("table.menu"), label: T("table.open"), hint: T("table.menuHint"), icon: "fa-solid fa-burst",
-    type: UI.TableMenu, restricted: false });
-}
-
-/** The engine's world layers (LETR contract v3), bottom to top (sfx-prefs.mjs). */
-export const LAYER_IDS = PF.LAYER_IDS;
-const layerOpts = () => { const k = get("sfxLayer", "overlay"); return { layer: LAYER_IDS.includes(k) ? k : "overlay" }; };
-
+/* ---------------------------------------------------------------- settings: sfx-settings.mjs */
 /* ---------------------------------------------------------------- the engine */
 
 function engine() {
@@ -921,434 +882,8 @@ function overlapsStroke(f, er) {
   return false;
 }
 
-/* ---------------------------------------------------------------- MAPBURN3: the one stage of every fire word */
-
-/** the fire events of the fire layer's strokes by their voice (sfx-burn EVENTS) */
-const FIRE_EVENT = { fire: "catch", flare: "flare", out: "out", douse: "douse" };
-/** an area's side (scene px): the lines' cells, the same on every seat */
-const cellSize = () => (BURN.AREA_VH * SEAT.REF_VH) / SEAT.refZoom(grid(), 0);
-/** a word sent off at shared instant `ts` (its own exit plays) */
-function stopAt(h, ts) {
-  const g0 = gen;
-  setTimeout(() => { if ( g0 === gen ) { try { h.stop(); } catch { /* gone */ } } }, Math.max(0, toPerf(ts) - performance.now()));
-}
-function stageSkip(key, ts, why) {
-  stats.staged = (stats.staged ?? 0) + 1;
-  seatLog.push({ seat: game.user?.id ?? "", key, role: "main", ts: Math.round(ts), rule: why?.why ?? "stage", ...(why?.by ? { by: why.by } : {}), skipped: true });
-  if ( seatLog.length > 600 ) seatLog = seatLog.slice(-400);
-}
-/** A fire event word `e` ({ key, type, t (shared ms: its word's instant), x, y (its word's place), ms }) asks the stage of its area:
-    -> true (it speaks: the stage is its own for its standing time, a burning line up there leaves before it lands) | false. Asked once
-    per event, when every seat learns of it (the strokes, the weather, a firing's record): the same answer on every seat. */
-function stageAsk(e) {
-  const old = fireStage.get(e.key);
-  if ( old ) return old.spoke;
-  const now = sharedNow();
-  for ( const [k, o] of fireStage ) if ( o.t1 + BURN.STAGE.quiet < now ) fireStage.delete(k);
-  const c = BURN.stageEntry(e, cellSize()), why = BURN.stageSilent([...fireStage.values()].filter((o) => o.spoke), c);
-  fireStage.set(c.key, Object.assign(c, { spoke: !why, ...(why ?? {}) }));
-  if ( why ) { stageSkip(c.key, c.t, why); return false; }
-  for ( const l of linesUp ) if ( BURN.touching(l, c) && l.t0 < c.t1 && c.t - BURN.STAGE.clear < l.t0 + BURN.LINE.slot ) stopAt(l.h, c.t - BURN.STAGE.clear);
-  return true;
-}
-/** what a fire word's rim place keeps off: the tokens and pins every seat counts (the layout would move a word standing on one) */
-const keepOffBoxes = () => [...sharedTokens(null), ...sharedPins(null)];
-/** a fire event word this seat moved (off a panel, a word up): does it still keep off the flames? (sfx-burn SEAT_COVER) */
-function offFlames(w, at) {
-  const now = sharedNow(), fires = [...(Fire.allStrokes?.() ?? new Map()).values()].filter((s) => s.k === "fire" && FM.burningAt(s, now));
-  if ( !fires.length || !(w.size > 0) ) return true;
-  return BURN.coverOk(at, BURN.EVENT_BOX.hw * w.size, BURN.EVENT_BOX.hh * w.size, BURN.fireShape(fires), BURN.SEAT_COVER);
-}
-/** the event words that speak (what a burning line gives way to) */
-const stageSpoken = () => [...fireStage.values()].filter((o) => o.spoke);
-/** which fire event a word is (a moment's word by its voice, a page's by its key) | null */
-function fireTypeOf(w) {
-  if ( w.stream || grpOf(w) !== "fire" ) return null;
-  if ( !w.page ) return FIRE_EVENT[w.voice] ?? null;
-  const k = String(w.key ?? "");
-  return /\|catch$/.test(k) ? "catch" : /\|out\d+$/.test(k) ? "out" : /\|steam$/.test(k) ? "steam" : null;
-}
-/** the strokes burning together with fire stroke `st` (its group: the flames a word keeps off) */
-function groupOf(st, fires = null) {
-  const list = fires ?? [...(Fire.allStrokes?.() ?? new Map()).values()].filter((s) => s.k === "fire");
-  const now = sharedNow(), live = list.filter((f) => f.id === st.id || f.o === undefined || f.o > now);
-  return C.burnGroups(live, grid()).find((g) => g.some((s) => s.id === st.id)) ?? [st];
-}
-/** A fire event word moved to its fire's RIM (sfx-burn rimSpot, as a burning line): `e` its event or page word ({ x, y, r, rank, shrink }),
-    `st` its stroke, `group` the flames (default: the strokes burning with `st`). Its box there is its subject and it may stand on it
-    (`cover` 1): before, its subject was the fire's whole box - on a big fire a small word hid a small share of that box, so it was
-    lettered ON the flames at the fire's start. -> the event at the rim | null (no rim within sfx-burn RIM_REACH: deep inside a fire
-    bigger than a view the flames are the picture). Pure of this seat: the table's size, the scene's grid. */
-function rimEvent(e, st, group = null) {
-  const G = grid(), g = group ?? groupOf(st);
-  if ( !g.length ) return { ...e };
-  const size = SZ.sizeAt(EV.rankSize(e.rank ?? C.FIRE_RANK, SEAT.REF_VH / SEAT.refZoom(G, 0), e.shrink ?? 1), stepFor("fire"));
-  const hw = (e.voice === "flare" ? BURN.EVENT_BOX.roar : BURN.EVENT_BOX.hw) * size, hh = BURN.EVENT_BOX.hh * size;
-  const r = BURN.rimSpot({ x: e.x, y: e.y }, BURN.fireShape(g), { hw, hh, dir: DIR.plumeDeg(DIR.windOf(st)), reach: BURN.RIM_REACH * cellSize(), keepOff: keepOffBoxes() });
-  if ( !r.clean ) return null;
-  return { ...e, x: r.x, y: r.y, box: { x0: r.x - hw, y0: r.y - hh, x1: r.x + hw, y1: r.y + hh }, cover: 1 };
-}
-/** The fire words of a firing's page (its fires' one catch, their arranged hisses): moved to the rim and asked on the stage, in time order.
-    A word the stage refuses keeps its place in the page (`staged`: pageWordNow leaves it out). */
-function pageFireWords(rec, pg, all) {
-  const fires = [...all.values()].filter((s) => s.k === "fire");
-  const list = (pg.words ?? []).filter((w) => w.role === "catch" || w.role === "out").sort((a, b) => a.t - b.t);
-  for ( const w of list ) {
-    const st = all.get(w.role === "catch" ? w.gate : w.id); if ( !st ) continue;
-    const q = rimEvent(w, st, groupOf(st, fires)), ts = Number(w.t) + (w.gate ? CATCH_SHOW_MS : 0), key = `pg|${rec.id}|${w.key}`;
-    if ( !q ) { w.staged = true; stageSkip(key, ts, { why: "deep" }); continue; }
-    Object.assign(w, { x: q.x, y: q.y, box: q.box, cover: 1 }); delete w.cands;
-    if ( !stageAsk({ key, type: w.role, t: ts, x: w.x, y: w.y, ms: w.ms }) ) w.staged = true;
-  }
-}
-
-/* ---------------------------------------------------------------- a burning fire's sound: its lines */
-
-function scheduleBurn(ms) { clearTimeout(burnTimer); const g0 = gen; burnTimer = setTimeout(() => { burnTimer = 0; if ( g0 === gen ) reconcileBurn(); }, ms); }
-/** Which fires burn and are shown here: each group is a voice of the fire lettering (MAPBURN2: it speaks in lines - sfx-burn LINE -, an
-    area of the map at most one line a turn, the word beside its flames; before, every spot of every fire lettered a run without a break). */
-function reconcileBurn() {
-  const want = new Map();
-  const on = mode() === "all" && Fire.shownHere?.() && canvas?.ready && stepFor("fire") > 0;
-  if ( on && L?.play ) {
-    const now = sharedNow(), G = grid();
-    // (MAPSFXSEAT: the table's fires - burning since their shared catch moment + BURN_AFTER, on every seat alike; before, from when its
-    // flames first showed HERE, so a busy seat started a fire's sound seconds later, with other spots and phrases)
-    const fires = [...(Fire.allStrokes?.() ?? new Map()).values()].filter((s) => s.k === "fire" && FM.burningAt(s, now) && Number(s.g ?? s.q ?? 0) + BURN_AFTER <= now);
-    const geo = Fire.geo(), P = Fire.params0();
-    // (MAPRIDE: each fire's own clock - the shared instant its group began to burn; MAPBURN2: `group` its strokes - the flames a word keeps off)
-    const plans = C.burnGroups(fires, G).map((g) => ({ ...C.burnPlan(g, { grid: G, catchMs: (st) => FM.catchMs(st, geo, P), levelNow: (s, t) => FM.levelNow(s, Number.isFinite(t) ? t : undefined) }),
-      start: Math.min(...g.map((s) => Number(s.g ?? s.q ?? 0))) + BURN_AFTER, group: g }))
-      .sort((a, b) => b.prio - a.prio);
-    const spots = [];
-    for ( const p of plans ) {
-      // (MAPBURN2: every fire of the table is a voice, on every seat alike - the amount of lettering is bounded by the areas (sfx-burn
-      // areasOf / lineOf), not by a count of "live" fires any more: the quiet mode for the fires past a seat's cap is gone with the runs)
-      // (a smaller fire whose words would sit on a bigger one's: heard in the bigger one's, not lettered on top of them; the table's
-      // size - this seat's own lettering size setting moves its words off its panels only)
-      // (MAPBURN: at the size the score's room has now - its top rung's share, sfx-burn topScale - so a smoulder's spots crowd by its own block)
-      const all = p.points.map((_, i) => p.at(i, now)), em = burnSize(p, true) * 1.25 * BURN.topScale(BURN.heatOf(p.level(now)).top);
-      // (THUNDERFIT: the spots of ONE fire crowd each other too when its words are big for the way its path runs on this screen - a far
-      // zoom, a bigger size step; the first spot stays, a spot on an earlier one is heard in it)
-      const idx = C.burnSpots(all, em), pts = idx.map((i) => all[i]);
-      if ( C.burnCrowded(pts, spots, em) ) continue;
-      spots.push(...pts.map((q) => ({ x: q.x, y: q.y, em })));
-      want.set(p.key, { plan: p, live: true, idx });
-    }
-  }
-  // (MAPRIDE: this seat's room for every voice, in the table's order: a word never stands in a room laid out before it; a spot with no
-  // clean room on this seat is not lettered here)
-  const rooms = burnRooms(want);
-  // (a fire gone out, removed or regrouped: the word it has up - one word, a second and a half at most - plays its own exit; no run to stop)
-  for ( const k of [...burns.keys()] ) if ( !want.has(k) ) burns.delete(k);
-  for ( const [k, w] of want ) {
-    const r = rooms.get(k) ?? [], b = burns.get(k) ?? { subs: [] };
-    burns.set(k, Object.assign(b, { plan: w.plan, live: true, idx: w.idx.filter((i) => r[i]?.ok !== false), all: w.idx, off: r }));
-  }
-  burnOrder = [...want.keys()];
-  stats.burns = burns.size;
-  if ( burns.size ) speakDue();
-  // (once a second, and just before each slot's instant: a line is handed to the engine LINE.lead ahead, to begin on the shared instant)
-  if ( burns.size || (stepFor("fire") > 0 && [...(Fire.allStrokes?.() ?? new Map()).values()].some((s) => s.k === "fire")) ) {
-    const S = BURN.LINE.slot, toSlot = S - (((sharedNow() + BURN.LINE.lead) % S) + S) % S;
-    scheduleBurn(Math.max(40, Math.min(1000, toSlot)));
-  }
-}
-/** Where each spot's words must move to stay off this client's interface panels (their phrases hover around the spot, in two seats
-    one above the other, a little to either side: a box of about nine of their letters wide (an echo trails beside it) and three and a half high, mostly above
-    it). Measured once a second with the burn. */
-function burnRooms(want) {
-  const out = new Map();
-  try {
-    // (off the panels, and off the event words still up: a debris word that landed where the fire then catches)
-    // (THUNDERFIT: and off the map's pins - live, a burning fire's phrases stood on the scene's skull pin)
-    // (MAPSFXSEAT: the seat rule's shift - off THIS seat's panels and pins; and off the table's words up, the same words on every seat)
-    // (MAPRIDE: the run's real block - sfx-seat RUN: it is ~7.8 caps tall (two seats of phrases, the lower below the source), the old box was 4 caps short and the run took its own
-    // height over the macro bar -, pins and tokens never under it, the runs laid out before it a panel to it; the engine keeps the run
-    // inside that block - its `room` - and its phrases to the block's width - `maxWidth`)
-    // (MAPEDGE: the view inside the scene's rectangle - a run is never lettered on the padding round the map)
-    const now = sharedNow(), v0 = mapView(), z = canvas.stage?.scale?.x || 1, m = SEAT.SEAT_EDGE / z;
-    const v = { x0: v0.x0 + m, y0: v0.y0 + m, x1: v0.x1 - m, y1: v0.y1 - m };
-    // (panels are hard for a run, not a 6 % share as for a word: 6 % of a run's tall block is a whole phrase hidden at its edge - live, the
-    // player's FOOOOOMF ran under the challenges panel)
-    // (and off the words THIS seat drew where they stand here - the seat layout moves them from the table's place: live the player's
-    // KA-BOOOOM!! stood where a run then lettered; a run that started first moves off within its next second)
-    const soft = [...ledger.boxes(now, now + 1000), ...[...alive].map((r) => r.box).filter(Boolean)], taken = [];
-    // (MAPCOST: this seat's panels, pins and tokens are read only once a run has a spot in this view - the panel walk visits up to UI_VISIT
-    // page elements, and it ran every second for a fire nobody on this seat was looking at, and with the lettering off)
-    let hard = null;
-    const maxShift = Math.max(v.x1 - v.x0, v.y1 - v.y0) * 0.45;
-    for ( const [key, w] of want ) {
-      const p = w.plan, sc = L?.prefs?.scale ?? 1, arr = [], st = stepFor("fire");
-      // (MAPBURN: the score's room - its roar's size x the share its heat reaches now: a smoulder keeps a smaller block clear than a blaze,
-      // and the block grows with the fire, the engine reads `room` every frame - at THIS seat's size: the table's inside the seat's own
-      // bounds - sfx-burn seatSize: far out the smallest phrase still legible (ADVM r2 item 8, J: unreadable chips at zoom 0.143), close in
-      // the roar no taller than ROAR_VH of this window; the quiet mode keeps the engine's own clamp)
-      const ts = w.live ? BURN.topScale(BURN.heatOf(p.level(now)).top) : 1, vh = globalThis.innerHeight || 900;
-      const seatK = (kk) => (w.live ? BURN.seatSize(kk, { zoom: z, vh, capK: capK(), floorPx: SZ.floorPx(vh, 1, L.sizeModel) }) : kk);
-      // (MAPBURN2: a line is one word: its block is BLOCK of a run's - `k` the block's unit, `ks` the size of the fire's biggest word here)
-      const motion = L?.motionMode?.() === "stepped" ? "stepped" : "smooth", BK = BURN.blockOf(motion);
-      const k0 = burnSize(p, w.live) * sc * BK, ks = (seatK(k0 / BK) * ts), k = ks * BK;
-      // (MAPBURN2: and it stands at its fire's RIM, on the side its sparks go - downwind, sfx-direct plumeDeg; still air: up -, as near as
-      // it can with at most COVER.fire of the fire under it - sfx-burn rimSpot: before, on the spot, on the flames. The word's box at
-      // this seat's size, from the table's spot: `at0`)
-      rimAt(p, ks);
-      // (smaller on this seat where the table's size has no clean room - down to the legibility floor of its window, never under it -,
-      // laid out from the lower steps up so a higher step never letters a run smaller: sfx-seat burnRoom; question MAPRIDE-3)
-      const kMin = Math.min(k, (w.live ? BURN.minSize({ zoom: z, capK: capK(), floorPx: SZ.floorPx(vh, 1, L.sizeModel) }) * ts : SZ.floorPx(vh, 1, L.sizeModel) / z) * BK), below = [1, 2, 3].filter((s) => s < st).map((s) => seatK(burnSize(p, w.live, s) * sc) * ts * BK);
-      // (a spot off this screen stays where it is: its words are not pulled into view, and it takes no room here)
-      // (MAPBURN3: a spot with no rim within reach - deep inside a fire bigger than a view - is not lettered, on any seat)
-      const deep = w.idx.filter((i) => p.at(i, now).deep);
-      for ( const i of deep ) arr[i] = { dx: 0, dy: 0, box: null, ok: false, deep: true };
-      const on = w.idx.filter((i) => { const q = p.at(i, now); return !q.deep && q.x > v0.x0 && q.x < v0.x1 && q.y > v0.y0 && q.y < v0.y1; });
-      // (MAPSAME: one whose run would still reach into this view, cut at its edge, is not lettered here - sfx-seat offSpot)
-      // (MAPEDGE: its run kept to its own block - the block offSpot judged - so a run "out" of this view stays out: with no room the engine let
-      // its phrases spread past the block and a fire burning just above the GM's view lettered into it, cut by the top edge - ADVM r2 item 6, A)
-      for ( const i of w.idx ) if ( !on.includes(i) && !deep.includes(i) ) { const q = p.at(i, now); arr[i] = { dx: 0, dy: 0, box: null, room: SEAT.runBox(q, k), ok: SEAT.offSpot(q, k, v0, motion) === "out", off: true }; }
-      if ( on.length ) hard ??= [...uiBoxes(), ...pinBoxes(v0), ...tokenBoxes(v0)];
-      const r = SEAT.burnRoom(on.map((i) => p.at(i, now)), { k, kMin, below, v, hard: hard ?? [], soft, taken, maxShift, motion });
-      // (`f`: this seat's size for the run as a share of the table's - over 1 far out)
-      // (MAPBURN3: where this seat had to move the word - off a panel, a pin, a token, a word up - it still keeps off the flames: a
-      // place that puts more of the fire under it than the rim allows (sfx-burn COVER) is no room, the line is left out on this seat)
-      on.forEach((i, j) => {
-        const o = r[j];
-        if ( o.ok && (o.dx || o.dy) ) { const q = p.at(i, now), kk = (ks * o.k) / k; if ( !BURN.coverOk({ x: q.x + o.dx, y: q.y + o.dy }, BURN.WORD_BOX.hw * kk, BURN.WORD_BOX.hh * kk, shapeOf(p), BURN.SEAT_COVER) ) r[j] = { ...o, ok: false, flames: true }; }
-      });
-      on.forEach((i, j) => { arr[i] = { ...r[j], f: r[j].k / (k0 * ts) }; if ( r[j].ok ) taken.push(r[j].box); });
-      out.set(key, arr);
-    }
-  } catch ( err ) { console.warn(`${MODULE_ID} | sfx: a fire's room`, err); }
-  return out;
-}
-/** MAPBURN: the cap height of the engine's lettering per unit of `size` in the table's face (League Gothic 1.27, another face its own):
-    the seat bounds of a scored run are heights on this screen */
-let capMemo = null;
-function capK() {
-  let face = ""; try { face = String(L?.invFace?.() ?? ""); } catch {}
-  if ( capMemo?.face === face ) return capMemo.k;
-  let k = 1.27;
-  try { const z = L.sizeOf("FWOOM", { kind: C.kindOf("fire", known), space: "world", size: 100, fit: "world" }); if ( z?.sizeK > 0 ) k = z.sizeK; } catch {}
-  capMemo = { face, k };
-  return k;
-}
-/** MAPBURN2: a fire's spots moved to its rim for a word of size `ks` (scene px): `p.at` gives the word's place from here on, `p.at0`
-    the table's spot (the areas sort by it). Worked out again only when the fire, the spot or the size moved. */
-const rimMemo = new Map(), shapeMemo = new Map();
-const sigOf = (p) => (p.group ?? []).map((s) => `${s.id}:${s.p?.length ?? 0}:${Math.round(s.r ?? 0)}`).join();
-/** a fire's flames readied for point tests (sfx-burn fireShape), kept while its strokes stay as they are */
-function shapeOf(p) {
-  const sig = sigOf(p), m = shapeMemo.get(p.key);
-  if ( m?.sig === sig ) return m.shape;
-  const shape = BURN.fireShape(p.group ?? []);
-  shapeMemo.set(p.key, { sig, shape }); if ( shapeMemo.size > 24 ) shapeMemo.delete(shapeMemo.keys().next().value);
-  return shape;
-}
-let keepOffMemo = { t: -1e12, sig: "", boxes: [] };
-/** the keep-off boxes, read at most twice a second (`sig`: where they are, to a quarter square) */
-function keepOffAt(now) {
-  if ( Math.abs(now - keepOffMemo.t) < 500 ) return keepOffMemo;
-  const boxes = keepOffBoxes(), G = grid();
-  return (keepOffMemo = { t: now, boxes, sig: boxes.map((b) => `${Math.round(b.x0 / (G / 4))},${Math.round(b.y0 / (G / 4))}`).join(";") });
-}
-function rimAt(p, ks) {
-  if ( p.at0 ) return;
-  const at0 = (p.at0 = p.at), sig = sigOf(p), G = grid();
-  const hw = BURN.WORD_BOX.hw * ks, hh = BURN.WORD_BOX.hh * ks;
-  // (MAPBURN3: the rim no farther than RIM_REACH areas from the spot - `deep`: none there, the spot is not lettered)
-  const reach = BURN.RIM_REACH * cellSize();
-  p.at = (i, now) => {
-    // (the tokens and pins every seat counts: the rim place keeps off them - the tag follows them as they move)
-    const off = keepOffAt(now);
-    const q = at0(i, now), key = `${p.key}|${i}`, tag = `${off.sig}|${sig}|${Math.round(q.x / (G / 4))},${Math.round(q.y / (G / 4))}|${Math.round(ks)}`;
-    const m = rimMemo.get(key);
-    if ( m?.tag === tag ) return { x: m.x, y: m.y, ...(m.deep ? { deep: true } : {}) };
-    const r = BURN.rimSpot(q, shapeOf(p), { hw, hh, dir: DIR.plumeDeg(DIR.windOf(p.st)), reach, keepOff: off.boxes });
-    rimMemo.set(key, { tag, x: r.x, y: r.y, deep: !r.clean }); if ( rimMemo.size > 64 ) rimMemo.delete(rimMemo.keys().next().value);
-    return { x: r.x, y: r.y, ...(r.clean ? {} : { deep: true }) };
-  };
-}
-/** The cap height (scene px) of a burning fire's biggest word - its roar: a share (sfx-burn ROAR_REF) of the REFERENCE view's height at
-    the reference zoom (MAPSFXSEAT: the same size on every seat), at the fire group's size step. MAPBURN2: clearly smaller than before
-    (3.8 % against 6.4 %): the flames are the picture, the word a caption beside them. */
-function burnSize(p, live, step = stepFor("fire")) {
-  // (MAPRIDE: the level at the run's shared start, not this seat's now: the same size on every seat, one joining late too)
-  const zoom = SEAT.refZoom(grid(), 0), lv = p.level(Number.isFinite(p.start) ? p.start : sharedNow());
-  // (MAPBURN: a scored run's size is its ROAR's - the biggest phrase, the others are shares of it, sfx-burn RUNGS - the same for every
-  // fire: how big a fire letters is how high its heat lets it climb, not another size per level; the quiet mode as before)
-  const px = SEAT.REF_VH * (live ? BURN.ROAR_REF : 0.03); void lv;
-  // (SFXSIZE: at the fire group's size step; the phrase spacing and the panel shifts use this size too)
-  return SZ.sizeAt(Math.max(4, px / zoom), step);
-}
-/** MAPBURN2: the lines due now. The table's voices (every lettered spot of every burning fire, the biggest fire first) by area of the
-    map - at their place and heat at the slot's own shared instant, so every seat sorts them alike -; an area whose colour the slot is
-    speaks its line (sfx-burn lineOf), once: a seat that comes to it past LINE.join of the word's standing time leaves it out. */
-function speakDue() {
-  try {
-    // (MAPRIDE: a line joins the shared clock only once this seat's clock has settled - live a player just after a reload was ~280 ms
-    // off with the clock "ready" (ENGVIEW-1); its lines wait a second or two for it, at most CLOCK_WAIT after the page loaded)
-    if ( (L?.clock?.error?.() ?? 0) > CLOCK_OK && performance.now() < CLOCK_WAIT ) return;
-    const now = sharedNow(), S = BURN.LINE.slot, cell = (BURN.AREA_VH * SEAT.REF_VH) / SEAT.refZoom(grid(), 0);
-    for ( let n = Math.floor((now - S) / S); n * S <= now + BURN.LINE.lead + 60; n++ ) {
-      const t0 = n * S, sl = BURN.slotAt(t0), voices = [];
-      for ( const key of burnOrder ) {
-        // (a fire that was not burning yet at the slot's instant has no voice in it: the same on every seat, whenever it looks)
-        const b = burns.get(key); if ( !b || b.plan.start > t0 ) continue;
-        const lv = b.plan.level(t0);
-        for ( const i of b.all ) { const q = (b.plan.at0 ?? b.plan.at)(i, t0); voices.push({ key, i, x: q.x, y: q.y, level: lv }); }
-      }
-      for ( const a of BURN.areasOf(voices, cell).values() ) {
-        if ( a.colour !== sl.colour ) continue;
-        const id = `${a.id}|${sl.turn}`; if ( spoken.has(id) ) continue;
-        const line = BURN.lineOf(a, sl.turn); if ( !line ) continue;
-        spoken.set(id, t0);
-        letterLine(line, now);
-      }
-    }
-    for ( const [id, t] of spoken ) if ( t < now - 3 * BURN.TURN_MS ) spoken.delete(id);
-  } catch ( err ) { console.warn(`${MODULE_ID} | sfx: a fire's line`, err); }
-}
-/** One line of a fire on this seat: the word of the area's score (sfx-burn burnScore: the fire ladder climbed line by line, from shared
-    data - the fire's id, the area's line number, the fire's heat at the line's instant), at this seat's size and place for it, begun on
-    the line's shared instant. */
-function letterLine(line, now) {
-  const v = line.voice, i = v.i, b = burns.get(v.key), p = b?.plan;
-  const no = BURN.lineNo(line, p?.start), rec = { area: line.area, turn: line.turn, t: line.t0, key: v.key, i, n: no };
-  const note = (r) => { burnLog.push({ ...rec, ...r }); if ( burnLog.length > 40 ) burnLog.shift(); };
-  const [acx, acy] = String(line.area).split(",").map(Number);
-  try {
-    if ( !p ) return;
-    // (MAPBURN3: the one stage - a line whose slot meets a fire event word's standing time in its area or one that touches it gives
-    // way; the table's rule, before any of this seat's own)
-    const ev = BURN.lineYields(stageSpoken(), acx, acy, line.t0);
-    if ( ev ) return note({ out: "stage", by: ev.key });
-    const o = b.off?.[i];
-    if ( o?.deep ) return note({ out: "deep" });
-    // (a spot with no clean room on this seat, or off this view: not lettered here - the table's line is the same, this seat leaves it out)
-    if ( !b.idx.includes(i) ) return note({ out: o?.flames ? "flames" : "room" });
-    if ( o?.off ) return note({ out: "view" });
-    const seed = `${canvas.scene?.id ?? ""}|burn|${p.seedId}`, red = reducedMotion(), kind = C.kindOf("fire", known);
-    // (which voice of the score a spot is: its place among the table's spots of this fire - the second and third start further on in
-    // the arc and stay a rung under the first, which owns the roar)
-    const score = BURN.burnScore({ seed: `${seed}|${i}`, heat: (t) => p.level(t), word: (q) => { const w = L.word(kind, { ...q, lang: lang() }); return { text: w.text, mood: w.mood }; },
-      colors: p.colors ?? null, reduced: red, spot: Math.max(0, b.all.indexOf(i)) });
-    const ph = score(no, line.t0);
-    if ( !ph ) return note({ out: "word" });
-    if ( now >= line.t0 + ph.ms * BURN.LINE.join ) return note({ out: "late", text: ph.text });
-    // (this seat's size for the fire's words: the table's, or smaller where its room was short - burnRooms; a word's own size is its
-    // rung's share of it, floored at this window's legibility floor - far out the ladder flattens, the words and instants stay the table's)
-    const f = o?.f ?? 1, size = burnSize(p, true) * f, k = size * (L?.prefs?.scale ?? 1);
-    const fl = BURN.floorScale(k, { zoom: canvas.stage?.scale?.x || 1, capK: capK(), floorPx: SZ.floorPx(globalThis.innerHeight || 900, 1, L.sizeModel) });
-    ph.scale = Math.max(ph.scale, Math.min(fl, BURN.fitScale(ph.text.length, ph.top)));
-    // (its place: the fire's rim - burnRooms -, moved off this seat's panels, pins, tokens and the words up)
-    const q = p.at(i, now), at = o ? { x: q.x + o.dx, y: q.y + o.dy } : q;
-    // (MAPBURN: no glow where the word stands over the scene's lighting - there it is not darkened, and the glow was a soft orange box
-    // behind the letters that outlived them, ADVM r2 item 8. One word: no echo, no shed sparks, no tail - EFFECTS1)
-    const call = BURN.lineCall(ph, { kind, seed: `${seed}|${i}|${no}`, size, at, startAt: toPerf(line.t0), reduced: red,
-      glow: BURN.glowFor(layerOpts().layer, "auto"), extra: { lang: lang(), ...layerOpts() } });
-    const h = L.play(call.text, call.opts);
-    if ( h ) {
-      b.subs.push(h);
-      // (MAPBURN3: its whole life inside its own slot - sent off LINE.exit before the slot ends -, and known to the stage while it is up)
-      const up = { h, cx: acx, cy: acy, t0: line.t0 }; linesUp.push(up);
-      stopAt(h, line.t0 + BURN.LINE.slot - BURN.LINE.exit);
-      Promise.resolve(h.finished).finally(() => { const j = b.subs.indexOf(h); if ( j >= 0 ) b.subs.splice(j, 1); linesUp = linesUp.filter((l) => l !== up); });
-    }
-    note({ text: ph.text, rung: ph.rung, scale: +ph.scale.toFixed(3), size: +size.toFixed(1), x: Math.round(at.x), y: Math.round(at.y) });
-  } catch ( err ) { console.warn(`${MODULE_ID} | sfx: a fire's line did not start`, err); }
-}
-
-/* ---------------------------------------------------------------- this client's screen */
-
-/** MAPEDGE: this seat's view of the MAP - its view inside the scene's rectangle (sfx-seat sceneView): world words and runs stand there,
-    never on the padding round the map */
-function mapView() {
-  try { return SEAT.sceneView(view(), canvas.dimensions?.sceneRect); } catch { return view(); }
-}
-function view() {
-  const v = canvas.app.renderer.screen, st = canvas.stage;
-  const tl = st.toLocal({ x: 0, y: 0 }), br = st.toLocal({ x: v.width, y: v.height });
-  return { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y };
-}
-function tokenBoxes(v) {
-  const out = [];
-  for ( const t of canvas.tokens?.placeables ?? [] ) {
-    if ( !t.visible || t.document?.hidden && !game.user.isGM ) continue;
-    const b = t.bounds; if ( !b ) continue;
-    if ( b.right < v.x0 || b.left > v.x1 || b.bottom < v.y0 || b.top > v.y1 ) continue;
-    out.push({ x0: b.left, y0: b.top, x1: b.right, y1: b.bottom });
-  }
-  return out;
-}
-/** THUNDERFIT: the map's note pins this seat sees (scene px): the pin drawn over a note (pin.mjs: its tip at the note, its head about two
-    thirds of its height above) or the note's own icon. Live at step 3 a blast's main word stood over the pins; a pin counts like a token
-    for the placement. A pin this seat does not see (a hidden note, the user's pin filter) is no obstacle here. */
-function pinBoxes(v) {
-  const out = [];
-  for ( const n of canvas.notes?.placeables ?? [] ) {
-    try {
-      if ( !n.visible || n.destroyed ) continue;
-      const pin = n._mmPin, x = n.document?.x ?? n.x, y = n.document?.y ?? n.y;
-      let b;
-      if ( pin && !pin.destroyed ) { if ( (pin.pres ?? 1) < 0.5 ) continue; const S = pin.S || 40; b = { x0: x - 0.45 * S, y0: y - 1.05 * S, x1: x + 0.45 * S, y1: y + 0.08 * S }; }
-      else { const r = n.bounds; if ( !r ) continue; b = { x0: r.left ?? r.x, y0: r.top ?? r.y, x1: r.right ?? r.x + r.width, y1: r.bottom ?? r.y + r.height }; }
-      if ( b.x1 < v.x0 || b.x0 > v.x1 || b.y1 < v.y0 || b.y0 > v.y1 ) continue;
-      out.push(b);
-    } catch { /* a note being redrawn */ }
-  }
-  return out;
-}
-/** THUNDERFIT: this seat's visible pins on the screen (client px), for the unlocated words */
-function pinRects() {
-  try {
-    const st = canvas.stage, rc = canvas.app.view.getBoundingClientRect();
-    return pinBoxes(view()).map((b) => { const a = st.toGlobal({ x: b.x0, y: b.y0 }), c = st.toGlobal({ x: b.x1, y: b.y1 }); return { x0: rc.left + a.x, y0: rc.top + a.y, x1: rc.left + c.x, y1: rc.top + c.y }; });
-  } catch { return []; }
-}
-/** the tokens every seat counts (sfx-seat sharedTokenBox: a document nobody hides, its box from the document), near view `v` */
-function sharedTokens(v) {
-  const G = grid(), out = [];
-  for ( const d of canvas.scene?.tokens ?? [] ) {
-    const b = SEAT.sharedTokenBox(d, G); if ( !b ) continue;
-    if ( v && (b.x1 < v.x0 || b.x0 > v.x1 || b.y1 < v.y0 || b.y0 > v.y1) ) continue;
-    out.push(b);
-  }
-  return out;
-}
-/** the note pins every seat counts (sfx-seat sharedPin: a note every player may see; its pin's box from the scene's pin size), near `v` */
-function sharedPins(v) {
-  const out = [], players = (game.users?.contents ?? [...(game.users ?? [])]).filter((u) => !u.isGM);
-  for ( const n of canvas.notes?.placeables ?? [] ) {
-    try {
-      const d = n.document; if ( !d ) continue;
-      if ( !SEAT.sharedPin(players, (u) => { const e = d.page ?? d.entry; return e ? e.testUserPermission(u, "LIMITED") : true; }) ) continue;
-      const S = n._mmPin?.S || (Number(d.iconSize) || 40) * 1.3, x = d.x, y = d.y;
-      const b = { x0: x - 0.45 * S, y0: y - 1.05 * S, x1: x + 0.45 * S, y1: y + 0.08 * S };
-      if ( v && (b.x1 < v.x0 || b.x0 > v.x1 || b.y1 < v.y0 || b.y0 > v.y1) ) continue;
-      out.push(b);
-    } catch { /* a note being redrawn */ }
-  }
-  return out;
-}
-/** The interface panels over the canvas on this client (Foundry's and any module's), in scene px. */
-function uiBoxes(force = false) {
-  const now = performance.now();
-  if ( !force && now - uiCache.t < UI_MS ) return uiCache.boxes;
-  const t0 = now, board = canvas.app?.view ?? document.getElementById("board");
-  const rect = board?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-  let rects = [];
-  try {
-    // (MAPEDGE: up to UI_VISIT elements - the walk stopped at 900 of a v14 page's ~8 000 before it reached plus-ultra's party panel
-    // (#invincible-party, fixed, bottom-left): the GM's thunder lead-in and the player's fire-out word stood on it; ~5 ms per walk)
-    rects = C.uiRects([...document.body.children], { style: (el) => getComputedStyle(el), vw: innerWidth, vh: innerHeight, max: UI_VISIT,
-      skip: (el) => el === board || el.tagName === "SCRIPT" || el.tagName === "STYLE" || el.tagName === "LINK" || el.classList?.contains("moinen-letters-layer") || el.classList?.contains("moinen-letter") || el.id === "tooltip" || el.classList?.contains("tooltip") || el.id === "pause" });
-  } catch ( err ) { rects = []; }
-  const st = canvas.stage;
-  const boxes = C.toSceneBoxes(rects, (p) => st.toLocal({ x: p.x - rect.left, y: p.y - rect.top }));
-  uiCache = { t: now, rects, boxes };
-  stats.uiMs += performance.now() - t0;
-  return boxes;
-}
-
+/* ---------------------------------------------------------------- the fire's words (MAPBURN3 stage, burning lines): sfx-fire.mjs */
+/* ---------------------------------------------------------------- this client's screen: sfx-ui.mjs */
 /* ---------------------------------------------------------------- words out */
 
 function flush() {
@@ -1697,11 +1232,11 @@ function teardown(full = true) {
   sched.clear(); gated.clear(); if ( full ) shownAt.clear(); alive.clear(); seenEntry.clear(); fireSeen = new Map(); recent = []; shooters = [];
   pages.clear(); owned = { d: new Set(), f: new Set(), catch: new Set(), out: new Map() }; firingsSeen = null;
   detonating = null; ploughs.clear(); soon = []; flashSeen.clear(); clearTimeout(stormTimer); stormTimer = 0;
-  clearTimeout(burnTimer); burnTimer = 0;
+  stopBurn();
   for ( const b of burns.values() ) for ( const s of b.subs ) { try { s.stop({ quick: true }); } catch {} }
-  burns.clear(); burnOrder = []; spoken.clear(); rimMemo.clear(); shapeMemo.clear(); fireStage.clear(); linesUp = []; ledger.clear(); pageWaits.clear(); holdMemo.clear();
+  burns.clear(); clearBurnOrder(); spoken.clear(); rimMemo.clear(); shapeMemo.clear(); fireStage.clear(); clearLinesUp(); ledger.clear(); pageWaits.clear(); holdMemo.clear();
   fights.clear(); stormUp.clear(); closeMemo = { key: "", rp: null, m: new Map() }; onsetSeen.clear(); steamSeen.clear();
-  uiCache = { t: -1e9, rects: [], boxes: [] };
+  clearUi();
   for ( const h of impacts ) { try { h.stop(); } catch {} }
   impacts.clear(); blasts = [];
 }
@@ -1721,7 +1256,7 @@ function refresh() {
     for ( const s of sched.values() ) clearTimeout(s.id);
     sched.clear(); gated.clear(); pending = [];
     for ( const b of burns.values() ) for ( const s of b.subs ) { try { s.stop({ quick: true }); } catch {} }
-    burns.clear(); burnOrder = []; spoken.clear();
+    burns.clear(); clearBurnOrder(); spoken.clear();
   } else if ( canvas?.ready ) {
     fireSeen = new Map(Fire.allStrokes?.() ?? new Map()); onFire(true);
     // the engine (and its fonts) loaded once the scene is up, off the load path: the first crash of a session is lettered on time
@@ -1741,7 +1276,7 @@ function fireHidden() {
 /** SFXSIZE: a group's size step changed (the GM moved its slider; every seat gets the world setting): what is waiting for that group
     and its burning sounds follow at once - at 0 they stop, at another step the burning restarts at its new size, the next words take it. */
 function sizeChanged(g) {
-  if ( g === "fire" ) { clearTimeout(burnTimer); burnTimer = 0; for ( const b of burns.values() ) for ( const s of b.subs ) { try { s.stop({ quick: true }); } catch {} } burns.clear(); }
+  if ( g === "fire" ) { stopBurn(); for ( const b of burns.values() ) for ( const s of b.subs ) { try { s.stop({ quick: true }); } catch {} } burns.clear(); }
   if ( stepFor(g) === 0 ) {
     // (BUGFIX4: cancelled = never played: the keys leave seenEvent, so the group switched back on letters its moments still to come)
     for ( const [k, s] of sched ) if ( s.voice && SZ.groupOfVoice(s.voice) === g ) { clearTimeout(s.id); sched.delete(k); seenEvent.delete(k); }
@@ -1783,111 +1318,6 @@ export const sfxApi = {
   core: C
 };
 
-/* GMALLMAPS: the table's lettering options. A player's own write of one is cancelled on his seat with a notice (the server would refuse
-   it anyway, with an error); a reset (the GM's "Defaults") deletes the documents, which fires no onChange: follow it here. */
-function guardWrite(doc, change) {
-  const key = String(doc?.key ?? change?.key ?? "");
-  if ( !key.startsWith(`${MODULE_ID}.`) ) return true;
-  if ( PF.mayWrite(key.slice(MODULE_ID.length + 1), game.user?.isGM) ) return true;
-  ui.notifications?.warn(game.i18n.localize("MOINENMAPS.Sfx.table.refused"));
-  return false;
-}
-function onDeleted(doc) {
-  const key = String(doc?.key ?? "");
-  if ( !key.startsWith(`${MODULE_ID}.`) || !PF.TABLE_KEYS.includes(key.slice(MODULE_ID.length + 1)) ) return;
-  for ( const g of SZ.SIZE_GROUPS ) if ( key.endsWith(`.${SZ.SIZE_SETTING[g]}`) || key.endsWith(`.${SZ.ON_SETTING[g]}`) ) { sizeChanged(g); UI.follow(); return; }
-  refresh(); UI.follow(); fixWords();
-}
-/* MAPWIN: the table's word set is NAMED ("en" / "pl") by the active GM's seat, from its interface language, whenever the world holds
-   none: at ready (a new world), and at once when the value turns "auto" again (a deleted document, a macro, an older window's
-   "Defaults"). Until then every seat letters the shared set (sfx-prefs wordsOf), so seats in two languages never letter two words. */
-let fixing = false;
-async function fixWords() {
-  if ( fixing || !game.user?.isActiveGM || PF.WORD_SETS.includes(get("sfxWordsWorld", "auto")) ) return false;
-  fixing = true;
-  try { await game.settings.set(MODULE_ID, "sfxWordsWorld", PF.wordsFor(game.i18n?.lang)); return true; }
-  catch { return false; }
-  finally { fixing = false; }
-}
-/* the migration (sfx-prefs migrationPlan), on the first GM seat after the update; a player is told once if his old values differed */
-const worldDoc = (k) => { try { return game.settings.storage?.get("world")?.getSetting?.(`${MODULE_ID}.${k}`, null) ?? null; } catch { return null; } };
-const localOld = (k) => { try { return PF.parseLocal(globalThis.localStorage?.getItem(`${MODULE_ID}.${k}`)); } catch { return undefined; } };
-async function migrate() {
-  if ( !game.user?.isGM ) return null;
-  const plan = PF.migrationPlan({ world: (k) => { const d = worldDoc(k); return d ? PF.docValue(d) : undefined; }, local: localOld, done: get(PF.MIGRATED_KEY, 0) });
-  if ( !plan.run ) return plan;
-  for ( const [k, v] of Object.entries(plan.writes) ) await game.settings.set(MODULE_ID, k, v);
-  await game.settings.set(MODULE_ID, PF.MIGRATED_KEY, PF.MIGRATION);
-  const keys = Object.keys(plan.writes);
-  if ( keys.length ) {
-    console.info(`${MODULE_ID} | sfx: the map lettering options are the table's now; taken over: ${keys.map((k) => `${k} = ${plan.writes[k]} (${plan.from[k]})`).join(", ")}`);
-    ui.notifications?.info(game.i18n.localize("MOINENMAPS.Sfx.table.migrated"));
-  }
-  return plan;
-}
-function noticeOnce() {
-  try {
-    if ( game.user?.isGM ) return;
-    const ls = globalThis.localStorage; if ( !ls || ls.getItem(PF.NOTICE_LS) !== null ) return;
-    ls.setItem(PF.NOTICE_LS, String(Date.now()));
-    if ( PF.playerDiffers(localOld, tableNow()) ) ui.notifications?.info(game.i18n.localize("MOINENMAPS.Sfx.table.moved"));
-  } catch {}
-}
-/** the lettering engine's own table window (its look and motion, shared by every module that letters), or null without one */
-async function engineMenu() {
-  try { const e = L ?? await letters(); if ( typeof e?.openSettings === "function" ) { await e.openSettings(); return true; } } catch {}
-  return false;
-}
-/* MAPSWITCH: a group's switch and size as the world holds them, and the one write path of the tabs' controls (sfx-tabs.mjs) and the
-   macro api: only a GM, only what differs (sfx-size pairWrites). */
-const pairOf = (g) => ({ on: get(SZ.ON_SETTING[g], true), size: get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT) });
-export const groupShown = (g) => SZ.shownPair(pairOf(g).on, pairOf(g).size);
-export async function setGroup(g, want) {
-  if ( !game.user?.isGM || !SZ.SIZE_GROUPS.includes(g) ) return false;
-  const w = SZ.pairWrites(pairOf(g), want ?? {});
-  // (the size first: a group switched on shows at its new size from its first word)
-  if ( w.size !== undefined ) await game.settings.set(MODULE_ID, SZ.SIZE_SETTING[g], w.size);
-  if ( w.on !== undefined ) await game.settings.set(MODULE_ID, SZ.ON_SETTING[g], w.on);
-  return true;
-}
-/* MAPSWITCH: the words of token reactions (sfx-react.mjs: another module's two table values) follow the tokens group and the group
-   follows them. Only the GM seat whose own write changed one of the two pairs makes the other equal (the hooks name the writer), and
-   nothing is read back while it writes (`bridging`), so one change is one pass. */
-const reactHas = () => { try { return !!game.modules.get(RX.REACT.module)?.active && game.settings.settings.has(`${RX.REACT.module}.${RX.REACT.on}`) && game.settings.settings.has(`${RX.REACT.module}.${RX.REACT.size}`); } catch { return false; } };
-const reactNow = () => ({ on: game.settings.get(RX.REACT.module, RX.REACT.on), size: game.settings.get(RX.REACT.module, RX.REACT.size) });
-export const reactLinked = () => reactHas();
-let bridging = null, bridgeNext = null;      // the direction being written ("out" | "in"); a change of the other pair meanwhile
-async function bridge(dir) {
-  if ( !game.user?.isGM || !reactHas() ) return false;
-  if ( bridging ) { bridgeNext = dir; return false; }
-  bridging = dir;
-  try {
-    if ( dir === "out" ) {
-      const w = RX.toReact(pairOf("tokens"), reactNow());
-      if ( w.size !== undefined ) await game.settings.set(RX.REACT.module, RX.REACT.size, w.size);
-      if ( w.on !== undefined ) await game.settings.set(RX.REACT.module, RX.REACT.on, w.on);
-    } else {
-      const w = RX.fromReact(reactNow(), pairOf("tokens"));
-      if ( w.size !== undefined ) await game.settings.set(MODULE_ID, SZ.SIZE_SETTING.tokens, w.size);
-      if ( w.on !== undefined ) await game.settings.set(MODULE_ID, SZ.ON_SETTING.tokens, w.on);
-    }
-  } catch ( err ) { console.warn(`${MODULE_ID} | sfx: token reactions' lettering did not follow`, err); }
-  finally { bridging = null; }
-  // (the pair this pass read changed again while it wrote - the GM's second control, a quick second click: one more pass)
-  if ( bridgeNext ) { const d = bridgeNext; bridgeNext = null; return bridge(d); }
-  return true;
-}
-/** a world setting written (created, updated, deleted): the writer's own GM seat makes the other pair equal. The pair a pass is
-    writing reports its own writes here too: not a change to follow (following it mid-pass would take a half-written pair back). */
-function onPairWritten(doc, userId) {
-  if ( userId !== game.user?.id ) return;
-  const key = String(doc?.key ?? "");
-  if ( key === `${MODULE_ID}.${SZ.ON_SETTING.tokens}` || key === `${MODULE_ID}.${SZ.SIZE_SETTING.tokens}` ) { if ( bridging !== "in" ) bridge("out"); }
-  else if ( key === `${RX.REACT.module}.${RX.REACT.on}` || key === `${RX.REACT.module}.${RX.REACT.size}` ) { if ( bridging !== "out" ) bridge("in"); }
-}
-/** the table's lettering as this seat applies it (sfx-prefs tableOf over the world values) */
-export const tableNow = () => PF.tableOf((k) => get(k, PF.TABLE[k]?.def));
-
 export function registerSfx() {
   moduleApi.sfx = sfxApi;
   Hooks.once("init", registerSettings);
@@ -1926,3 +1356,7 @@ export function registerSfx() {
     fireShownWas = !!Fire.shownHere?.();
   });
 }
+
+export { LAYER_IDS, groupShown, mode, reactLinked, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
+// (for the parts split from this file: sfx-settings.mjs, sfx-fire.mjs, sfx-ui.mjs)
+export { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, UI_MS, UI_VISIT, burnLog, burns, capSeatLog, fireStage, gen, grid, known, refresh, seatLog, sizeChanged, spoken, stats, toPerf };

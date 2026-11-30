@@ -211,7 +211,7 @@ group("WIRING", () => {
     && /const out = \{ \.\.\.o, fit: "world", size: ts\.size, keepInView: false \};/.test(sfx) && /const st = stepPx\(px, s, /.test(SEAT_SRC), "a world word at another step is stepped from the size the engine draws it at (its clamp would hold it)");
   ok((sfx.match(/\.\.\.streamStep\(/g) ?? []).length === 1 && /step = streamStep\(grpOf\(w\), \{ space: "world", area: w\.area, magnitude: w\.magnitude \}\)/.test(sfx) && /\.\.\.step, \.\.\.\(k !== 1 \? \{ scale: k \} : \{\}\) \}\)/.test(sfx), "both gun streams step (MAPEDGE: the located one through its seat rule)");
   ok(/!canvas\?\.ready \|\| stepFor\(grpOf\(w\)\) === 0 \) return;/.test(sfx) && /mode\(\) === "off" \|\| stepFor\(grp\) === 0 \) return;/.test(sfx), "a word waiting for its moment is dropped when its group went to 0");
-  ok(/function sizeChanged\(g\)/.test(sfx) && /if \( g === "fire" \) \{ clearTimeout\(burnTimer\);/.test(sfx), "a changed size restarts the burning at its new size");
+  ok(/function sizeChanged\(g\)/.test(sfx) && /if \( g === "fire" \) \{ stopBurn\(\);/.test(sfx) && /function stopBurn\(\) \{ clearTimeout\(burnTimer\); burnTimer = 0; \}/.test(sfx), "a changed size restarts the burning at its new size (C7: its timer lives in sfx-fire.mjs, stopBurn)");
   // (GMALLMAPS: a player reads the sizes in the table window, every row as text: was injected into Foundry's settings list; the window's
   // behaviour - player read-only, GM writes, live on a second seat - is dev/sfx-prefs.test.mjs)
   const UI_SRC = src("sfx/sfx-table-ui.mjs");
