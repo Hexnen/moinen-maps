@@ -8,9 +8,9 @@ import * as SZ from "./sfx-size.mjs";
 import * as SEAT from "./sfx-seat.mjs";
 import * as BURN from "./sfx-burn.mjs";
 import * as DIR from "./sfx-direct.mjs";
-import { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, burnLog, burns, capSeatLog, fireStage, gen, grid, known, seatLog, spoken, stats, toPerf } from "./sfx.mjs";
+import { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, alive, burnLog, burns, capSeatLog, fireStage, gen, grid, known, ledger, seatLog, spoken, stats, toPerf } from "./sfx.mjs";
 import { grpOf, lang, layerOpts, mode, stepFor } from "./sfx-settings.mjs";
-import { mapView } from "./sfx-ui.mjs";
+import { mapView, pinBoxes, sharedPins, sharedTokens, tokenBoxes, uiBoxes } from "./sfx-ui.mjs";
 
 /*
  * Split from sfx.mjs (cleanup C7, MM-24): the fire's lettering: MAPBURN3's one stage of every fire word and the burning fire's lines

@@ -20,7 +20,7 @@
  */
 const MODULE_ID = "moinen-maps";   // (no import of config.mjs: the pacing rules are node-tested without Foundry)
 import { stickyVsync, vsyncFloor, STICK } from "./frame-guard.mjs";
-import { cachedSetting } from "./setting-cache.mjs";
+import { cachedSetting, dropCachedSettings } from "./setting-cache.mjs";
 
 export const TAU_MS = 55;
 // PERF: the frame gate asks for its mode on every requestAnimationFrame; game.settings.get builds a setting document each time (its
@@ -200,9 +200,9 @@ export function registerSmoothView() {
     game.settings.register(MODULE_ID, "framePacing", { name: "MOINENMAPS.Setting.framePacing", hint: "MOINENMAPS.Setting.framePacingHint",
       scope: "client", config: true, type: String, default: "even",
       choices: { even: "MOINENMAPS.Setting.framePacingEven", display: "MOINENMAPS.Setting.framePacingDisplay", foundry: "MOINENMAPS.Setting.framePacingFoundry" },
-      // (Foundry calls onChange BEFORE the clientSettingChanged hook that clears the cache: without the delete the gate and
+      // (Foundry calls onChange BEFORE the clientSettingChanged hook that clears the cache: without the drop the gate and
       // applyPacing read the PREVIOUS mode, and the ticker kept that mode's cap until the next canvas draw)
-      onChange: () => { cache.delete("framePacing"); if ( canvas?.app ) { const t = canvas.app.ticker; t.maxFPS = cap; applyPacing(); } } });
+      onChange: () => { dropCachedSettings(); if ( canvas?.app ) { const t = canvas.app.ticker; t.maxFPS = cap; applyPacing(); } } });
     game.settings.register(MODULE_ID, "smoothWater", { name: "MOINENMAPS.Setting.smoothWater", hint: "MOINENMAPS.Setting.smoothWaterHint",
       scope: "client", config: true, type: Boolean, default: true });
     const C = foundry.canvas.Canvas, lw = game.modules.get("lib-wrapper")?.active ? globalThis.libWrapper : null;

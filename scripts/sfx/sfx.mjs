@@ -57,7 +57,7 @@ import { buildTimeline } from "../tokens/carry-core.mjs";
 import { hitsOf } from "../tokens/plough-core.mjs";
 import { bridge, engineMenu, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
 import { FIRE_EVENT, clearBurnOrder, clearLinesUp, fireTypeOf, offFlames, pageFireWords, rimEvent, rimMemo, scheduleBurn, shapeMemo, stageAsk, stageSkip, stopAt, stopBurn } from "./sfx-fire.mjs";
-import { clearUi, mapView, pinRects, sharedPins, sharedTokens, uiBoxes, uiCache, view } from "./sfx-ui.mjs";
+import { clearUi, mapView, pinBoxes, pinRects, sharedPins, sharedTokens, uiBoxes, uiCache, view } from "./sfx-ui.mjs";
 
 const MAX_AHEAD = 120000;      // events further ahead than this (a preset timed minutes ahead) are not scheduled
 const CLOCK_OK = 30, CLOCK_WAIT = 20000;  // ms: a seat's shared clock error a run joins on; how long after load a run waits for it
@@ -1359,4 +1359,4 @@ export function registerSfx() {
 
 export { LAYER_IDS, groupShown, mode, reactLinked, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
 // (for the parts split from this file: sfx-settings.mjs, sfx-fire.mjs, sfx-ui.mjs)
-export { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, UI_MS, UI_VISIT, burnLog, burns, capSeatLog, fireStage, gen, grid, known, refresh, seatLog, sizeChanged, spoken, stats, toPerf };
+export { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, UI_MS, UI_VISIT, alive, burnLog, burns, capSeatLog, fireStage, gen, grid, known, ledger, refresh, seatLog, sizeChanged, spoken, stats, toPerf };

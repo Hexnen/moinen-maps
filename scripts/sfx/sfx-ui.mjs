@@ -103,4 +103,4 @@ function uiBoxes(force = false) {
 }
 
 // (for sfx.mjs and its other parts)
-export { uiCache, clearUi, mapView, view, pinRects, sharedTokens, sharedPins, uiBoxes };
+export { uiCache, clearUi, mapView, view, pinRects, sharedTokens, sharedPins, uiBoxes, pinBoxes, tokenBoxes };
