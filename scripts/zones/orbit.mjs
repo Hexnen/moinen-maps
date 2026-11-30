@@ -14,13 +14,14 @@
  * - A player whose own character goes up or down follows it to the other scene (client setting `orbitFollow`).
  */
 import { MODULE_ID } from "../config.mjs";
-import { put } from "../flag-diff.mjs";
+import { put, del, addDeletion } from "../flag-diff.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import { paintSpace, enlarge, lastLayout } from "./space.mjs";
 import { startAmbience, stopAmbience } from "./orbit-ambience.mjs";
 import { fightSpot, listSpot } from "./orbit-dock.mjs";
 import { esc } from "../util/html.mjs";
 import { t } from "../util/i18n.mjs";
+import { isActiveGM } from "../util/writer.mjs";
 
 const ART = 6;            // scene pixels per art pixel
 const GRID = 100, COLS = 30, ROWS = 18;
@@ -31,7 +32,7 @@ export const orbitScene = () => game.scenes?.find((s) => !!s.getFlag(MODULE_ID, 
 export const isOrbit = (scene) => !!scene?.getFlag?.(MODULE_ID, "orbit");
 const enabled = () => { try { return game.settings.get(MODULE_ID, "orbit") !== false; } catch { return true; } };
 /** The one client that does the moves. */
-const iAmTheGM = () => !!game.user?.isGM && (game.users.activeGM ? game.users.activeGM.isSelf : true);
+const iAmTheGM = () => !!game.user?.isGM && isActiveGM({ orNone: true });
 
 /* ---------------------------------------------------------------- the scene and its picture */
 
@@ -176,7 +177,7 @@ async function createMoved(scene, data, options, same = () => true) {
 const ORIGINS = "orbitOrigins";
 async function recordOrigin(orbit, id, origin) {
   const upd = { [`flags.${MODULE_ID}.${ORIGINS}.${id}`]: origin };
-  for ( const k of Object.keys(orbit.getFlag(MODULE_ID, ORIGINS) ?? {}) ) if ( k !== id && !orbit.tokens.get(k) ) upd[`flags.${MODULE_ID}.${ORIGINS}.-=${k}`] = null;
+  for ( const k of Object.keys(orbit.getFlag(MODULE_ID, ORIGINS) ?? {}) ) if ( k !== id && !orbit.tokens.get(k) ) addDeletion(upd, `flags.${MODULE_ID}.${ORIGINS}.${k}`);
   try { await orbit.update(upd); } catch ( err ) { console.warn(`${MODULE_ID} | orbit: origin`, err); }
 }
 /**
@@ -243,7 +244,7 @@ export async function bringBack(token, sceneId = null, alt = "ground", userId = 
     const from = originOf(doc, userId);
     const target = [sceneId, from.scene].map((id) => id && game.scenes.get(id)).find((s) => s && !isOrbit(s))
       ?? game.scenes.find((s) => s.active && !isOrbit(s)) ?? null;
-    if ( !target ) { ui.notifications.warn(T("noMap")); await doc.update({ [`flags.${MODULE_ID}.-=land`]: null, [`flags.${MODULE_ID}.-=orbitReq`]: null, [`flags.${MODULE_ID}.alt`]: "orbit" }); return null; }
+    if ( !target ) { ui.notifications.warn(T("noMap")); await doc.update({ ...del(`flags.${MODULE_ID}.land`), ...del(`flags.${MODULE_ID}.orbitReq`), [`flags.${MODULE_ID}.alt`]: "orbit" }); return null; }
     const data = doc.toObject();
     data._id = moveId(doc.id, doc.parent.id);
     const f = flagsOf(data);
@@ -255,7 +256,7 @@ export async function bringBack(token, sceneId = null, alt = "ground", userId = 
     if ( made && !theirs ) {
       const orbit = doc.parent;
       await keepCombatants(doc, made); await orbit.deleteEmbeddedDocuments("Token", [doc.id], { mmOrbit: { dir: "down", to: target.id } });
-      if ( orbit.getFlag(MODULE_ID, ORIGINS)?.[doc.id] ) await orbit.update({ [`flags.${MODULE_ID}.${ORIGINS}.-=${doc.id}`]: null }).catch(() => null);
+      if ( orbit.getFlag(MODULE_ID, ORIGINS)?.[doc.id] ) await orbit.update(del(`flags.${MODULE_ID}.${ORIGINS}.${doc.id}`)).catch(() => null);
     }
     return made ?? null;
   } finally { busyIds.delete(doc.uuid); }
@@ -295,7 +296,7 @@ function onUpdateToken(doc, changed, _options, userId) {
 }
 /** A request flag that is left over (the move failed or did nothing) is cleared, so asking again works. */
 const clearReq = (doc) => (doc.parent?.tokens.get(doc.id) && (doc.getFlag(MODULE_ID, "orbitReq") || doc.getFlag(MODULE_ID, "land") !== undefined)
-  ? doc.update({ [`flags.${MODULE_ID}.-=orbitReq`]: null, [`flags.${MODULE_ID}.-=land`]: null }).catch(() => null) : null);
+  ? doc.update({ ...del(`flags.${MODULE_ID}.orbitReq`), ...del(`flags.${MODULE_ID}.land`) }).catch(() => null) : null);
 /** Run a move; on an error the GM is told and the request cleared. */
 async function guarded(doc, fn) {
   try { const made = await fn(); if ( !made ) await clearReq(doc); }

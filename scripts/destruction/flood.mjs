@@ -11,8 +11,9 @@ import { CODES } from "../water/codes-table.mjs";
 import { publishBake, fetchBake } from "../water/publish.mjs";
 import { addWet, wetChanged } from "../water/wet.mjs";
 import * as Reveal from "../net/reveal.mjs";
-import { addDeletion } from "../flag-diff.mjs";
+import { addDeletion, touched } from "../flag-diff.mjs";
 import { markOnce } from "../net/trace.mjs";
+import { isActiveGM } from "../util/writer.mjs";
 import { LoopMix, loopMix } from "../water/display.mjs";
 
 /**
@@ -643,12 +644,12 @@ function onUpdateScene(scene, changed) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed.flags?.[MODULE_ID];
   if ( !f ) return;
-  if ( FLAG in f || `-=${FLAG}` in f ) {
+  if ( touched(f, FLAG) ) {
     if ( f[FLAG]?.colors ) { look = null; for ( const e of entries.values() ) repaintLater(e); }
     // a player waiting for the GM's upload: it is there now
     for ( const e of entries.values() ) if ( e.state === "stale" && e.waited && flagOf().baked?.[hkey(e.hash)]?.key === e.key ) { clearTimeout(e.waitTimer); load(e); }
   }
-  if ( "water" in f || "-=water" in f ) onWater("loaded");
+  if ( touched(f, "water") ) onWater("loaded");
 }
 
 /* ================================================================ publishing (GM) */
@@ -661,7 +662,7 @@ function schedulePublish(ms = 1500) {
 async function publish() {
   publishTimer = 0;
   const scene = canvas.scene, my = life;
-  if ( !game.user.isGM || !scene || !(game.users.activeGM?.isSelf ?? true) ) return;
+  if ( !game.user.isGM || !scene || !isActiveGM({ orNone: true }) ) return;
   const baked = flagOf().baked ?? {}, upd = {};
   try {
     await ensureMapColors(upd);

@@ -3,6 +3,7 @@ import { api as moduleApi } from "../attrs.mjs";
 import * as Dir from "./core.mjs";
 import { emit, isLeader, killed, publicName } from "./director.mjs";
 import { zoneName } from "../zones/zones.mjs";
+import { touched } from "../flag-diff.mjs";
 
 const zoneLabel = (id) => { try { return zoneName(id); } catch { return String(id + 1); } };
 
@@ -181,11 +182,11 @@ function onUpdateToken(doc, changed) {
   // every client (two leaders dedupe) but new for every change (sky, ground, sky again all play)
   const gone = (k) => `-=${k}` in f || (f[k] !== null && typeof f[k] === "object");
   const at = upTime(doc);
-  if ( "alt" in f || "-=alt" in f ) {
+  if ( touched(f, "alt") ) {
     const alt = gone("alt") || !f.alt ? "ground" : String(f.alt);
     if ( alt !== "orbit" && ALT_W[alt] !== undefined ) emit({ kind: "altitude", src: "altitude", id: `a-${doc.id}-${alt}-${at}`, weight: ALT_W[alt], box: b, x: c.x, y: c.y, tokens: [doc.id], who, caption: { key: `Dir.cap.alt_${alt}`, data } });
   }
-  if ( "floor" in f || "-=floor" in f ) {
+  if ( touched(f, "floor") ) {
     const n = gone("floor") ? 0 : Number(f.floor) || 0;
     emit({ kind: "floor", src: "altitude", id: `fl-${doc.id}-${n}-${at}`, weight: 0.25, box: b, x: c.x, y: c.y, tokens: [doc.id], who, caption: { key: n ? "Dir.cap.floor" : "Dir.cap.floorGround", data: { ...data, n } } });
   }

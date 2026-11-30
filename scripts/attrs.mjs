@@ -15,6 +15,7 @@ import { listOf, patchFor } from "./districts-store.mjs";
 import { labelCfg } from "./labels.mjs";
 import { escapeHTML as esc } from "./util/html.mjs";
 import { T } from "./util/i18n.mjs";
+import { isActiveGM } from "./util/writer.mjs";
 
 const FLAG = "districts";
 export const HOOK = "moinenMaps.districtAttrChanged";
@@ -63,7 +64,7 @@ async function ensureStore() {
  * lowest id; a district in both keeps the chosen store's list) and deletes the others. Runs in the write queue.
  */
 export function mergeStores() {
-  if ( !game.user.isGM || !game.users.activeGM?.isSelf || allStores().length < 2 ) return Promise.resolve(false);
+  if ( !game.user.isGM || !isActiveGM() || allStores().length < 2 ) return Promise.resolve(false);
   return queued(async () => {
     storeId = null;
     const [keep, ...extra] = allStores();

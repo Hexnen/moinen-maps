@@ -5,6 +5,7 @@ import { WALL_STATES, DOOR_STATES, DOOR_BUILT, ARMOR_MAX, built } from "./border
 import { STATE_KINDS, EDGE_KINDS, NAME_RE } from "./states.mjs";
 import { esc } from "../util/html.mjs";
 import { t } from "../util/i18n.mjs";
+import { scope } from "../util/scope.mjs";
 
 /**
  * The right-click menu of the Zones section (GM). A plain HTML popover at the cursor; it closes on Escape, a click elsewhere, a
@@ -23,13 +24,13 @@ import { t } from "../util/i18n.mjs";
  * GM sees those controls switched off with a line saying whose they are, and a refused write is told in a notice.
  */
 
-let el = null, offs = [], page = "features";
+let el = null, page = "features";
+const offs = scope();
 const Z = (k, d) => t(`Zones.${k}`, d);
 const api = () => Zones.zonesApi;
 
 export function close() {
-  for ( const f of offs ) f();
-  offs = [];
+  offs.dispose();
   el?.remove(); el = null;
 }
 
@@ -156,12 +157,11 @@ export function open(client, at) {
   const outside = (ev) => { if ( el && !el.contains(ev.target) ) close(); };
   const key = (ev) => { if ( ev.key === "Escape" ) { ev.stopPropagation(); close(); } };
   setTimeout(() => { if ( !el ) return; document.addEventListener("pointerdown", outside, true); }, 0);
-  window.addEventListener("keydown", key, true);
-  const pan = Hooks.on("canvasPan", close), tear = Hooks.on("canvasTearDown", close);
+  offs.add(() => document.removeEventListener("pointerdown", outside, true));
+  offs.listen(window, "keydown", key, true);
+  offs.on("canvasPan", close); offs.on("canvasTearDown", close);
   // (another client's save renumbers the zones: the id this menu holds may name another zone now - it closes rather than write there)
-  const zs = Hooks.on("moinenMapsZones", (kind) => { if ( kind === "loaded" && zone >= 0 && (Zones.zones() ? api().zoneAt(at.x, at.y) : -1) !== zone ) close(); });
-  offs.push(() => document.removeEventListener("pointerdown", outside, true), () => window.removeEventListener("keydown", key, true),
-    () => Hooks.off("canvasPan", pan), () => Hooks.off("canvasTearDown", tear), () => Hooks.off("moinenMapsZones", zs));
+  offs.on("moinenMapsZones", (kind) => { if ( kind === "loaded" && zone >= 0 && (Zones.zones() ? api().zoneAt(at.x, at.y) : -1) !== zone ) close(); });
   return true;
 }
 

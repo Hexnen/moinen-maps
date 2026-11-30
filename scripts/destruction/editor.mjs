@@ -3,6 +3,7 @@ import * as Model from "./model.mjs";
 import { trackMarkers } from "../workspace/markers.mjs";
 import { pickToken, classifyPress, OVER_KEYS } from "../tokens/carry-core.mjs";
 import * as Front from "../tokens/carry-front.mjs";
+import { getSetting } from "../setting-cache.mjs";
 
 /**
  * Painting the damage (GM): a brush and an eraser on the mask grid, a ring cursor and a translucent overlay of the mask (amber =
@@ -25,7 +26,7 @@ let stroke = null, lastPoint = null;
 let ctrlDown = false, cueToken = null;          // Ctrl is held (read from pointer and key events), the token under the brush while armed
 const undo = [];
 
-const opt = (k, d) => { try { return game.settings.get(MODULE_ID, k); } catch { return d; } };
+const opt = (k, d) => getSetting(k, d);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function registerEditorSettings(onChange) {

@@ -9,6 +9,7 @@ import * as R from "./runtime-core.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { wetOf } from "./gun-fx.mjs";
 import { T } from "../util/i18n.mjs";
+import { del, addDeletion } from "../flag-diff.mjs";
 
 /**
  * DESTRUCTION PRESETS, the GM's writer (P1 / P6 of dev/presets-design.md): one firing = the plan of core.mjs written into the layers
@@ -148,7 +149,7 @@ export function firings(scene = canvas.scene) {
 /** The fire-layer keys that put strokes out from `now` (`put`) or drop them (`drop`, not caught yet). */
 function fireOut({ put, drop }, now) {
   const upd = {};
-  for ( const id of drop ) upd[`flags.${MODULE_ID}.${FModel.STROKES}.-=${id}`] = null;
+  for ( const id of drop ) addDeletion(upd, `flags.${MODULE_ID}.${FModel.STROKES}.${id}`);
   for ( const id of put ) upd[`flags.${MODULE_ID}.${FModel.STROKES}.${id}.o`] = now;
   return upd;
 }
@@ -166,7 +167,7 @@ export async function undo(fid = null, scene = canvas.scene) {
   if ( !rec ) return false;
   const now = Math.round(sharedNow());
   const upd = fireOut(R.undoFires(rec, F[FModel.STROKES], now), now);
-  if ( live ) upd[`flags.${MODULE_ID}.${FLAG}.-=${rec.id}`] = null;
+  if ( live ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${rec.id}`);
   D.ensureState();
   const n = D.removeStrokes((rec.d ?? []).map((q) => q?.id).filter(Boolean));
   if ( n || Object.keys(upd).length ) await D.save(upd);
@@ -187,7 +188,7 @@ export async function redo(scene = canvas.scene) {
 /** Settle a firing (GM): its record goes now - what it put down stays and plays out by itself; its cues and accents still to come are dropped (every client: "gone"). */
 export async function settle(fid, scene = canvas.scene) {
   if ( !game.user.isGM || !scene?.flags?.[MODULE_ID]?.[FLAG]?.[fid] ) return false;
-  await scene.update({ [`flags.${MODULE_ID}.${FLAG}.-=${fid}`]: null });
+  await scene.update(del(`flags.${MODULE_ID}.${FLAG}.${fid}`));
   return true;
 }
 

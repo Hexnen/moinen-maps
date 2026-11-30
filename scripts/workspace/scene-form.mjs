@@ -1,6 +1,7 @@
 import { MODULE_ID, sceneConfig } from "../config.mjs";
 import { fg } from "../labels.mjs";
 import { esc, T, isEcho, writeControl, keepFolds, tipHints } from "./ui.mjs";
+import { scope } from "../util/scope.mjs";
 
 /**
  * Dock panels that edit the config of the VIEWED scene (`flags.moinen-maps.config.<key>`), the options that used to live in the
@@ -79,9 +80,10 @@ export function sceneForm(host, { html, deps = [], folds = null, wire = null }) 
     host.firstElementChild?.dispatchEvent(new Event("change", { bubbles: true }));   // the field helpers' own greying follows
   };
   const onScene = (s, ch) => { if ( s.id === canvas?.scene?.id && foundry.utils.hasProperty(ch, `flags.${MODULE_ID}`) ) sync(); };
-  host.addEventListener("change", onChange);
+  const sc = scope();
+  sc.listen(host, "change", onChange);
   const offFolds = folds ? keepFolds(host, folds) : null;
-  const hU = Hooks.on("updateScene", onScene), hC = Hooks.on("canvasReady", render);
+  sc.on("updateScene", onScene); sc.on("canvasReady", render);
   render();
-  return () => { cleanup?.(); offFolds?.(); host.removeEventListener("change", onChange); Hooks.off("updateScene", hU); Hooks.off("canvasReady", hC); };
+  return () => { cleanup?.(); offFolds?.(); sc.dispose(); };
 }

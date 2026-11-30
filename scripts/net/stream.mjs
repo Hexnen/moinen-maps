@@ -1,5 +1,7 @@
 import { MODULE_ID, dbg } from "../config.mjs";
 import { work, gcPick, packAreaAtlases, packShellAreas } from "./chunks.mjs";
+import { isActiveGM } from "../util/writer.mjs";
+import { listen } from "./socket.mjs";
 
 /**
  * Streaming baked chunks between the GM and the players (the Foundry side of chunks.mjs).
@@ -509,7 +511,7 @@ let gcRunning = false;
  * (a re-bake of a whole scene leaves hundreds) drains in minutes, not one batch per publish.
  */
 export async function collectGarbage(sceneId, { grace = 15 * 60000, cap = 400, max = 160 } = {}) {
-  if ( gcRunning || !game.user.isGM || !game.users.activeGM?.isSelf ) return [];
+  if ( gcRunning || !game.user.isGM || !isActiveGM() ) return [];
   gcRunning = true;
   try {
     const done = [], left = { more: false, waitUntil: Infinity };
@@ -575,7 +577,7 @@ export function onGcSocket(msg, sender) {
   const set = onServer.get(msg.dir);
   for ( const id of msg.ids ) if ( typeof id === "string" ) set.delete(id);
 }
-globalThis.Hooks?.once?.("ready", () => { try { if ( game.user?.isGM ) game.socket?.on(GC_CHANNEL, onGcSocket); } catch { /* no socket */ } });
+globalThis.Hooks?.once?.("ready", () => { try { if ( game.user?.isGM ) listen("gcDead", onGcSocket); } catch { /* no socket */ } });
 
 let gcTimer = 0, gcFollow = 0;
 /**
@@ -604,7 +606,7 @@ function followGc(sceneId, ms) {
 }
 // the active GM sweeps the scene's folder a while after it is loaded too (not only after a publish: a scene nobody edits any more
 // still has the old versions of its last re-bake on the server)
-globalThis.Hooks?.on?.("canvasReady", () => { try { if ( game.user?.isGM && game.users.activeGM?.isSelf && canvas.scene ) scheduleGc(canvas.scene.id); } catch { /* not ready */ } });
+globalThis.Hooks?.on?.("canvasReady", () => { try { if ( game.user?.isGM && isActiveGM() && canvas.scene ) scheduleGc(canvas.scene.id); } catch { /* not ready */ } });
 
 /** For the API: the codec worker and the queue (tests). */
 export const debug = () => ({ workers: workers.length, busy: workers.map((s) => s.busy), broken, queue: queue.length, running, memo: memo.size, memoMB: Math.round(memoBytes / 1048576), preloaded: preloaded.m.size, preMB: Math.round(preBytes / 1048576), inflight: inflight.size });

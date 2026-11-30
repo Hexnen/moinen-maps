@@ -9,6 +9,7 @@ import { GROUP, sections, sectionTool, activeSection } from "./workspace/registr
 import { registerWorkspaceSettings, syncWorkspace, workspaceTool, useTool } from "./workspace/shell.mjs";
 import { escapeHTML as esc } from "./util/html.mjs";
 import { T } from "./util/i18n.mjs";
+import { del, touched } from "./flag-diff.mjs";
 
 const PIN_TOOL = "mm-pin";
 
@@ -180,7 +181,7 @@ export async function openPinEditor(doc) {
   const DialogV2 = foundry.applications.api.DialogV2;
   // live: edits go into the document's local source only (updateSource writes nothing to the database), the pin redraws, Cancel restores it
   const snap = { text: doc.text, global: doc.global, src: doc.texture.src, pin: type.id, color: doc.flags?.[MODULE_ID]?.color };
-  const colorEntry = (c) => c ? { [`flags.${MODULE_ID}.color`]: c } : { [`flags.${MODULE_ID}.-=color`]: null };
+  const colorEntry = (c) => c ? { [`flags.${MODULE_ID}.color`]: c } : del(`flags.${MODULE_ID}.color`);
   const draw = () => { const n = doc.object; n?.renderFlags?.set({ refresh: true }); };
   const draft = (v) => { doc.updateSource({ text: v.text, global: v.global, "texture.src": findPinType(v.pin)?.icon ?? snap.src, [`flags.${MODULE_ID}.pin`]: v.pin, ...colorEntry(v.color) }); draw(); };
   let committed = false, reopen = false, dlgRef = null, done = false;
@@ -193,7 +194,7 @@ export async function openPinEditor(doc) {
     if ( has("global") ) snap.global = d.global;
     if ( has("texture.src") ) snap.src = d.texture.src;
     if ( F && "pin" in F ) snap.pin = d.flags?.[MODULE_ID]?.pin ?? snap.pin;
-    if ( F && ("color" in F || "-=color" in F) ) snap.color = d.flags?.[MODULE_ID]?.color;
+    if ( F && touched(F, "color") ) snap.color = d.flags?.[MODULE_ID]?.color;
   });
   const live = frameThrottle(() => {
     const form = dlgRef?.element?.querySelector("form"); if ( done || !form || !dlgRef.element.isConnected ) return;

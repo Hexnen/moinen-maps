@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.mjs";
-import { put, replacing } from "../flag-diff.mjs";
+import { put, replacing, del, addDeletion, touched } from "../flag-diff.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as M from "./model.mjs";
 import { sfxBus } from "../sfx/bus.mjs";
@@ -189,7 +189,7 @@ function teardown() {
 function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed?.flags?.[MODULE_ID]; if ( !f ) return;
-  if ( ![M.FLAG, M.STROKES, `-=${M.STROKES}`, `-=${M.FLAG}`].some((k) => k in f) ) return;
+  if ( !touched(f, M.FLAG, M.STROKES) ) return;
   // (a later save of this page is still on its way: read the scene once it is back - own-write.mjs)
   if ( saves.echo(options) === "keep" ) return;
   load(scene);
@@ -363,7 +363,7 @@ function purge(now, g) {
   if ( !gone.length ) return;
   for ( const s of gone ) strokes.delete(s.id);
   purging = true;
-  write(Object.fromEntries(gone.map((s) => [`flags.${MODULE_ID}.${M.STROKES}.-=${s.id}`, null]))).finally(() => { purging = false; });
+  write(Object.assign({}, ...gone.map((s) => del(`flags.${MODULE_ID}.${M.STROKES}.${s.id}`)))).finally(() => { purging = false; });
 }
 
 /**
@@ -416,7 +416,7 @@ export function remove(ids, { undoable = true, at = null } = {}) {
 /** Strokes not caught yet taken away: their records deleted (`write` false: the caller writes; null: drawn, written with a put-out). */
 function dropOut(list, alone = true) {
   for ( const s of list ) strokes.delete(s.id);
-  const upd = Object.fromEntries(list.map((s) => [`flags.${MODULE_ID}.${M.STROKES}.-=${s.id}`, null]));
+  const upd = Object.assign({}, ...list.map((s) => del(`flags.${MODULE_ID}.${M.STROKES}.${s.id}`)));
   if ( alone ) { draw(); tell("edited"); }
   write(upd);
 }
@@ -446,7 +446,7 @@ function relight(list) {
   for ( const s of list ) {
     const { o, ...rest } = strokes.get(s.id) ?? s;
     const st = M.cleanStroke({ ...rest, g: now });
-    strokes.set(st.id, st); upd[sKey(st.id)] = replacing(stored[st.id], st); upd[`${sKey(st.id)}.-=o`] = null;
+    strokes.set(st.id, st); upd[sKey(st.id)] = replacing(stored[st.id], st); addDeletion(upd, `${sKey(st.id)}.o`);
   }
   draw(); tell("edited");
   write(upd);
@@ -471,7 +471,7 @@ export function giveBack(records, { undoable = true } = {}) {
     const st = s.q > now && s.g === undefined ? s : M.cleanStroke({ ...s, g: now });
     strokes.set(st.id, st); upd[sKey(st.id)] = st; back.push(st);
     // (a scene update MERGES the stored object: an out time the record never had is deleted explicitly)
-    if ( st.o === undefined ) upd[`${sKey(st.id)}.-=o`] = null;
+    if ( st.o === undefined ) addDeletion(upd, `${sKey(st.id)}.o`);
   }
   if ( !back.length ) return [];
   if ( undoable ) { undoStack.push({ add: back }); if ( undoStack.length > UNDO_MAX ) undoStack.shift(); redoStack.length = 0; }
@@ -499,7 +499,7 @@ export function setLevels(id, { lv, sm, over } = {}) {
     : s.k === "fire" && nlv === s.lv && s.l0 !== undefined && M.levelNow(s, now) !== s.lv ? { l0: s.l0, lt: s.lt, lr: s.lr, p0: s.p0, pv: s.pv, pt: s.pt, pr: s.pr } : {};   // (same level: a running ramp runs on)
   const st = M.cleanStroke({ ...rest, lv: nlv, ...(sm !== undefined ? { sm } : {}), ...ramp });
   strokes.set(id, st); draw(); tell("edited");
-  const drop = {}; for ( const k of ["l0", "lt", "lr", "p0", "pv", "pt", "pr"] ) if ( s[k] !== undefined && st[k] === undefined ) drop[`${sKey(id)}.-=${k}`] = null;
+  const drop = {}; for ( const k of ["l0", "lt", "lr", "p0", "pv", "pt", "pr"] ) if ( s[k] !== undefined && st[k] === undefined ) addDeletion(drop, `${sKey(id)}.${k}`);
   write({ [sKey(id)]: st, ...drop });
   return st;
 }
@@ -511,7 +511,7 @@ export function setTorn(id, amount) {
   const { tn: _t, ...rest } = s;
   const st = M.cleanStroke(tn > 0 ? { ...rest, tn } : rest);
   strokes.set(id, st); draw(); tell("edited");
-  write({ [sKey(id)]: st, ...(st.tn ? {} : { [`${sKey(id)}.-=tn`]: null }) });
+  write({ [sKey(id)]: st, ...(st.tn ? {} : del(`${sKey(id)}.tn`)) });
   return st;
 }
 
@@ -521,7 +521,7 @@ export function setColor(id, color) {
   const { c, ...rest } = s;
   const st = M.cleanStroke(color ? { ...rest, c: color } : rest);
   strokes.set(id, st); draw(); tell("edited");
-  write({ [sKey(id)]: st, ...(st.c ? {} : { [`${sKey(id)}.-=c`]: null }) });   // (an update merges: back to the scene's colour = delete c)
+  write({ [sKey(id)]: st, ...(st.c ? {} : del(`${sKey(id)}.c`)) });   // (an update merges: back to the scene's colour = delete c)
   return st;
 }
 

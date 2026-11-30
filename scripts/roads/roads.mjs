@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.mjs";
-import { put } from "../flag-diff.mjs";
+import { put, touched } from "../flag-diff.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as Model from "./model.mjs";
 import * as Graph from "./graph.mjs";
@@ -90,7 +90,7 @@ function teardown() {
 function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id || !R ) return;
   const f = changed.flags?.[MODULE_ID];
-  if ( !f || !(Model.FLAG in f || `-=${Model.FLAG}` in f) ) return;
+  if ( !f || !touched(f, Model.FLAG) ) return;
   // our own save: already shown. Known by THIS page's tag, not by the user id: the same GM on a second client (a tablet, another tab)
   // has the same id, and its save was taken for ours, never read here, and deleted by our next save (own-write.mjs). An edit of ours
   // still waiting for its save (or on its way) is kept; the scene is read once it is back.

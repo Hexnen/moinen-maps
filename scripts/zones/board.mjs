@@ -8,6 +8,7 @@ import * as Room from "./room.mjs";
 import { cleanSigns, piecesHtml } from "./signs-core.mjs";
 import { esc } from "../util/html.mjs";
 import { t } from "../util/i18n.mjs";
+import { emitter, listenWithHello } from "./net.mjs";
 
 /**
  * Interaction on the map, wired (dev/zones-api.md 25-33): what a combat module shows and senses ON the map instead of in a panel.
@@ -28,13 +29,12 @@ import { t } from "../util/i18n.mjs";
  * client never draws a line from a token its user cannot see.
  */
 
-const CHANNEL = `module.${MODULE_ID}`;
 const L = (k, d) => t(`Zones.board.${k}`, d);
 const me = () => game.user?.id ?? null;
 const sceneId = () => canvas.scene?.id ?? null;
 const isGM = (id) => !!game.users?.get?.(id)?.isGM;
 const gmIds = () => (game.users?.filter?.((u) => u.isGM) ?? []).map((u) => u.id);
-const emit = (msg, recipients = null) => { try { game.socket?.emit(CHANNEL, { t: "board", scene: sceneId(), b: HL.BOOT, ...msg }, ...(recipients ? [{ recipients }] : [])); } catch ( err ) { console.warn(`${MODULE_ID} | zones: socket`, err); } };
+const emit = emitter("board");
 const docOf = (w) => { const id = BC.tokenIdOf(w); return id ? canvas.scene?.tokens?.get(id) ?? null : null; };
 const objOf = (id) => { const t = canvas.scene?.tokens?.get(id)?.object; return t && !t.destroyed ? t : null; };
 const hiddenTok = (id) => canvas.scene?.tokens?.get(id)?.hidden === true;
@@ -1017,9 +1017,7 @@ export const boardApi = {
 export function registerBoard() {
   // (at a page load Foundry draws the scene, canvasReady, BEFORE ready: a hello sent then is answered before this client listens and
   // the answers are lost - the first hello waits for the listener)
-  let listening = false;
-  Hooks.once("ready", () => { game.socket?.on(CHANNEL, onSocket); listening = true; if ( globalThis.canvas?.ready && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); });
-  Hooks.on("canvasReady", () => { if ( listening && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); });
+  listenWithHello("board", onSocket, emit);
   Hooks.on("canvasTearDown", onTearDown);
   Hooks.on("drawToken", onTokenRefresh);
   Hooks.on("refreshToken", (t) => { onTokenRefresh(t); if ( involved.has(t.id) ) linksSoon(); });

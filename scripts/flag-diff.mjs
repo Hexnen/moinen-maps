@@ -22,12 +22,21 @@ export function equal(a, b) {
   return true;
 }
 
+/** Foundry's deletion operator class, when there is one (a node stand-in that only swallows calls has none: the "-=" form then). */
+const deletionOp = () => { const D = globalThis.foundry?.data?.operators?.ForcedDeletion; return typeof D === "function" && D.name === "ForcedDeletion" ? D : null; };
+
 /** Add a deletion of `key` (a full dot path) to the update. */
 export function addDeletion(upd, key) {
-  const Del = globalThis.foundry?.data?.operators?.ForcedDeletion;
+  const Del = deletionOp();
   if ( Del ) upd[key] = new Del();
   else upd[key.replace(/\.([^.]+)$/, ".-=$1")] = null;
 }
+
+/** A deletion of `key` (a full dot path) as a one-key update, to spread into a bigger one: `{ ...del(k), [other]: v }`. */
+export function del(key) { const u = {}; addDeletion(u, key); return u; }
+
+/** Does a flag change `f` (an update's changes) name one of these keys, set or deleted ("k" or the "-=k" form)? */
+export const touched = (f, ...keys) => keys.some((k) => k in f || `-=${k}` in f);
 
 const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
 
@@ -41,7 +50,7 @@ export function replacing(stored, next) {
   const out = {};
   for ( const [k, v] of Object.entries(next) ) if ( v !== undefined ) out[k] = replacing(plain(stored) ? stored[k] : undefined, v);
   if ( !plain(stored) ) return out;
-  const Del = globalThis.foundry?.data?.operators?.ForcedDeletion;
+  const Del = deletionOp();
   for ( const k of Object.keys(stored) ) {
     if ( k in out || stored[k] === undefined ) continue;
     if ( Del ) out[k] = new Del();

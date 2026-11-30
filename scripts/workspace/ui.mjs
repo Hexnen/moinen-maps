@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../config.mjs";
 import { escapeHTML as esc } from "../util/html.mjs";
 import { T } from "../util/i18n.mjs";
+import { getSetting, onSetting, onWorldSetting } from "../setting-cache.mjs";
 
 /**
  * Small building blocks for options bars and dock panels: labelled controls bound to client settings, and a subscription to setting
@@ -9,7 +10,7 @@ import { T } from "../util/i18n.mjs";
 export { esc };
 
 export { T };
-export const setting = (k) => { try { return game.settings.get(MODULE_ID, k); } catch { return undefined; } };
+export const setting = (k) => getSetting(k);
 export const store = (k, v) => game.settings.set(MODULE_ID, k, v);
 
 let N = 0;
@@ -29,35 +30,8 @@ export function writeControl(c, v) {
   try { c.value = v; } finally { echoing--; }
 }
 
-/**
- * Call `fn(key)` whenever one of these client settings of the module changes (key without the module prefix). Returns the unsubscribe.
- * @param {string[]} keys
- * @param {(key: string) => void} fn
- */
-export function onSetting(keys, fn) {
-  const prefix = `${MODULE_ID}.`;
-  const id = Hooks.on("clientSettingChanged", (key) => {
-    if ( !String(key).startsWith(prefix) ) return;
-    const k = key.slice(prefix.length);
-    if ( keys.includes(k) ) fn(k);
-  });
-  return () => Hooks.off("clientSettingChanged", id);
-}
-/**
- * The same for WORLD settings: Foundry fires no "clientSettingChanged" for them (they are Setting documents in the world database);
- * their create / update / delete hooks run on every connected client, the one that wrote the value included.
- * @param {string[]} keys
- * @param {(key: string) => void} fn
- */
-export function onWorldSetting(keys, fn) {
-  const prefix = `${MODULE_ID}.`;
-  const on = (doc) => {
-    const key = String(doc?.key ?? "");
-    if ( key.startsWith(prefix) && keys.includes(key.slice(prefix.length)) ) fn(key.slice(prefix.length));
-  };
-  const ids = ["createSetting", "updateSetting", "deleteSetting"].map((h) => [h, Hooks.on(h, on)]);
-  return () => { for ( const [h, id] of ids ) Hooks.off(h, id); };
-}
+/** Client / world setting watchers: the module's one settings point (setting-cache.mjs). */
+export { onSetting, onWorldSetting };
 
 /** A slider with its number field. */
 export function optRange({ name, label, value, min, max, step, hint = "" }) {

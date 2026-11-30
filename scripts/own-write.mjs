@@ -13,10 +13,25 @@
  * own echo, or read the scene. Pure (Foundry only through the scene passed in), node-tested in dev/own-write.test.mjs.
  */
 
-const rid = () => (globalThis.foundry?.utils?.randomID?.(16)) ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+const rid = () => {
+  const id = globalThis.foundry?.utils?.randomID?.(16);
+  return typeof id === "string" ? id : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;   // (a node stand-in: no string)
+};
 
-/** This page's id (new at every page load). */
+/** This page's id (new at every page load): the module's one page id (cleanup C6, MM-1 step 1; the moinen-sync `page.id`, S1, later). */
 export const PAGE = rid();
+/**
+ * The id of the page load this TAB had before a reload (kept in sessionStorage; null for a new tab, and for a duplicated tab, which
+ * copies sessionStorage: only a reload of this very tab replaced that page). The moinen-sync `page.prevId` (S1) later.
+ */
+export const PREV_PAGE = (() => {
+  try {
+    const KEY = "mm-zones-boot", prev = globalThis.sessionStorage?.getItem(KEY) ?? null;
+    globalThis.sessionStorage?.setItem(KEY, PAGE);
+    const nav = globalThis.performance?.getEntriesByType?.("navigation")?.[0]?.type;
+    return nav === "reload" ? prev : null;
+  } catch { return null; }
+})();
 /** The update option that carries it. */
 export const KEY = "mmPage";
 

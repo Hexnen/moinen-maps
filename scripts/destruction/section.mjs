@@ -6,6 +6,7 @@ import * as Editor from "./editor.mjs";
 import * as D from "./destruction.mjs";
 import * as Cui from "./cinematic-ui.mjs";
 import * as Progress from "../progress.mjs";
+import { scope } from "../util/scope.mjs";
 
 /**
  * Destruction as a workspace section (takes over the "destruction" placeholder of workspace/soon.mjs).
@@ -56,8 +57,9 @@ function bindParams(host) {
     const c = ev.target.closest?.("[name]"); if ( !c?.name?.startsWith("p.") ) return;
     D.setParams({ [c.name.slice(2)]: read(c) });
   };
-  host.addEventListener("change", onChange);
-  const id = Hooks.on("moinenMapsDestruction", (kind) => {
+  const sc = scope();
+  sc.listen(host, "change", onChange);
+  sc.on("moinenMapsDestruction", (kind) => {
     if ( kind !== "loaded" && kind !== "params" ) return;
     const P = D.state()?.params ?? Model.PARAM_DEFAULTS;
     for ( const c of host.querySelectorAll("[name^='p.']") ) {
@@ -65,7 +67,7 @@ function bindParams(host) {
       writeControl(c, P[c.name.slice(2)]);
     }
   });
-  return () => { host.removeEventListener("change", onChange); Hooks.off("moinenMapsDestruction", id); };
+  return () => sc.dispose();
 }
 
 /* ---------------------------------------------------------------- the bar */
@@ -119,8 +121,9 @@ function bar(host, ctx) {
     const v = Math.min(10, Math.max(0.25, Number(c.value) || 1.5));
     if ( v !== Editor.brush().size ) game.settings.set(MODULE_ID, "destrBrush", v);
   };
-  host.addEventListener("click", onClick); host.addEventListener("change", onChange);
-  const id = Hooks.on("moinenMapsDestruction", (kind) => {
+  const sc = scope();
+  sc.listen(host, "click", onClick); sc.listen(host, "change", onChange);
+  sc.on("moinenMapsDestruction", (kind) => {
     if ( kind === "params" || kind === "loaded" || kind === "edited" || kind === "cin" ) Cui.barSync(host);
     if ( kind === "params" || kind === "loaded" ) {
       for ( const x of host.querySelectorAll("[data-quick]") ) x.setAttribute("aria-pressed", String(!!P0()[x.dataset.quick]));
@@ -140,7 +143,7 @@ function bar(host, ctx) {
     for ( const x of host.querySelectorAll("[data-cause]") ) x.setAttribute("aria-pressed", String(Number(x.dataset.cause) === nb.cause));
     const s = host.querySelector("[name=size]"); if ( s && !s.contains(document.activeElement) ) writeControl(s, nb.size);
   });
-  return () => { host.removeEventListener("click", onClick); host.removeEventListener("change", onChange); Hooks.off("moinenMapsDestruction", id); };
+  return () => sc.dispose();
 }
 
 /* ---------------------------------------------------------------- the dock */
@@ -236,12 +239,13 @@ function mountDamage(host) {
     if ( ev.target.name === "enabled" && ev.target.checked !== (D.state()?.enabled ?? true) ) D.setEnabled(ev.target.checked);
     if ( ev.target.dataset?.causeOf ) { D.setObjectCause(ev.target.dataset.causeOf, Number(ev.target.value)); ev.target.blur(); }
   };
-  host.addEventListener("click", onClick); host.addEventListener("change", onChange);
+  const sc = scope();
+  sc.listen(host, "click", onClick); sc.listen(host, "change", onChange);
   let frame = 0;
-  const id = Hooks.on("moinenMapsDestruction", () => { if ( frame ) return; frame = requestAnimationFrame(() => { frame = 0; if ( !host.contains(document.activeElement) || document.activeElement === document.body ) render(); else host.querySelector(".mm-d-status").textContent = statusLine(); Cui.sync(host); }); });
+  sc.on("moinenMapsDestruction", () => { if ( frame ) return; frame = requestAnimationFrame(() => { frame = 0; if ( !host.contains(document.activeElement) || document.activeElement === document.body ) render(); else host.querySelector(".mm-d-status").textContent = statusLine(); Cui.sync(host); }); });
   // (the progress: the status line and its bar only, 4 times a second while a job runs)
-  const pid = Hooks.on("moinenMapsProgress", () => { const p = host.querySelector(".mm-d-status"); if ( p && host.querySelector(".mm-d-panel") ) { const t = statusLine(); if ( p.textContent !== t ) p.textContent = t; Progress.paintBar(host); } });
-  return () => { host.removeEventListener("click", onClick); host.removeEventListener("change", onChange); Hooks.off("moinenMapsDestruction", id); Hooks.off("moinenMapsProgress", pid); cancelAnimationFrame(frame); };
+  sc.on("moinenMapsProgress", () => { const p = host.querySelector(".mm-d-status"); if ( p && host.querySelector(".mm-d-panel") ) { const t = statusLine(); if ( p.textContent !== t ) p.textContent = t; Progress.paintBar(host); } });
+  return () => { sc.dispose(); cancelAnimationFrame(frame); };
 }
 
 // which folding groups of the Look panel are open (kept while the panel is mounted again)
@@ -275,24 +279,25 @@ function mountLook(host) {
     // (only on the scene it was asked about: not on one the canvas moved to meanwhile - the restyle of every stroke cannot be undone)
     if ( ok && canvas.scene === scene ) ui.notifications.info(game.i18n.format("MOINENMAPS.Destr.applyLookDone", { n: D.applyParams() }));
   };
-  host.addEventListener("click", onApply);
+  const sc = scope();
+  sc.listen(host, "click", onApply);
   // the carry controls are the client's own settings (not the scene's): stored at once, updated when changed elsewhere (the bar's button)
   const onCarry = (ev) => {
     const c = ev.target.closest?.("[name^='c.']"); if ( !c ) return;
     game.settings.set(MODULE_ID, c.name.slice(2), c.matches("input[type=checkbox]") ? c.checked : c.value);
   };
-  host.addEventListener("change", onCarry);
-  const idC = Hooks.on("moinenMapsDestruction", (kind) => {
+  sc.listen(host, "change", onCarry);
+  sc.on("moinenMapsDestruction", (kind) => {
     if ( kind !== "brush" ) return;
     for ( const c of host.querySelectorAll("[name^='c.']") ) { if ( c.contains(document.activeElement) ) continue; writeControl(c, game.settings.get(MODULE_ID, c.name.slice(2))); }
   });
   // the tearing slider only while torn borders are on
-  const id = Hooks.on("moinenMapsDestruction", (kind) => {
+  sc.on("moinenMapsDestruction", (kind) => {
     if ( kind !== "loaded" && kind !== "params" ) return;
     const j = host.querySelector(".mm-d-jag"); if ( j ) j.hidden = !(D.state()?.params ?? Model.PARAM_DEFAULTS).jagged;
   });
   const off = bindParams(host);
-  return () => { off(); offFolds(); host.removeEventListener("click", onApply); host.removeEventListener("change", onCarry); Hooks.off("moinenMapsDestruction", id); Hooks.off("moinenMapsDestruction", idC); };
+  return () => { off(); offFolds(); sc.dispose(); };
 }
 
 function mountMotion(host) {
@@ -307,12 +312,13 @@ function mountMotion(host) {
     ${optRange({ name: "p.entryPower", label: T("Destr.f.entryPower"), value: P.entryPower, min: Model.LIMITS.entryPower[0], max: Model.LIMITS.entryPower[1], step: 0.1, hint: T("Destr.h.entryPower") })}
     </div></div>`;
   // the entry sliders only while the entry animation is on
-  const id = Hooks.on("moinenMapsDestruction", (kind) => {
+  const sc = scope();
+  sc.on("moinenMapsDestruction", (kind) => {
     if ( kind !== "loaded" && kind !== "params" ) return;
     const e = host.querySelector(".mm-d-entry"); if ( e ) e.hidden = !(D.state()?.params ?? Model.PARAM_DEFAULTS).entry;
   });
   const off = bindParams(host);
-  return () => { off(); Hooks.off("moinenMapsDestruction", id); };
+  return () => { off(); sc.dispose(); };
 }
 
 if ( !OFF ) registerSection({

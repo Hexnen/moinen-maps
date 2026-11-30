@@ -8,6 +8,8 @@ import * as Room from "./room.mjs";
 import { piecesHtml } from "./signs-core.mjs";
 import { esc } from "../util/html.mjs";
 import { t } from "../util/i18n.mjs";
+import { emitter, listenWithHello } from "./net.mjs";
+import { scope } from "../util/scope.mjs";
 
 /**
  * Highlights and zone picking, wired (dev/zones-api.md 17-18): the public calls a combat module makes, the module socket that
@@ -28,7 +30,6 @@ import { t } from "../util/i18n.mjs";
  * Highlights and picks are not stored anywhere: they are a show, not a state. Nothing here reads a rule.
  */
 
-const CHANNEL = `module.${MODULE_ID}`;
 const STORE = new HL.HighlightStore();
 /** What this client sent to others: id -> { h (the cleaned highlight), remote ("all" | [userId]) }. */
 const SENT = new Map();
@@ -40,7 +41,7 @@ const L = (k, d) => t(`Zones.${k}`, d);
 const me = () => game.user?.id ?? null;
 const sceneId = () => canvas.scene?.id ?? null;
 const gmIds = () => (game.users?.filter?.((u) => u.isGM) ?? []).map((u) => u.id);
-const emit = (msg, recipients = null) => { try { game.socket?.emit(CHANNEL, { t: "zones", scene: sceneId(), b: HL.BOOT, ...msg }, ...(recipients ? [{ recipients }] : [])); } catch ( err ) { console.warn(`${MODULE_ID} | zones: socket`, err); } };
+const emit = emitter("zones");
 const wire = (h) => ({ id: h.id, zones: h.zones, borders: h.borders, order: h.order });
 
 /* ---------------------------------------------------------------- drawing */
@@ -755,7 +756,7 @@ function pickHere(P) {
   const allowed = allowedOf(P);
   if ( !allowed.size ) return Promise.resolve({ ok: false, reason: "noZones" });
   return new Promise((resolve) => {
-    PICK = { P, allowed, resolve, seq: ++pickSeq, offs: [], hover: -1, down: null, rdown: null, raf: 0, at: null, banner: null, tip: null, rid: null, from: null, slid: -Infinity, wheel: -Infinity,
+    PICK = { P, allowed, resolve, seq: ++pickSeq, offs: scope(), hover: -1, down: null, rdown: null, raf: 0, at: null, banner: null, tip: null, rid: null, from: null, slid: -Infinity, wheel: -Infinity,
       // fxl2 (U211): where the user last aimed - the scene point under the pointer at its last own move (or at a refused press), and when
       aimW: null, aimT: -Infinity, aimWait: -Infinity,
       // the way to zones no click can reach: the free stretch found by looking, the zones hidden per side, their chips, the slide
@@ -779,7 +780,7 @@ function endPick(result) {
   const p = PICK;
   if ( !p ) return;
   PICK = null;
-  for ( const off of p.offs ) { try { off(); } catch {} }
+  p.offs.dispose(true);
   cancelAnimationFrame(p.raf);
   clearTimeout(p.way.timer); if ( p.way.push ) cancelAnimationFrame(p.way.push.raf); p.way.push = null;
   for ( const c of p.way.chips.values() ) c.remove();
@@ -1178,11 +1179,11 @@ function startPick() {
     const kicks = new Set(), kick = () => { if ( PICK !== p ) return; for ( const ms of [60, 450] ) { const t = setTimeout(() => { kicks.delete(t); look(); }, ms); kicks.add(t); } };
     const KICKS = ["renderApplicationV2", "closeApplicationV2", "renderApplication", "closeApplication", "collapseSidebar", "changeSidebarTab"];
     const kickIds = KICKS.map((k) => [k, Hooks.on(k, kick)]);
-    p.offs.push(() => { for ( const t of kicks ) clearTimeout(t); kicks.clear(); }, () => { for ( const [k, id] of kickIds ) Hooks.off(k, id); });
+    p.offs.add(() => { for ( const t of kicks ) clearTimeout(t); kicks.clear(); }, () => { for ( const [k, id] of kickIds ) Hooks.off(k, id); });
     const onPan = () => scheduleWay(p), onSize = () => layoutPick(p);
     Hooks.on("canvasPan", onPan);
     window.addEventListener("resize", onSize);
-    p.offs.push(() => clearTimeout(again), () => clearInterval(watch), () => { looking?.stop?.(); looking = null; }, () => Hooks.off("canvasPan", onPan), () => window.removeEventListener("resize", onSize));
+    p.offs.add(() => clearTimeout(again), () => clearInterval(watch), () => { looking?.stop?.(); looking = null; }, () => Hooks.off("canvasPan", onPan), () => window.removeEventListener("resize", onSize));
   }
 
   const world = (ev) => canvas.canvasCoordinatesFromClient({ x: ev.clientX, y: ev.clientY });
@@ -1228,7 +1229,7 @@ function startPick() {
   const onWheel = () => { p.wheel = pickNow(); };
   Hooks.on("canvasPan", onSlid);
   view.addEventListener("wheel", onWheel, { passive: true });
-  p.offs.push(() => Hooks.off("canvasPan", onSlid), () => view.removeEventListener("wheel", onWheel));
+  p.offs.add(() => Hooks.off("canvasPan", onSlid), () => view.removeEventListener("wheel", onWheel));
   // a left press is the pick's (no token is selected or dragged under it); a right press still pans when dragged
   const onDown = (ev) => {
     if ( ev.button === 2 ) { p.rdown = { x: ev.clientX, y: ev.clientY }; return; }
@@ -1275,11 +1276,11 @@ function startPick() {
   view.addEventListener("contextmenu", onCtx);
   window.addEventListener("pointerup", onUp);
   window.addEventListener("keydown", onKey, true);
-  p.offs.push(
+  p.offs.add(
     () => window.removeEventListener("pointerdown", onDownW, true), () => view.removeEventListener("pointermove", onMove), () => view.removeEventListener("pointerleave", onLeave),
     () => view.removeEventListener("contextmenu", onCtx), () => window.removeEventListener("pointerup", onUp), () => window.removeEventListener("keydown", onKey, true)
   );
-  if ( p.P.timeout ) { const t = setTimeout(() => { if ( PICK === p ) endPick({ ok: false, reason: "timeout" }); }, p.P.timeout); p.offs.push(() => clearTimeout(t)); }
+  if ( p.P.timeout ) { const t = setTimeout(() => { if ( PICK === p ) endPick({ ok: false, reason: "timeout" }); }, p.P.timeout); p.offs.add(() => clearTimeout(t)); }
 }
 
 /** A GM asks another user to pick: the request goes to that user alone, the answer comes back the same way. */
@@ -1392,9 +1393,7 @@ export const interactApi = {
 
 export function registerInteract() {
   // (at a page load canvasReady comes BEFORE ready: the first hello waits for the listener, or the answers to it are lost - board.mjs)
-  let listening = false;
-  Hooks.once("ready", () => { game.socket?.on(CHANNEL, onSocket); listening = true; if ( globalThis.canvas?.ready && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); });
-  Hooks.on("canvasReady", () => { if ( listening && canvas.scene ) emit({ op: "hello", pb: HL.PREV_BOOT }); redraw(); });
+  listenWithHello("zones", onSocket, emit, redraw);
   Hooks.on("canvasTearDown", onTearDown);
   // the zones were redrawn, their look or their marks changed: the highlights follow
   Hooks.on("moinenMapsZones", (kind) => {

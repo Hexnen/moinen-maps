@@ -4,6 +4,7 @@ import * as Net from "./stream.mjs";
 import { bundleBuckets, largeBuckets } from "./chunks.mjs";
 import { chunkRecords } from "../water/publish.mjs";
 import { floodIds } from "./preload.mjs";
+import { isActiveGM } from "../util/writer.mjs";
 
 /**
  * BUNDLES (PERF, round 2: requests). A scene's load asks for dozens of tiny files - 37 water tiles of 0.1-8 kB, the composite's index and
@@ -49,7 +50,7 @@ const sameSet = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
  * (no job, no upload). -> "published" | "same" | a reason it did nothing.
  */
 export async function publish(scene) {
-  if ( off() || !game.user?.isGM || !game.users.activeGM?.isSelf || !scene ) return "not-gm";
+  if ( off() || !game.user?.isGM || !isActiveGM() || !scene ) return "not-gm";
   const dir = Net.chunkDir(scene.id), old = manifestOf(scene);
   const ids = [...new Set(chunkRecords(scene).filter((r) => r.dir === dir).flatMap((r) => r.ids))].filter((id) => /^[wdkx]/.test(id));
   if ( ids.length < 2 ) return "nothing";

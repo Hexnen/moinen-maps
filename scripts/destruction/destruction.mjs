@@ -20,7 +20,7 @@ import { seedKnown } from "../water/publish.mjs";
 import { sceneMap, forgetSceneMap, groundKey } from "./source.mjs";
 import { wireFloorTiles } from "./floor-tiles.mjs";
 import * as Store from "./store.mjs";
-import { setChanged, syncMap } from "../flag-diff.mjs";
+import { setChanged, syncMap, touched } from "../flag-diff.mjs";
 import { DestructionDisplay } from "./display.mjs";
 import * as Composite from "./composite.mjs";
 import { cacheEnabled } from "./static-cache.mjs";
@@ -28,6 +28,7 @@ import * as Editor from "./editor.mjs";
 import * as Carry from "../tokens/carry.mjs";
 import * as Cine from "./cinematic.mjs";
 import * as Cin from "./cinematic-core.mjs";
+import { isActiveGM } from "../util/writer.mjs";
 import * as Timed from "./timed-core.mjs";
 import { makeTk, validTk, unflatPath } from "../tokens/carry-core.mjs";
 import { frontPath } from "../tokens/plough-core.mjs";
@@ -115,7 +116,7 @@ function onCanvasReady() {
   S = Store.attachPaths(Model.load(canvas.scene), canvas.scene);
   integrity(canvas.scene);
   // the active GM copies paths kept only in destructionPaths into their strokes' own keys, once (an old-code tab cannot lose them then)
-  if ( S && game.user.isGM && game.users.activeGM?.isSelf && Store.pathsOnlyApart(canvas.scene) ) {
+  if ( S && game.user.isGM && isActiveGM() && Store.pathsOnlyApart(canvas.scene) ) {
     save().catch((err) => console.warn(`${MODULE_ID} | destruction: could not copy the paths into the stroke keys`, err));
   }
   Editor.onCanvasReady();
@@ -191,7 +192,7 @@ function onUpdateScene(scene, changed, options, _userId) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed.flags?.[MODULE_ID];
   // the main flag, a stroke (layout 3: one key per stroke) or a path changed (a deletion arrives under the key itself in v14)
-  if ( !f || ![Model.FLAG, Model.OBJS, Store.PATHS].some((k) => k in f || `-=${k}` in f) ) return;
+  if ( !f || !touched(f, Model.FLAG, Model.OBJS, Store.PATHS) ) return;
   // pending: a save on its timer, or one on its way to the server (scene.flags holds it only once the server answers). On our own
   // echo that save is still counted (the hooks run before scene.update resolves), so only ANOTHER save in flight keeps it pending.
   // own = written by THIS page (own-write.mjs tag): the same GM user on a second tab or device has the same user id, and its save
@@ -207,7 +208,7 @@ function onUpdateScene(scene, changed, options, _userId) {
   const reload = remoteSkipped; remoteSkipped = false;
   // only the manifest (and the entries that go with it) changed, while everything is on screen here and nothing waits for a chunk:
   // take them over, no bake pass (an echo of another client's publish must never start one)
-  const d = f[Model.FLAG], manifestOnly = d && typeof d === "object" && !(Model.OBJS in f) && !(Store.PATHS in f) && !(`-=${Model.OBJS}` in f) && !(`-=${Store.PATHS}` in f)
+  const d = f[Model.FLAG], manifestOnly = d && typeof d === "object" && !touched(f, Model.OBJS, Store.PATHS)
     && Object.keys(d).length > 0 && Object.keys(d).every((k) => k === "baked" || k === "entries");   // (a v14 deletion operator has no keys: not a manifest)
   if ( manifestOnly && !reload && S && shownKey && !status.waiting && !status.baking && !status.compat ) {
     const F = scene.flags?.[MODULE_ID]?.[Model.FLAG];
@@ -1269,7 +1270,7 @@ function scheduleComposite(ms = 4000) {
   clearTimeout(compositeTimer);
   compositeTimer = setTimeout(async () => {
     compositeTimer = 0;
-    if ( !S || !display || !canvas.scene || !game.users.activeGM?.isSelf || inflight || persisting ) return scheduleComposite(3000);
+    if ( !S || !display || !canvas.scene || !isActiveGM() || inflight || persisting ) return scheduleComposite(3000);
     if ( Cine.blocksComposite() ) return;           // (the GM's preview shows staged strokes: a composite of it would show them to the players; it is booked again when they play)
     const scene = canvas.scene, bg = groundKey(), key = Store.makeKey(scene, S, bg);
     if ( shownKey !== key ) return;                 // not all on screen: the pass that completes it books a run
@@ -1652,7 +1653,7 @@ function schedulePersist(fresh = 0) {
 async function persist() {
   if ( persisting ) { persistAgain = true; return; }
   // one GM publishes: the one who painted here, or the active GM (two GMs never race on the files and the flag)
-  if ( !S || !canvas.scene || !game.user.isGM || !(editedHere || game.users.activeGM?.isSelf) ) return;
+  if ( !S || !canvas.scene || !game.user.isGM || !(editedHere || isActiveGM()) ) return;
   persisting = persistOnce().finally(() => { persisting = null; if ( persistAgain ) { persistAgain = false; schedulePersist(0); } });
   return persisting;
 }

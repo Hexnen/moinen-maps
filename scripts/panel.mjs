@@ -10,6 +10,7 @@ import { attrsOf, setAttrById, stepAttrById, totals, fmt } from "./attrs.mjs";
 import { setDraft, clearDraft, listDistricts, saveDistricts, panToDistrict, pulseDistrict, previewHover, openEditor, setLocalHidden, isLocalHidden } from "./districts.mjs";
 import { escapeHTML as esc } from "./util/html.mjs";
 import { T } from "./util/i18n.mjs";
+import { scope } from "./util/scope.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -23,7 +24,7 @@ export class DistrictsList {
   sortDir = -1;     // -1 = largest first
   #sortSig = "";
   #rows = new Map();
-  #hooks = [];
+  #hooks = scope();
   #timer = 0;
   uid = ++UID;
   /** @type {HTMLElement|null} */ root = null;
@@ -61,17 +62,16 @@ export class DistrictsList {
     host.replaceChildren(root);
     this.#rows.clear();
     this.#bind(root);
-    this.#hooks.push(["moinenMapsDistrictsChanged", Hooks.on("moinenMapsDistrictsChanged", () => this.#queue())],
-      ["moinenMapsDistrictHover", Hooks.on("moinenMapsDistrictHover", (id) => this.#markHover(id))],
-      // another scene: its districts replace the list
-      ["canvasReady", Hooks.on("canvasReady", () => this.#queue())]);
+    this.#hooks.on("moinenMapsDistrictsChanged", () => this.#queue());
+    this.#hooks.on("moinenMapsDistrictHover", (id) => this.#markHover(id));
+    // another scene: its districts replace the list
+    this.#hooks.on("canvasReady", () => this.#queue());
     this.sync();
     return () => this.destroy();
   }
 
   destroy() {
-    for ( const [n, id] of this.#hooks ) Hooks.off(n, id);
-    this.#hooks = [];
+    this.#hooks.dispose();
     clearTimeout(this.#timer);
     previewHover(null);
     this.root?.remove(); this.root = null;

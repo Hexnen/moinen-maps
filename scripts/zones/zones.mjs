@@ -24,6 +24,9 @@ import { boardApi, registerBoard, flashToken } from "./board.mjs";
 import { methodOf, byHandOf } from "./room.mjs";
 import { saveGate } from "../own-write.mjs";
 import { esc } from "../util/html.mjs";
+import { isActiveGM } from "../util/writer.mjs";
+import { del, addDeletion, touched } from "../flag-diff.mjs";
+import { getSetting } from "../setting-cache.mjs";
 
 /**
  * Zones of the open scene. The GM draws loose pencil lines (scripts/zones/editor.mjs); every area the lines close off is a zone
@@ -92,7 +95,7 @@ function registerSettings() {
   // zone states read from the fire, destruction and water layers (and fires of the zones painted on the fire layer)
   game.settings.register(MODULE_ID, "zonesLink", { scope: "world", config: false, type: Boolean, default: true, onChange: () => { relink(); refresh(); tell("params"); announce("layers"); } });
 }
-export const setting = (k, d) => { try { return game.settings.get(MODULE_ID, k); } catch { return d; } };
+export const setting = (k, d) => getSetting(k, d);
 
 /** The look in force on this scene: its own ("custom"), a look preset it picked, or the world's default; "who" is always its own. */
 export function look() {
@@ -429,7 +432,7 @@ function teardown() {
 function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id || !S ) return;
   const f = changed.flags?.[MODULE_ID];
-  if ( !f || !(Model.FLAG in f || `-=${Model.FLAG}` in f) ) return;
+  if ( !f || !touched(f, Model.FLAG) ) return;
   // our own save is known by THIS page's tag, not by the user id: the same GM in a second tab has the same id, its saves were never
   // read here and our next save (the whole set) wrote the stale one over them. An edit of ours still waiting for its save (or on its
   // way) is kept; the scene is read once it is back (own-write.mjs).
@@ -862,8 +865,8 @@ export async function setAltitude(token, alt, { clearFloor = false } = {}) {
   const k = `flags.${MODULE_ID}`;
   // (the "in the air above a rooftop" note belongs to the altitude it was set for: setLevel. `clearFloor`: the floor goes in the SAME
   // update - two updates were two changes of level, each held and asked about by tactical play, and their answers undid each other)
-  const floor = clearFloor && doc.getFlag?.(MODULE_ID, "floor") != null ? { [`${k}.-=floor`]: null } : {};
-  return doc.update({ [`${k}.-=air`]: null, ...floor, ...(alt === "ground" ? { [`${k}.-=alt`]: null } : { [`${k}.alt`]: alt }) });
+  const floor = clearFloor && doc.getFlag?.(MODULE_ID, "floor") != null ? del(`${k}.floor`) : {};
+  return doc.update({ ...del(`${k}.air`), ...floor, ...(alt === "ground" ? del(`${k}.alt`) : { [`${k}.alt`]: alt }) });
 }
 
 /**
@@ -917,9 +920,9 @@ export async function setFloor(token, f) {
   const t = doc.object, n = t ? Marks.floorsOf(M, zoneOfToken(t)) : 0;
   f = Math.max(0, Math.min(n + 1, Math.round(Number(f) || 0)));
   const k = `flags.${MODULE_ID}`;
-  if ( f === 0 ) return doc.update({ [`${k}.-=floor`]: null, [`${k}.-=alt`]: null, [`${k}.-=air`]: null });
-  if ( f > n ) return doc.update({ [`${k}.-=floor`]: null, [`${k}.alt`]: "elevated", [`${k}.-=air`]: null });
-  return doc.update({ [`${k}.floor`]: f, [`${k}.-=alt`]: null, [`${k}.-=air`]: null });
+  if ( f === 0 ) return doc.update({ ...del(`${k}.floor`), ...del(`${k}.alt`), ...del(`${k}.air`) });
+  if ( f > n ) return doc.update({ ...del(`${k}.floor`), [`${k}.alt`]: "elevated", ...del(`${k}.air`) });
+  return doc.update({ [`${k}.floor`]: f, ...del(`${k}.alt`), ...del(`${k}.air`) });
 }
 
 /** Token HUD: a button that cycles the altitude (only where the zones show). */
@@ -1097,7 +1100,7 @@ export async function setLevel(token, to) {
   const o = typeof to === "string" ? (s ? { area: Places.areaOfKey(s.key), level: s.floor ? "floor" : s.alt, floor: s.floor } : null) : to;
   if ( !o ) return;
   const k = `flags.${MODULE_ID}`, set = {};
-  const put = (name, v) => { if ( v == null ) set[`${k}.-=${name}`] = null; else set[`${k}.${name}`] = v; };
+  const put = (name, v) => { if ( v == null ) addDeletion(set, `${k}.${name}`); else set[`${k}.${name}`] = v; };
   let alt = null, floor = null, air = null;
   if ( Places.AREAS.includes(o.area) ) alt = o.area;
   else if ( o.level === "underground" ) alt = "underground";
@@ -1194,7 +1197,7 @@ let playDepth = 0, playDirty = false;
 
 /** Whether this client may write play state: the GM, and where several GMs are connected the active one (it alone executes combat). */
 export function canWrite() {
-  return !!game.user?.isGM && !!S && !!Z && (!game.users?.activeGM || game.users.activeGM.id === game.user.id);
+  return !!game.user?.isGM && !!S && !!Z && isActiveGM({ orNone: true, match: "id" });
 }
 
 /** The active GM's name (the one whose client writes play state); "" when none is connected. */
@@ -1411,7 +1414,7 @@ function tokenUpdate(row) {
   const k = `flags.${MODULE_ID}`, u = { _id: row.id };
   if ( Number.isFinite(row.x) ) u.x = row.x;
   if ( Number.isFinite(row.y) ) u.y = row.y;
-  for ( const n of ["alt", "floor", "air"] ) { if ( !(n in row) ) continue; if ( row[n] == null ) u[`${k}.-=${n}`] = null; else u[`${k}.${n}`] = row[n]; }
+  for ( const n of ["alt", "floor", "air"] ) { if ( !(n in row) ) continue; if ( row[n] == null ) addDeletion(u, `${k}.${n}`); else u[`${k}.${n}`] = row[n]; }
   return u;
 }
 /**
@@ -2118,7 +2121,7 @@ export function registerZones() {
   Hooks.on("canvasPan", () => { if ( display?.root.visible ) display.onZoom(canvas.stage?.scale.x ?? 1); });
   Hooks.on("updateToken", (doc, changed) => {
     const fm = changed.flags?.[MODULE_ID];
-    const alt = !!fm && ["alt", "-=alt", "floor", "-=floor"].some((k) => k in fm);
+    const alt = !!fm && touched(fm, "alt", "floor");
     if ( alt || "x" in changed || "y" in changed ) altBadge(doc.object);
     if ( ("x" in changed || "y" in changed || alt) && doc.object?.controlled ) refresh();
   });

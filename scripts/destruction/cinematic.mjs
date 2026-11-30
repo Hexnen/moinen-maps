@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.mjs";
-import { put } from "../flag-diff.mjs";
+import { put, del, addDeletion, touched } from "../flag-diff.mjs";
 import * as Cin from "./cinematic-core.mjs";
 
 /**
@@ -93,7 +93,7 @@ export function reset({ leaving = true } = {}) {
   // picked up again after canvasReady (consider "loaded")
   const r = run;
   if ( leaving && r && !r.ended && gm() && canvas.scene && owner(r.show) && !heirOf(r.show) ) {
-    try { settleIds(new Set(r.show.snap.ids)); canvas.scene.update({ [`flags.${MODULE_ID}.${FLAG}.-=${r.show.by}`]: null }).catch(() => {}); }
+    try { settleIds(new Set(r.show.snap.ids)); canvas.scene.update(del(`flags.${MODULE_ID}.${FLAG}.${r.show.by}`)).catch(() => {}); }
     catch ( err ) { console.warn(`${MODULE_ID} | cinematic: settle on leaving`, err); }
   }
   stopRun(false);
@@ -109,7 +109,7 @@ const sharedNow = () => host.now();
 function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed.flags?.[MODULE_ID];
-  if ( !f || !(FLAG in f || `-=${FLAG}` in f) ) return;
+  if ( !f || !touched(f, FLAG) ) return;
   consider(options?.[SKIP_OPT] ? "skip" : "flag");
 }
 /* BUGFIX4: the update option a GM's "Reveal now" sends with the record's removal, so every other client stops its run too (a removed
@@ -148,7 +148,7 @@ function settleIfOver(map, now) {
   const ids = new Set(over.flatMap(([, s]) => s?.snap?.ids ?? []));
   settleIds(ids);
   const upd = {};
-  for ( const [uid] of over ) upd[`flags.${MODULE_ID}.${FLAG}.-=${uid}`] = null;
+  for ( const [uid] of over ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${uid}`);
   canvas.scene.update(upd).catch(() => {});
 }
 
@@ -189,7 +189,7 @@ export async function skip() {
   for ( const id of ids ) revealed.add(id);
   scheduled.clear();
   const n = settleIds(ids);
-  if ( map && canvas.scene ) { const upd = {}; for ( const uid of Object.keys(map) ) upd[`flags.${MODULE_ID}.${FLAG}.-=${uid}`] = null; await canvas.scene.update(upd, { [SKIP_OPT]: true }).catch(() => {}); }
+  if ( map && canvas.scene ) { const upd = {}; for ( const uid of Object.keys(map) ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${uid}`); await canvas.scene.update(upd, { [SKIP_OPT]: true }).catch(() => {}); }
   host.refresh("skip");
   return n;
 }
@@ -340,8 +340,8 @@ function stopRun(clean = true, only = null) {
       const set = new Set(ids); settleIds(set);
       /* BUGFIX4: a near-simultaneous second Action left its own record over the same strokes; it goes with ours, or it would replay the
          show's effects after it */
-      const upd = { [`flags.${MODULE_ID}.${FLAG}.-=${r.show.by}`]: null };
-      for ( const [uid, s] of Object.entries(flagOf() ?? {}) ) if ( uid !== r.show.by && s?.snap?.ids?.some?.((id) => set.has(id)) ) upd[`flags.${MODULE_ID}.${FLAG}.-=${uid}`] = null;
+      const upd = del(`flags.${MODULE_ID}.${FLAG}.${r.show.by}`);
+      for ( const [uid, s] of Object.entries(flagOf() ?? {}) ) if ( uid !== r.show.by && s?.snap?.ids?.some?.((id) => set.has(id)) ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${uid}`);
       canvas.scene.update(upd).catch(() => {});
     }
   } else { try { fx().end(); } catch { /* torn down */ } }

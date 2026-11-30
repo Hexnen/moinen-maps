@@ -6,6 +6,7 @@ import * as Core from "./core.mjs";
 import * as U from "./ui-core.mjs";
 import * as S from "./store.mjs";
 import * as Aim from "./aim.mjs";
+import { scope } from "../util/scope.mjs";
 
 /**
  * DESTRUCTION PRESETS, the soundboard (P7 of dev/presets-design.md): "something like a soundboard, but for destruction - a set of
@@ -109,9 +110,10 @@ function bar(host, ctx) {
     if ( c.name === "size" ) { const v = Math.min(U.SIZE.max, Math.max(U.SIZE.min, Number(c.value) || 1)); if ( v !== b.size ) S.setBar({ size: v }); }
     if ( c.name === "aft" && def ) S.setBar({ aft: { ...b.aft, [def.id]: Math.min(Core.AFTERMATH.max, Math.max(Core.AFTERMATH.min, Number(c.value) || 60)) } });
   };
-  host.addEventListener("click", onClick); host.addEventListener("change", onChange);
+  const sc = scope();
+  sc.listen(host, "click", onClick); sc.listen(host, "change", onChange);
   // a change elsewhere (keys, the panel, another tab): another pad re-draws the bar; else the controls are written without echo
-  const id = Hooks.on(S.HOOK, (what) => {
+  sc.on(S.HOOK, (what) => {
     if ( what === "store" ) return render();
     if ( what === "picking" ) return renderSrc();
     if ( what !== "bar" ) return;
@@ -136,13 +138,10 @@ function bar(host, ctx) {
     requestAnimationFrame(() => document.querySelector("#moinen-maps-workspace .mm-ws-panel[data-panel='presets']")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }
   // (the shooter's token renamed, re-imaged or deleted; another scene)
-  const idT = Hooks.on("updateToken", (doc) => { if ( doc.id === S.srcToken(S.armed())?.id ) renderSrc(); });
-  const idD = Hooks.on("deleteToken", () => renderSrc());
-  const idC = Hooks.on("canvasReady", () => renderSrc());
-  return () => {
-    host.removeEventListener("click", onClick); host.removeEventListener("change", onChange);
-    Hooks.off(S.HOOK, id); Hooks.off("updateToken", idT); Hooks.off("deleteToken", idD); Hooks.off("canvasReady", idC);
-  };
+  sc.on("updateToken", (doc) => { if ( doc.id === S.srcToken(S.armed())?.id ) renderSrc(); });
+  sc.on("deleteToken", () => renderSrc());
+  sc.on("canvasReady", () => renderSrc());
+  return () => sc.dispose();
 }
 let revealed = false;
 
@@ -349,25 +348,24 @@ function mountPanel(host) {
 
   const evs = [["click", onClick], ["change", onChange], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd],
     ["pointerdown", onPointerDown], ["pointermove", onPointerMove], ["pointerup", onPointerUp], ["mouseover", onOver], ["mouseout", onOut]];
-  for ( const [e, f] of evs ) host.addEventListener(e, f);
-  host.addEventListener("toggle", onToggle, true);
+  const sc = scope();
+  for ( const [e, f] of evs ) sc.listen(host, e, f);
+  sc.listen(host, "toggle", onToggle, true);
   let lastPad = S.armed()?.id;
-  const id = Hooks.on(S.HOOK, (what) => {
+  sc.on(S.HOOK, (what) => {
     if ( what === "fired" ) return refreshFirings();
     if ( what === "bar" ) { if ( S.armed()?.id === lastPad ) return; lastPad = S.armed()?.id; return render(); }
     if ( draft ) return;     // (our own edit coming back: the panel already shows it)
     if ( !host.contains(document.activeElement) || document.activeElement === document.body ) render();
   });
-  const idS = Hooks.on("updateScene", (scene, changed) => {
+  sc.on("updateScene", (scene, changed) => {
     const f = changed?.flags?.[MODULE_ID];
     if ( scene.id === canvas?.scene?.id && f && ("presetFirings" in f || "-=presetFirings" in f || "fireStrokes" in f) ) refreshFirings();
   });
-  const idC = Hooks.on("canvasReady", () => render());
-  const tick = setInterval(() => { if ( folds.has("firings") ) refreshFirings(); }, 2000);
+  sc.on("canvasReady", () => render());
+  sc.interval(() => { if ( folds.has("firings") ) refreshFirings(); }, 2000);
   return () => {
-    for ( const [e, f] of evs ) host.removeEventListener(e, f);
-    host.removeEventListener("toggle", onToggle, true);
-    Hooks.off(S.HOOK, id); Hooks.off("updateScene", idS); Hooks.off("canvasReady", idC); clearInterval(tick);
+    sc.dispose();
     Aim.outline(null);
     if ( draft ) { clearTimeout(saveTimer); const d = draft; draft = null; S.saveCustom(d); }
   };

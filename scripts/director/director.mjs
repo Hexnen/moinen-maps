@@ -8,6 +8,8 @@ import { Screen, clientOpts, clientGet } from "./stage.mjs";
 import * as Ov from "./overlay.mjs";
 import { PAGE } from "../own-write.mjs";
 import { T } from "../util/i18n.mjs";
+import { onWorldSetting } from "../setting-cache.mjs";
+import { listen } from "../net/socket.mjs";
 
 /**
  * THE DIRECTOR (runtime): events -> shots -> every client's screen.
@@ -887,7 +889,7 @@ moduleApi.director = directorApi;
 
 Hooks.once("init", registerSettings);
 Hooks.once("ready", () => {
-  game.socket?.on(CHANNEL, onSocket);
+  listen("dir", onSocket);
   wireInput();
   Hooks.on("moinenMapsCinematic", onShow);
   Hooks.on("canvasTearDown", onTearDown);
@@ -914,8 +916,8 @@ Hooks.once("ready", () => {
   Hooks.on("updateScene", (sc, ch) => { if ( "active" in (ch ?? {}) ) leaderId(); });
   // Hot Pan & Zoom! switched on mid-shot: the GM's view is the players' now - the take-over lets go of the camera (no return)
   // (a world setting: its first switch-on in a world CREATES the Setting document - createSetting, not updateSetting)
-  const hotPan = (st) => { if ( st?.key === "hot-pan.isActive" && cameraHeld() && cur ) { Screen.stopCamera("hotpan"); cur.taken = true; endTake("taken"); } };
-  Hooks.on("createSetting", hotPan); Hooks.on("updateSetting", hotPan);
+  onWorldSetting(["isActive"], () => { if ( cameraHeld() && cur ) { Screen.stopCamera("hotpan"); cur.taken = true; endTake("taken"); } },
+    { module: "hot-pan", hooks: ["createSetting", "updateSetting"] });
 });
 // (the shots planned by this leader stay "the last event" for cut to after the queue forgot them)
 Hooks.on(HOOK, (kind, data) => { if ( kind === "shot" && data?.shot ) lastShotEvent = { kind: data.shot.kind, x: data.shot.x, y: data.shot.y, box: data.shot.box, tokens: data.shot.tokens, caption: data.shot.caption, who: data.shot.who, scene: data.shot.scene ?? null }; });

@@ -196,7 +196,7 @@ export function sceneConfig(scene) {
 /** True when the OS asks for less motion (Windows "animation effects" off, macOS "reduce motion"). Used for UI niceties such as smooth scrolling. */
 const reduceMQ = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
 export const osReducedMotion = () => !!reduceMQ?.matches;
-const setting = (k, d) => { try { return game.settings.get(MODULE_ID, k); } catch { return d; } };
+const setting = (k, d) => getSetting(k, d);
 /**
  * Should the map animations (pins, districts, tokens) stand still? Only when the OS asks for it AND the user opted in with the module setting
  * "Respect reduced motion" (default off). These are gameplay effects, and a system-wide switch must never silently make them vanish.
@@ -208,6 +208,7 @@ export const debugOn = () => !!(globalThis.CONFIG?.debug?.moinenMaps || setting(
 export const dbg = (...a) => { if ( debugOn() ) console.debug("moinen-maps |", ...a); };
 
 import { registerPerfMode } from "./perf-mode.mjs";
+import { getSetting } from "./setting-cache.mjs";
 
 export function registerCoreSettings() {
   game.settings.register(MODULE_ID, "respectReducedMotion", { name: "MOINENMAPS.Setting.respectMotion", hint: "MOINENMAPS.Setting.respectMotionHint", scope: "client", config: true, type: Boolean, default: false });

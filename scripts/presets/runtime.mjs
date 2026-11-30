@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../config.mjs";
 import { sharedNow } from "../shared-clock.mjs";
 import * as R from "./runtime-core.mjs";
+import { addDeletion } from "../flag-diff.mjs";
 
 /**
  * DESTRUCTION PRESETS, the firings runtime on EVERY client (P6 of dev/presets-design.md, G9; the pure rules in runtime-core.mjs).
@@ -101,7 +102,7 @@ async function purge() {
   for ( const r of recordsOf(scene) ) {
     if ( !owns(r, scene) ) continue;
     const st = R.purgeState(r, fires, now);
-    if ( st.done ) upd[`flags.${MODULE_ID}.${FLAG}.-=${r.id}`] = null;
+    if ( st.done ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${r.id}`);
     else if ( st.next !== null ) next = Math.min(next, st.next);
   }
   if ( Object.keys(upd).length ) {

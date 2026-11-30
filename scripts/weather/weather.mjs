@@ -1,5 +1,5 @@
 import { MODULE_ID, reducedMotion } from "../config.mjs";
-import { put } from "../flag-diff.mjs";
+import { put, touched } from "../flag-diff.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as M from "./model.mjs";
 import { WeatherDisplay, displayPrograms } from "./display.mjs";
@@ -22,6 +22,8 @@ import { StormDisplay, stormPrograms } from "./storm.mjs";
 import { LOOK_KEY, LOOKS, DEFAULT_LOOK, cleanLook } from "./lens-look.mjs";
 import * as LookUI from "./lens-look-ui.mjs";
 import { saveGate } from "../own-write.mjs";
+import { isActiveGM } from "../util/writer.mjs";
+import { cachedSetting, dropCachedSettings } from "../setting-cache.mjs";
 
 /**
  * WEATHER, the engine: the scene's weather flag (model.mjs), the display (display.mjs) and the lens (lens.mjs), the GM's changes
@@ -48,17 +50,11 @@ export function geo() {
 /* ---------------------------------------------------------------- the client's caps */
 
 // PERF: game.settings.get of a client setting reads local storage and builds a Setting document (~65 us a call on a 2x-throttled
-// player) and detailCap / lensCap run several times per weather step (~30 ms per 6 s there). Kept here; dropped when a client setting
-// changes (the hook, and these settings' own onChange, which Foundry calls BEFORE the hook) and read again at most a second later
-// anyway (a change written by another tab of the same browser).
-const setCache = new Map();
-const dropSettings = () => setCache.clear();
-const setting = (k, d) => {
-  const c = setCache.get(k), t = performance.now();
-  if ( c && t - c.at < 1000 ) return c.v;
-  let v; try { v = game.settings.get(MODULE_ID, k); } catch { return d; }
-  setCache.set(k, { v, at: t }); return v;
-};
+// player) and detailCap / lensCap run several times per weather step (~30 ms per 6 s there). Kept by the module's setting cache
+// (setting-cache.mjs); dropped when a setting changes (its hooks, and these settings' own onChange, which Foundry calls BEFORE the
+// hooks) and read again at most a second later anyway (a change written by another tab of the same browser). A failed read is not kept.
+const dropSettings = dropCachedSettings;
+const setting = (k, d) => cachedSetting(k, d, { keepFailed: false });
 /** The highest world level this client draws (0 = off): its own setting, Performance Low caps at 2. */
 export function detailCap() {
   const s = setting("weatherDetail", "3"); if ( s === "off" ) return 0;
@@ -165,7 +161,7 @@ export function teardown() {
 function onUpdateScene(scene, changed, options) {
   if ( scene.id !== canvas.scene?.id ) return;
   const f = changed?.flags?.[MODULE_ID]; if ( !f ) return;
-  if ( ![M.FLAG, `-=${M.FLAG}`, VIEW_FLAG, `-=${VIEW_FLAG}`].some((k) => k in f) ) return;
+  if ( !touched(f, M.FLAG, VIEW_FLAG) ) return;
   // (a later save of this page is still on its way: read the scene once it is back - own-write.mjs)
   if ( saves.echo(options) === "keep" ) return;
   const stormWas = !!P.storm?.on;
@@ -403,7 +399,7 @@ function syncFireOut() {
 function fireOutCheck(now = sharedNow()) {
   if ( now - outChecked < 1000 ) return;
   outChecked = now;
-  if ( !P.fire.out || !P.on || game.users?.activeGM !== game.user ) { wetSince = null; return; }
+  if ( !P.fire.out || !P.on || !isActiveGM({ match: "user" }) ) { wetSince = null; return; }
   const w = M.fireWet(M.resolve(P, now));
   if ( !Number.isFinite(w.outAfter) ) { wetSince = null; return; }
   // (since when it has rained hard enough, read from the weather's own timeline the first time - not from when this client began to

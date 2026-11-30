@@ -2,6 +2,7 @@ import { MODULE_ID } from "../config.mjs";
 import { trackMarkers } from "../workspace/markers.mjs";
 import * as Fire from "./fire.mjs";
 import { sharedNow } from "../shared-clock.mjs";
+import { getSetting } from "../setting-cache.mjs";
 
 /**
  * Painting FIRE AND SMOKE (GM): a fire brush, a smoke brush, a DUST brush (ground dust and grit: dust-model.mjs) and an eraser of this
@@ -19,7 +20,7 @@ const RING = { fire: 0xff8a24, smoke: 0x9a948c, erase: 0xffffff, dust: 0xc8b48c 
 let mode = null;            // "fire" | "smoke" | "erase" | "dust" | null
 let cursor = null, listeners = null, stroke = null, lastPoint = null;
 
-const opt = (k, d) => { try { return game.settings.get(MODULE_ID, k); } catch { return d; } };
+const opt = (k, d) => getSetting(k, d);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function registerFireSettings(onChange) {

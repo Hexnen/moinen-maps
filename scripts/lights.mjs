@@ -22,6 +22,7 @@ import { fg } from "./labels.mjs";
 import { perfLow } from "./perf-mode.mjs";
 import { escapeHTML as esc } from "./util/html.mjs";
 import { T } from "./util/i18n.mjs";
+import { onSetting } from "./setting-cache.mjs";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -539,7 +540,7 @@ Hooks.on("lightingRefresh", () => { attachHalos(); if ( ENTRIES.size ) retarget(
 Hooks.on("initializeCanvasEnvironment", () => { if ( ENTRIES.size ) retarget(); });
 Hooks.on("updateScene", (scene) => { if ( scene.id === canvas.scene?.id && ENTRIES.size ) retarget(); });
 // (a CLIENT setting: Foundry says its change with "clientSettingChanged" (key, value), never with the Setting document hooks)
-Hooks.on("clientSettingChanged", (key) => { if ( key === `${MODULE_ID}.respectReducedMotion` ) { for ( const e of ENTRIES.values() ) e.applied = -1; wake(); } });
+onSetting(["respectReducedMotion"], () => { for ( const e of ENTRIES.values() ) e.applied = -1; wake(); });
 
 export const _lightsDbg = () => ({ entries: [...ENTRIES.values()].map((e) => ({ id: e.id, count: e.count, n: e.n, shown: e.shown, visible: e.core.visible })), target, ticking, halo: !!haloLayer?.parent });
 
