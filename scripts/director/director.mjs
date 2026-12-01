@@ -3,6 +3,7 @@ import { api as moduleApi } from "../attrs.mjs";
 import { sharedNow, serverUptime } from "../shared-clock.mjs";
 import * as Cin from "../destruction/cinematic-core.mjs";
 import * as Dir from "./core.mjs";
+import { createTabBook, TAB_BEAT } from "./tabs-core.mjs";
 import { standInShot } from "./standin-core.mjs";
 import { Screen, clientOpts, clientGet } from "./stage.mjs";
 import * as Ov from "./overlay.mjs";
@@ -134,27 +135,11 @@ const lastEvents = [];                   // the leader's last events (cut to: "t
 /**
  * Per TAB, not per user: the same user may have two pages open (two tabs, a second window). Each announces its own visibility under its
  * page id; a user counts as visible when any of its tabs is, and of the leader user's tabs only one acts (leadTab: a visible one,
- * then the one online longest) - the other sends its events to it like any other client. A tab closed without a word is dropped
- * after TAB_TTL while its user has more than one (those tabs announce themselves every TAB_BEAT).
+ * then the one online longest) - the other sends its events to it like any other client. The book and its liveness rules live in
+ * tabs-core.mjs (this user's own tabs: the moinen-sync page election decides which live; another user's: TAB_TTL / TAB_BEAT).
  */
-const tabs = new Map();                  // user id -> Map(page id -> { vis, since, at }) as each tab announced it
-const TAB_TTL = 75000, TAB_BEAT = 25000;
-function noteTab(uid, tab, vis, since) {
-  let m = tabs.get(uid); if ( !m ) tabs.set(uid, m = new Map());
-  m.set(typeof tab === "string" ? tab : "", { vis, since, at: Date.now() });
-}
-function liveTabs(uid) {
-  const m = tabs.get(uid); if ( !m ) return [];
-  const now = Date.now();
-  if ( m.size > 1 ) for ( const [k, s] of [...m] ) if ( !(uid === game.user?.id && k === PAGE) && now - s.at > TAB_TTL ) m.delete(k);
-  // this user's own tabs: alive = known to the moinen-sync page election (S1 pings them: a tab that crashed or froze goes in ~2-7 s, not
-  // after TAB_TTL; stage 4). Its events would otherwise go to a dead leader tab for up to 75 s.
-  if ( uid === game.user?.id && m.size > 1 ) {
-    const alive = ownPages();
-    if ( alive ) for ( const k of [...m.keys()] ) if ( k !== PAGE && !alive.has(k) ) m.delete(k);
-  }
-  return [...m].map(([tab, s]) => ({ tab, ...s }));
-}
+const book = createTabBook({ now: () => Date.now(), self: () => (game.user ? { uid: game.user.id, page: PAGE } : null), alive: ownPages });
+const noteTab = book.note, userStates = book.states, leadTab = book.leadTab;
 /** The ids of this user's live pages by the library's election (null: no election here, or it has not settled yet). */
 function ownPages() {
   try {
@@ -162,22 +147,6 @@ function ownPages() {
     if ( !el || !el.decided ) return null;
     return new Set([pg.id, ...pg.peers().map((p) => p.id)]);
   } catch { return null; }
-}
-/** The users' states for the election: { vis: any tab visible, since: the earliest }. */
-function userStates() {
-  const out = new Map();
-  for ( const uid of tabs.keys() ) {
-    const l = liveTabs(uid); if ( !l.length ) continue;
-    out.set(uid, { vis: l.some((s) => s.vis), since: Math.min(...l.map((s) => (Number.isFinite(s.since) ? s.since : Infinity))) });
-  }
-  return out;
-}
-/** Which of a user's tabs acts for it: a visible one first, then the one online longest, then the page id. */
-function leadTab(uid) {
-  const l = liveTabs(uid);
-  const sn = (s) => (Number.isFinite(s.since) ? s.since : Infinity);
-  l.sort((a, b) => (b.vis - a.vis) || (sn(a) - sn(b)) || (a.tab < b.tab ? -1 : a.tab > b.tab ? 1 : 0));
-  return l[0]?.tab ?? null;
 }
 const me = { since: null, graceUntil: 0 };
 let lastLeader = null, formerLeader = null;
@@ -353,7 +322,7 @@ function onSocket(msg, sender) {
     if ( msg.op === "hello" ) announce("hi");
     leaderId();
   }
-  else if ( msg.op === "bye" ) { if ( sender && typeof msg.tab === "string" ) { tabs.get(sender)?.delete(msg.tab); leaderId(); tell("state"); } }
+  else if ( msg.op === "bye" ) { if ( sender && typeof msg.tab === "string" ) { book.drop(sender, msg.tab); leaderId(); tell("state"); } }
   else if ( msg.op === "handover" ) { if ( msg.to === game.user.id ) takeOver(msg.q, sender); }
 }
 
@@ -962,12 +931,14 @@ Hooks.once("ready", () => {
   Hooks.on("canvasReady", () => warmSoon());
   window.addEventListener("resize", () => warmSoon(1500), { passive: true });
   Hooks.on(HOOK, (kind, data) => { if ( kind === "emit" && data && typeof data === "object" ) apiEmit(data); });
-  Hooks.on("userConnected", (u, on) => { if ( !on ) tabs.delete(u.id); tell("state"); if ( isLeader() ) schedulePump(); });
-  // (a tab of a user with another one open: it says when it goes, and keeps saying it is there - liveTabs drops a silent one)
+  Hooks.on("userConnected", (u, on) => { if ( !on ) book.dropUser(u.id); tell("state"); if ( isLeader() ) schedulePump(); });
+  // (a tab of a user with another one open: it says when it goes, and keeps saying it is there - the book drops a silent one)
   window.addEventListener("pagehide", () => { try { sendTo({ t: "dir", op: "bye", tab: PAGE }); } catch { /* closing */ } });
-  setInterval(() => { if ( (tabs.get(game.user?.id)?.size ?? 0) > 1 ) announce("hi"); }, TAB_BEAT);
-  // a page of this user came or went (S1): pick the leader again; a tab that now leads starts planning at once
-  try { syncLib().page.onChange(() => { leaderId(); tell("state"); if ( isLeader() ) schedulePump(); }); } catch { /* node */ }
+  // (while this page has, or the election knows, a sibling: a book that lost an entry is filled again - M5, tabs-core.mjs)
+  setInterval(() => { if ( book.beatDue() ) announce("hi"); }, TAB_BEAT);
+  // a page of this user came or went (S1): pick the leader again; a tab that now leads starts planning at once; say "hi" so a sibling
+  // that (re)joined (thawed, reborn, reloaded) has this page's tab at once, not after a TAB_BEAT
+  try { syncLib().page.onChange(() => { announce("hi"); leaderId(); tell("state"); if ( isLeader() ) schedulePump(); }); } catch { /* node */ }
   // the leader election: this client's tab and its time online, the others' on request; re-checked when the scene a user views changes
   // (`since` is on the world-UPTIME scale (serverTime) like every other client's; without a reading this client counts as the newest
   // (Infinity, sent as null) until a fresh sync gives one - never Date.now(), an epoch value that would sort after every uptime)
