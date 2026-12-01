@@ -20,7 +20,7 @@
 //   trace                      the page's event ring
 // stage 1b (S5-S11):
 //   online()                   the socket is connected (socket.io `connected`; a silent network cut shows late [W])
-//   serverNow()                game.time.serverTime: server clock, not this computer's (F11 [K] time.mjs:80-83)
+//   serverNow()                server EPOCH ms, NaN while unknown (D51, serverEpoch below; never this computer's Date.now)
 //   mono()                     performance.now(): local, never jumps
 //   sceneId()                  the scene this page's canvas shows (canvas.scene, else game.scenes.viewed)
 //   deletion()                 new ForcedDeletion() (F8 [K] common/data/operators.mjs)
@@ -46,7 +46,7 @@ export function foundryIO({ trace = null } = {}) {
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (t) => clearTimeout(t),
     randomID: (n = 16) => g.foundry.utils.randomID(n),
-    serverNow: () => game.time?.serverTime ?? Date.now(),
+    serverNow: () => serverEpoch(game),
     mono: () => (typeof g.performance?.now === "function" ? g.performance.now() : Date.now()),
     online: () => !!game.socket?.connected,
     sceneId: () => g.canvas?.scene?.id ?? game.scenes?.viewed?.id ?? null,
@@ -87,6 +87,43 @@ export function foundryIO({ trace = null } = {}) {
     ready: (fn) => { if ( game.ready ) fn(); else g.Hooks.once("ready", fn); },
     trace
   };
+}
+
+// D51 (0.2.2): the server's clock as EPOCH ms, the same number on every client, continuing across server/world restarts.
+// game.time.serverTime alone is NOT epoch: the server answers the "time" socket with game.activity.serverTime =
+// Date.now() - start, where start is taken when the WORLD launches (dist/components/activity.mjs: #i sets #s = Date.now(),
+// get serverTime(){return Date.now()-this.#s}; dist/packages/world.mjs launch: t.activity = new Activity(this)), and the client
+// only adds its own elapsed Date.now() since the last sync (client/helpers/time.mjs:80-83, sync :174-200 every 30 s). So it is
+// world uptime: it restarts from 0 at every launch, and the server sends no epoch with it. The epoch of that launch IS shared:
+// right after `new Activity` the launch sets world.lastPlayed = (new Date).toString() and vends the world source to every
+// client (world.mjs launch `const l={lastPlayed:...}; this.updateSource(l)`, #g `world:c.vend()`; client game.mjs:619
+// game.world). Date.parse(Date#toString) round-trips to the second (ECMAScript Date.parse). epoch = launch + uptime is then
+// - the same on every client (one string, uptime synced Cristian-style), whatever their wall clocks say (R4-32);
+// - comparable across a restart: a lease `until` written in the previous boot keeps its real meaning (the old uptime-based
+//   value would look valid for the whole previous uptime), and a 0.2.1 record (an uptime, ~1e6..1e9) reads as long expired;
+// - early by at most ~1 s (toString drops the ms and is taken a few ms after the uptime start), identically on every client.
+// NaN when it cannot be known, never a guess: before game.time exists (init: game.mjs:722 creates it in setupGame) or before
+// its first sync answered (#time = {} -> undefined + dt), a sync answered {} (the world was going down), lastPlayed missing or
+// unparsable. Callers treat NaN as "time unknown" (lease: do not claim; replay: no packet).
+const MIN_EPOCH = 946684800000;   // 2000-01-01: anything below is not an epoch
+let lastBoot = { s: undefined, v: NaN };
+export function bootEpoch(lastPlayed) {
+  if ( lastPlayed === lastBoot.s ) return lastBoot.v;
+  const v = typeof lastPlayed === "string" ? Date.parse(lastPlayed) : NaN;
+  lastBoot = { s: lastPlayed, v: Number.isFinite(v) && v > MIN_EPOCH ? v : NaN };
+  return lastBoot.v;
+}
+let warned = false;
+export function serverEpoch(game) {
+  let up;
+  try { up = game?.time?.serverTime; } catch { return NaN; }
+  if ( typeof up !== "number" || !Number.isFinite(up) ) return NaN;
+  const base = bootEpoch(game?.world?.lastPlayed);
+  if ( Number.isNaN(base) && !warned && game?.world ) {
+    warned = true;
+    console.warn("moinen-sync | game.world.lastPlayed is not a date: the server clock is unknown (leases will not be claimed)");
+  }
+  return base + up;
 }
 
 function settingsIO(g, game) {

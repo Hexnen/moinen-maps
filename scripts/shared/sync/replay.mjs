@@ -4,13 +4,14 @@
 //        plain JSON (it is copied; functions and undefined are refused, not silently dropped); pack adds `seed` (32-bit; a given
 //        one or a fresh one), `at` (server ms to start: the replay clock + startIn) and `from` (the page). The packet is
 //        frozen: a receiver adds nothing of its own (its selection, targets, Math.random, wall clock, toggles: bughunt R3-93,
-//        R5-14, R1-07, R3-88).
+//        R5-14, R1-07, R3-88). Throws while the server clock is unknown (D51: before the first time sync).
 //   S.replay.rng(seed)        mulberry32 (pattern: invincible-splash): the same numbers on every client
-//   S.replay.now()            server ms on this page's monotonic clock: performance.now() + an offset taken from
-//                             game.time.serverTime once (and on resync()). A wall-clock jump does not move it (R1-07, R2-15).
-//   S.replay.at(serverMs)     -> the local monotonic ms (performance.now() scale) of that server moment
-//   S.replay.wait(serverMs)   -> ms from now until then (0 when past)
-//   S.replay.resync()         take the offset again (after game.time.sync())
+//   S.replay.now()            server ms (epoch, D51) on this page's monotonic clock: performance.now() + an offset taken from
+//                             io.serverNow() once (and on resync()). A wall-clock jump does not move it (R1-07, R2-15).
+//                             NaN while the server clock is unknown (an unknown clock is never cached as the offset).
+//   S.replay.at(serverMs)     -> the local monotonic ms (performance.now() scale) of that server moment (NaN: unknown)
+//   S.replay.wait(serverMs)   -> ms from now until then (0 when past, and 0 when either time is unknown: play at once)
+//   S.replay.resync()         take the offset again (after game.time.sync()); an unknown clock keeps the previous offset
 //   S.replay.audience(rule)   ids of the ACTIVE users that may see it (visible.canSee)
 //   S.replay.emit(bus, type, packet, rule)   send only to that audience (never a broadcast when gmOnly: protocol rule 1) and
 //                             play it on this page too when this user may see it
@@ -64,15 +65,17 @@ export function createReplay({ io, page }) {
   let offset = null;
   const r = {
     rng: mulberry32,
-    resync() { offset = server() - mono(); return offset; },
-    now() { if ( offset === null ) r.resync(); return mono() + offset; },
-    at(serverMs) { if ( offset === null ) r.resync(); return Number(serverMs) - offset; },
-    wait(serverMs) { return Math.max(0, Number(serverMs) - r.now()); },
+    resync() { const o = Number(server()) - mono(); if ( Number.isFinite(o) ) offset = o; return offset ?? NaN; },
+    now() { if ( offset === null ) r.resync(); return offset === null ? NaN : mono() + offset; },
+    at(serverMs) { if ( offset === null ) r.resync(); return offset === null ? NaN : Number(serverMs) - offset; },
+    wait(serverMs) { const d = Number(serverMs) - r.now(); return Number.isFinite(d) ? Math.max(0, d) : 0; },
     pack(input, { seed, startIn = 0 } = {}) {
       const body = plainCopy(input ?? {});
       if ( "seed" in body || "at" in body || "from" in body ) throw new Error("moinen-sync: replay input must not use seed/at/from");
+      const now = r.now();
+      if ( !Number.isFinite(now) ) throw new Error("moinen-sync: replay server clock unknown (the time is not synced yet)");
       const s = seed !== undefined ? Number(seed) >>> 0 : hash(`${page.id}:${io.randomID(16)}`);
-      return deepFreeze({ ...body, seed: s, at: Math.round(r.now() + (Number(startIn) || 0)), from: page.id });
+      return deepFreeze({ ...body, seed: s, at: Math.round(now + (Number(startIn) || 0)), from: page.id });
     },
     audience(rule = {}) { return io.users().filter((u) => u.active && canSee(u, rule)).map((u) => u.id); },
     emit(bus, type, packet, rule = {}) {
