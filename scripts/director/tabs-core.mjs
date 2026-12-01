@@ -9,7 +9,8 @@
  *  - Another user's tabs: a tab closed without a word is dropped after TAB_TTL while that user has more than one (those tabs announce
  *    themselves every TAB_BEAT).
  *  - This user's own tabs: the moinen-sync page election (S1, D50) decides which sibling pages are alive (it pings them: a tab that
- *    crashed or froze goes in ~2-7 s). A sibling the election does not list is LEFT OUT, never forgotten: a frozen page that thaws
+ *    crashed or froze goes in ~5-11 s, acting or not: moinen-sync 0.2.6 D91; until 0.2.5 a crashed NON-acting tab, e.g. this
+ *    director's lead tab after a freeze/thaw moved the election's role, stayed listed 15-24 s: lane suite maps M5). A sibling the election does not list is LEFT OUT, never forgotten: a frozen page that thaws
  *    rejoins the election and is counted again at once (M5, 2026-12-01: deleting it here left the sibling leading alone, it stopped
  *    beating, the thawed page's copy of it aged out after TAB_TTL, and BOTH pages led for good). A sibling the election lists is never
  *    aged out (the election's pings are its heartbeat); one it does not list is forgotten after TAB_TTL.
