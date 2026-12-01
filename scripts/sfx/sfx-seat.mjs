@@ -81,6 +81,8 @@ export function refSize(sizeFor, o, plan, { z = 1, alive = 0, grid = 100, fit = 
   const world = space === "world";
   const info = sizeFor({ space: world ? "world" : "screen", size: o.size, magnitude: o.magnitude, area: world ? areaOf(o.area) : 0, tokenSpan: 0, grid, zoom: world ? z : 1,
     vw, vh, scale: o.scale ?? 1, sizeK: plan?.sizeK ?? 1, aspect: plan?.hold?.w ?? 3, fit: fit ?? o.fit ?? "legible", alive: world ? alive : 0, pixel: 0,
+    // (the size model's own input, as the engine's sizeCtx fills it: its ceiling share is the play option `ceil` - LETR 1.9.11 - never
+    // a `ceilK` play option, which the engine does not read; the map passes neither, so this is undefined: the whole ceiling)
     ceilK: o.ceil });
   return { size: info.size, px: info.px, clamp: info.clamp, natural: info.natural };
 }

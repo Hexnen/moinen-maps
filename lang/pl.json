@@ -2157,6 +2157,7 @@
   "MOINENMAPS.Dir.set.modeFull": "Pełne (przejęcia kamery)",
   "MOINENMAPS.Dir.set.modeSoft": "Delikatne (tylko znaczniki i podpisy)",
   "MOINENMAPS.Dir.set.modeOff": "Wyłączone",
+  "MOINENMAPS.Dir.set.modeCamera": "Kamera (nagranie)",
   "MOINENMAPS.Dir.set.intensity": "Reżyser: intensywność dla mnie",
   "MOINENMAPS.Dir.set.intensityHint": "Skaluje wstrząs, błysk, winietę, pasy i to, jak blisko podjeżdża kamera. Bardzo nisko: tylko delikatne ujęcia.",
   "MOINENMAPS.Dir.p.enabled": "Reżyser włączony",

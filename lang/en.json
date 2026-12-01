@@ -2157,6 +2157,7 @@
   "MOINENMAPS.Dir.set.modeFull": "Full (camera take-overs)",
   "MOINENMAPS.Dir.set.modeSoft": "Soft (markers and captions only)",
   "MOINENMAPS.Dir.set.modeOff": "Off",
+  "MOINENMAPS.Dir.set.modeCamera": "Camera (recording)",
   "MOINENMAPS.Dir.set.intensity": "Director: intensity for me",
   "MOINENMAPS.Dir.set.intensityHint": "Scales the shake, flash, vignette, bars and how close the camera goes in. Very low: soft shots only.",
   "MOINENMAPS.Dir.p.enabled": "Director on",

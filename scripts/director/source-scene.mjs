@@ -303,8 +303,10 @@ function endArrival(why, { quiet = false } = {}) {
 
 /* ---------------------------------------------------------------- the hooks */
 
+/** The director mode for the arrival: the recording camera's ("camera") plays it as the full mode. */
+const arrivalMode = () => { const m = myMode(); return m === "camera" ? "full" : m; };
 function ctxFor(scene, { forced = false } = {}) {
-  const prev = lastSeen(), mode = myMode();
+  const prev = lastSeen(), mode = arrivalMode();
   return {
     killed: killed() || (!forced && !isOn()), settings: settings(), sceneOff: SC.cleanSceneFlag(scene?.getFlag?.(MODULE_ID, FLAG)).off, mode,
     fresh: prev !== scene?.id, first: pageFirst && !prev, busy: busy({ ignoreHolds: true }) || cameraHeld(), screen: !!Screen.owner && Screen.owner !== "arrival",
@@ -314,7 +316,7 @@ function ctxFor(scene, { forced = false } = {}) {
 
 function onTearDown(_c, options = {}) {
   endArrival("scene");
-  const next = options?.nextScene ?? null, mode = myMode();
+  const next = options?.nextScene ?? null, mode = arrivalMode();
   const nextOff = SC.cleanSceneFlag(next?.getFlag?.(MODULE_ID, FLAG)).off;
   if ( SC.dipOnTearDown({ killed: killed() || !isOn(), settings: settings(), mode, from: canvas.scene?.id, to: next?.id, nextOff, native: next ? nativeTransition(next) : false }) ) veilIn({ ms: 280 });
   else if ( veil ) veilOut(0);

@@ -31,10 +31,6 @@ export const GATHER_MS = 70;         // events of one moment are gathered this l
 export const CAPS = { high: { sec: 4, alive: 12, live: 3 }, medium: { sec: 2, alive: 8, live: 2 }, low: { sec: 0, alive: 4, live: 1 } };
 /** a word's moment this far gone (ms past the end of its own sound) is not played any more (its event is over) */
 export const LATE_MS = 700;
-/** the share of the engine's size ceiling (its `ceilK`) a map word may use: the main word of the biggest cave-in stays under about
-    two fifths of the screen width so the destruction it letters and the panels around it stay readable; pre words and satellites
-    under a quarter (they are parts of the sound) */
-export const CEIL_K = { main: 0.6, pre: 0.38, sec: 0.38 };
 
 /** FNV-1a of a string -> uint32 (the same everywhere). */
 export function hashStr(s, h = 2166136261) { s = String(s); for ( let i = 0; i < s.length; i++ ) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }

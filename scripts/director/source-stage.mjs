@@ -2,7 +2,7 @@ import { MODULE_ID } from "../config.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as SC from "./stage-core.mjs";
 import * as AC from "./action-core.mjs";
-import { killed, isOn, myMode, R, HOOK, registerStager, registerVeto, cameraHeld, busy, holds, takeLook, zoomLocked, typing, escTaken } from "./director.mjs";
+import { killed, isOn, playsTakes, isCamera, R, HOOK, registerStager, registerVeto, cameraHeld, busy, holds, takeLook, zoomLocked, typing, escTaken } from "./director.mjs";
 import { Screen, clientOpts } from "./stage.mjs";
 import { freeRect } from "./overlay.mjs";
 import { restyle } from "./screen.mjs";
@@ -52,7 +52,8 @@ const stageRect = () => { const r = freeRect(); return { x: r.x, y: r.y, w: r.w,
 const FOLLOW_KEY = "dirFollow";
 let followDefault = "all";
 const followChoice = () => { try { const v = game.settings.get(MODULE_ID, FOLLOW_KEY); return FOLLOW.includes(v) ? v : "auto"; } catch { return "auto"; } };
-export const follow = () => followOf(followChoice(), followDefault);
+// (the recording camera of moinens-obs-director: "auto" is the action camera there, whatever a combat module said - dev/maps-phase2.md 4)
+export const follow = () => { const c = followChoice(); return followOf(c, c === "auto" && isCamera() ? "action" : followDefault); };
 /** For the stage's own beats (a fight nobody drives) the action camera is the full stage: "all". */
 const stageFollow = () => { const f = follow(); return f === "action" ? "all" : f; };
 /**
@@ -109,7 +110,7 @@ function combatHere() {
 }
 const turnKey = (c) => `${c?.round}:${c?.current?.combatantId ?? c?.combatant?.id ?? ""}`;
 const ownTurn = (c) => !game.user.isGM && !!c?.combatant?.isOwner;
-const on = () => !killed() && isOn() && stageSettings().on && myMode() === "full" && !!canvas?.ready;
+const on = () => !killed() && isOn() && stageSettings().on && playsTakes() && !!canvas?.ready;
 const viewNow = () => ({ x: canvas.stage.pivot.x, y: canvas.stage.pivot.y, scale: canvas.stage.scale.x, vw: canvas.app.screen.width, vh: canvas.app.screen.height });
 /** The token as this client may see it (visible, not hidden from it), or null. */
 function seenTok(id) {

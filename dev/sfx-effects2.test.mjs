@@ -160,7 +160,7 @@ group("WIRE", () => {
   ok(/detonating && Math\.abs\(start - detonating\.start\)/.test(sfx) && /onPlough\(d, g, start\)/.test(sfx), "entries of a Detonate and of a plough are not lettered one by one");
   ok(sfx.indexOf("onPlough(d, g, start)") < sfx.indexOf("owned.d.has(g.objId)"), "checked before the firing pages");
   ok(/stormDisplay\?\.\(\)/.test(sfx) && /farLettered/.test(sfx), "the lightning is read from the storm shown here");
-  ok(/EV\.rankSize\(w\.rank/.test(sfx) && /ceilK: 1/.test(sfx), "ranked words get their size and no second ceiling");
+  ok(/EV\.rankSize\(w\.rank/.test(sfx) && !/ceilK:/.test(sfx.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "")), "ranked words get their size and no ceiling share (no ceilK: LETR never read it)");
   ok(/!g\.main\.det && C\.isEcho/.test(sfx), "a Detonate's composed words are not swallowed as echoes");
   ok(/C\.brushFalls\(ev,/.test(sfx), "a brush area's debris falls are added after it");
   // (live, meteor film 1: four debris words dropped under the main word and the wave; the rumble stood under the blast)

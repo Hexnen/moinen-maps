@@ -312,7 +312,7 @@ export const shotEnd = (s) => s.t0 + s.len;
 
 /**
  * What this client shows of a shot: "take" | "soft" | "none". ctx = {
- *   killed, mode ("full" | "soft" | "off": the player's choice), gm (this client is a GM), visible (the place is in this client's vision /
+ *   killed, mode ("full" | "soft" | "off": the player's choice; "camera": the recording camera), gm (this client is a GM), visible (the place is in this client's vision /
  *   explored and not hidden), busy (the player is dragging, measuring, panning), show (a cinematic show owns the screen), k (the
  *   effective intensity), camera (the take-over may move this client's camera) }.
  */
@@ -321,6 +321,9 @@ export function decide(shot, ctx) {
   if ( shot.who === "gm" && !ctx.gm ) return "none";
   if ( !ctx.visible ) return "none";
   if ( ctx.show ) return "none";
+  // the recording camera (moinens-obs-director's Kamera client, mode "camera"): never a marker - nobody sits at that screen to click
+  // one, and a recording shows the take-over or nothing. A shot planned soft plays as a take too; busy-ness does not apply (no hands)
+  if ( ctx.mode === "camera" ) return ctx.camera && ctx.k >= 0.15 ? "take" : "none";
   if ( shot.form === "soft" ) return ctx.softOn === false ? "none" : "soft";
   if ( ctx.mode === "soft" || !ctx.camera || ctx.busy || !(ctx.k >= 0.15) ) return ctx.softOn === false ? "none" : "soft";
   return "take";
@@ -357,6 +360,27 @@ export function lookFor(look, k = 1, reduced = false) {
   return { ...look, shIntensity: look.shIntensity * q * (reduced ? 0 : 1), flIntensity: look.flIntensity * q * (reduced ? 0 : 1), vgStrength: look.vgStrength * (0.4 + 0.6 * q),
     lbHeight: look.lbHeight * (0.55 + 0.45 * q), shOn: look.shOn && !reduced, flOn: look.flOn && !reduced, smOn: false };
 }
+
+/**
+ * The BROADCAST look (the recording camera, mode "camera"): the letterbox always (a look without bars gets LB_MIN %), the screen
+ * shake at most SH_MAX, the hold of a take-over HOLD_K times the planned one (a recording reads a beat slower than a player at the
+ * table). Applied on top of lookFor() on that client only.
+ */
+export const BROADCAST = Object.freeze({ holdK: 1.25, shMax: 0.6, lbMin: 8 });
+export function broadcastLook(look) {
+  return { ...look, fx: true, lbOn: true, lbHeight: look.lbHeight > 0 ? look.lbHeight : BROADCAST.lbMin, shIntensity: Math.min(Number(look.shIntensity) || 0, BROADCAST.shMax) };
+}
+/** A view { x, y, scale } (scene px, absolute zoom) from an outside callback, or null when it is not one. */
+export function viewOf(v) {
+  if ( !v || typeof v !== "object" ) return null;
+  const x = Number(v.x), y = Number(v.y), scale = Number(v.scale);
+  return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(scale) && scale > 0 ? { x, y, scale } : null;
+}
+/**
+ * Where a take-over's camera goes back to at its end (api.director.baseView): the base view asked for at that moment, for an end
+ * that returns ("done", "cut"); null = the session's own home (the view from before the take-over), as without a base.
+ */
+export const baseReturn = (why, base) => ((why === "done" || why === "cut") ? viewOf(base) : null);
 
 /**
  * Where a soft shot's marker goes on screen: { on: true, x, y } when the focus (screen px `p`) is inside the screen less `m`, else the
@@ -462,14 +486,15 @@ export const sinceOf = (uptime) => (Number.isFinite(uptime) ? uptime : Infinity)
 /**
  * The director's leader, every client computing the same answer from what all of them know (users' activity: active, GM, the scene
  * they view; and each client's own announcement over the socket: its tab visible or not, when it came online).
- * `users` = [{ id, active, isGM, viewed }], `scene` = the players' scene (the active one), `states` = Map id -> { vis, since }.
+ * `users` = [{ id, active, isGM, viewed, camera }], `scene` = the players' scene (the active one), `states` = Map id -> { vis, since }.
  * Ranked: on the players' scene first (a GM preparing another scene must not silence the director: a player on the scene stands in),
  * then a visible tab (a background tab's timers are throttled), a GM before a player, then the one online the longest (a second GM
  * logging in does not take the lead over), then the id. An unknown state counts as "visible, online since just now" (a client that
  * has not announced itself yet never takes the lead from one that has; the new client itself waits a moment before it leads).
  */
 export function pickLeader(users, { scene = null, states = null } = {}) {
-  const act = users.filter((u) => u.active);
+  // (`camera`: the recording camera of moinens-obs-director - a spectator, never the leader; with nobody else online nobody leads)
+  const act = users.filter((u) => u.active && !u.camera);
   if ( !act.length ) return null;
   const st = (u) => states?.get?.(u.id) ?? null;
   const on = (u) => !scene || !u.viewed || u.viewed === scene;

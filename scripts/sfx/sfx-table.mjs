@@ -55,11 +55,12 @@ export function lifeBox(w) {
 export function baseOpts(w, d) {
   const G = d.grid, st = w.stage ?? {};
   const z = w.z ?? SEAT.refZoom(G, w.zr ?? 0);
+  // (no ceiling share: the map used to pass `ceilK` (a main word 0.6, others 0.38, a ranked word 1), which LETR never read - since
+  // 1.9.18 it warns "option ceilK is NOT read". Its own share `ceil` WOULD change today's sizes; the map's sizes come from the seat
+  // layout and the size steps (sfx-seat, sfx-size), so nothing is passed and every word is drawn exactly as before)
   const o = { ...(w.word?.play ?? {}), space: "world", at: { x: w.x, y: w.y }, area: w.area, magnitude: w.magnitude, seed: w.seed, rotation: w.rotation, reduced: false,
-    ceilK: C.CEIL_K[w.role] ?? C.CEIL_K.sec,
-    // (a story's word sized by its rank as a share of the REFERENCE view height at the moment's reference zoom: the rank is the
-    // hierarchy, the engine's ceiling share does not cut it again)
-    ...(Number.isFinite(w.rank) ? { size: EV.rankSize(w.rank, SEAT.REF_VH / z, w.shrink ?? 1), ceilK: 1 } : {}),
+    // (a story's word sized by its rank as a share of the REFERENCE view height at the moment's reference zoom: the rank is the hierarchy)
+    ...(Number.isFinite(w.rank) ? { size: EV.rankSize(w.rank, SEAT.REF_VH / z, w.shrink ?? 1) } : {}),
     ...(w.from ? { from: w.from } : {}), ...(w.colors ? { colors: w.colors } : {}), ...(d.layer ?? {}),
     // (MAPBLAST: the main word of a blast that leads its volley leaves its own flash accent to the blast's impact frame - the engine's
     // `flash: false`, the table's decision, the same on every seat, also where the frame is not shown)

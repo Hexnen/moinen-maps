@@ -48,7 +48,7 @@ export function renderDirectorPanel(host) {
       <button type="button" data-act="test"><i class="fa-solid fa-play" inert></i> ${esc(T("Dir.test"))}</button>
       <button type="button" data-act="reset"><i class="fa-solid fa-rotate-left" inert></i> ${esc(T("Dir.reset"))}</button></div>
     ${optFold({ id: "mine", title: T("Dir.g.mine"), icon: "fa-solid fa-display", open: folds, body: `
-      ${optSelect({ name: "dirMode", label: T("Dir.set.mode"), value: game.settings.get(MODULE_ID, "dirMode"), options: [["auto", T("Dir.set.modeAuto")], ["full", T("Dir.set.modeFull")], ["soft", T("Dir.set.modeSoft")], ["off", T("Dir.set.modeOff")]], hint: T("Dir.set.modeHint") })}
+      ${optSelect({ name: "dirMode", label: T("Dir.set.mode"), value: game.settings.get(MODULE_ID, "dirMode"), options: [["auto", T("Dir.set.modeAuto")], ["full", T("Dir.set.modeFull")], ["soft", T("Dir.set.modeSoft")], ["off", T("Dir.set.modeOff")], ...(D.isCamera() ? [["camera", T("Dir.set.modeCamera")]] : [])], hint: T("Dir.set.modeHint") })}
       ${optRange({ name: "dirIntensity", label: T("Dir.set.intensity"), value: game.settings.get(MODULE_ID, "dirIntensity"), min: 0, max: 1, step: 0.05, hint: T("Dir.set.intensityHint") })}
       ${optSelect({ name: "cinReduced", label: T("Destr.cin.reducedSetting"), value: game.settings.get(MODULE_ID, "cinReduced"), options: [["auto", T("Destr.cin.redAuto")], ["on", T("Destr.cin.redOn")], ["off", T("Destr.cin.redOff")]], hint: T("Destr.cin.reducedHint") })}
       ${optHint(T("Dir.h.players"))}` })}

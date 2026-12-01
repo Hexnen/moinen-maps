@@ -63,31 +63,27 @@ export const groupOfVoice = (voice) => (FIRE_VOICES.has(voice) ? "fire" : "destr
     (a storm's flash: weather) */
 export const groupOfPageWord = (w, story = null) => story ?? (w?.role === "catch" || w?.role === "out" ? "fire" : "destruction");
 
-/** a share of the engine's size ceiling at a step: smaller with a smaller word, bigger with a bigger one but never past the whole */
-export const ceilAt = (ceilK, step) => {
-  const k = STEP_K[stepOf(step)] ?? 1, c = Number.isFinite(ceilK) && ceilK > 0 ? ceilK : 1;
-  return k < 1 ? c * k : Math.max(c, Math.min(1, c * k));
-};
 /**
  * The play options of a word at a step: at 2 the SAME object (today's word, untouched); else a copy with its natural size scaled
- * (`scale`) and its ceiling share stepped (`ceilK`). A word at step 0 is never played (the caller drops it before it is scheduled
- * and again when its moment comes); its options come back untouched here.
+ * (`scale`). A word at step 0 is never played (the caller drops it before it is scheduled and again when its moment comes); its options
+ * come back untouched here. (No ceiling share: the `ceilK` stepped here before was never read by LETR - 1.9.18 warns about it.)
  */
 export function sizeOpts(o, step) {
   const s = stepOf(step);
   if ( s === SIZE_DEFAULT || s === 0 || !o ) return o;
   const k = STEP_K[s];
-  return { ...o, scale: (Number.isFinite(o.scale) && o.scale > 0 ? o.scale : 1) * k, ceilK: ceilAt(o.ceilK, s) };
+  return { ...o, scale: (Number.isFinite(o.scale) && o.scale > 0 ? o.scale : 1) * k };
 }
 /** A gun's stream (the engine's L.stream) takes no `scale`: its syllable unit is the engine's natural size for the stream x STREAM_UNIT
     and each syllable's ceiling share STREAM_CEIL (engine.mjs stream(): `sizeFor(c).natural * 0.62`, `ceilK: o.ceilK ?? 0.55`; pinned by
-    dev/sfx-size.test.mjs). At a step other than 2 the map passes the stepped unit as `size` and the stepped share as `ceilK`. */
+    dev/sfx-size.test.mjs; the engine passes that share on as `ceilK`, which its size model is never given). At a step other than 2 the
+    map passes the stepped unit as `size` (and no `ceilK` of its own: LETR 1.9.18 warns that it is not read). */
 export const STREAM_UNIT = 0.62, STREAM_CEIL = 0.55;
 /** the stream options of a step: `natural` = the engine's natural size of the stream (L.sizeOf(..., { fit: "world" }).natural) */
 export function streamOpts(natural, step) {
   const s = stepOf(step);
   if ( s === SIZE_DEFAULT || s === 0 || !(natural > 0) ) return {};
-  return { size: natural * STREAM_UNIT * STEP_K[s], ceilK: ceilAt(STREAM_CEIL, s) };
+  return { size: natural * STREAM_UNIT * STEP_K[s] };
 }
 /** an explicit size (a stream's syllable unit, a burning fire's phrase size) at a step (the engine still clamps it) */
 export const sizeAt = (size, step) => { const s = stepOf(step); return s === SIZE_DEFAULT ? size : size * (STEP_K[s] ?? 1); };
@@ -97,7 +93,7 @@ export const LOUD_MAG = 2;
  * A ranked story word's cap height on screen (CSS px, mood factor included) at a BIGGER step, from today's (`px`, as the engine draws
  * it at step 2): STEP_K times today's, held under `cap` = the engine's own ceiling for its loudest word of this text on this screen
  * (height 7 % + 8 % x 1.5 = 19 % of the view, width 65 % of the usable width, a crowd's share; the caller asks the engine, sfx.mjs
- * loudCap), never under today's. A ranked word's ceiling share is already the whole (ceilK 1), so the engine's clamp would hold the
+ * loudCap), never under today's. A ranked word has the whole ceiling (no share), so the engine's clamp would hold the
  * louder ranks at today's size; the map steps them itself and draws them unclamped at that size (live 2026-11-15: step 3's main word
  * stood no bigger than step 2's, and a screen thunder word ran off both sides).
  */

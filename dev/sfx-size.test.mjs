@@ -55,7 +55,7 @@ const ranked = (rank, { vh, vw, zoom, sizeK = 1, shrink = 1, mag = 1, aspect = 4
 /** sfx.mjs loudCap: the engine asked for a far too big word of magnitude LOUD_MAG, held at its hard stop over its ceiling */
 const loudCeil = (c) => sizeFor({ ...c, fit: "legible", size: (20 * c.vh) / (c.space === "world" ? c.zoom : 1), scale: 1, magnitude: SZ.LOUD_MAG }).px / SIZE.hardHi;
 const clustered = (role, { vh, vw, zoom, sizeK = 1, mag, area }, step) =>
-  stepped({ space: "world", grid: 100, zoom, vw, vh, sizeK, aspect: 4 }, { magnitude: mag, area, ceilK: C.CEIL_K[role] }, step);
+  stepped({ space: "world", grid: 100, zoom, vw, vh, sizeK, aspect: 4 }, { magnitude: mag, area }, step);
 const SCREENS = [[1366, 600], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440]];
 const ZOOMS = [0.25, 0.5, 1, 2, 3];
 
@@ -85,7 +85,9 @@ group("STEPS", () => {
   for ( const o of samples ) { const j = JSON.stringify(o); ok(SZ.sizeOpts(o, 2) === o && JSON.stringify(o) === j, "step 2: the same options object, unchanged"); }
   ok(SZ.sizeAt(37.5, 2) === 37.5 && SZ.screenSizeAt(81, 2, 900) === 81 && Object.keys(SZ.streamOpts(55, 2)).length === 0, "step 2: sizes and streams untouched");
   for ( const o of samples ) for ( const s of [1, 3] ) { const q = SZ.sizeOpts(o, s); ok(q !== o && q.scale === (o.scale ?? 1) * SZ.STEP_K[s], `step ${s} scales the natural size`); }
-  ok(SZ.ceilAt(0.6, 1) < 0.6 && SZ.ceilAt(0.6, 3) > 0.6 && SZ.ceilAt(1, 3) === 1 && SZ.ceilAt(0.38, 3) <= 1, "the ceiling share steps too, never past the engine's whole ceiling");
+  // (was: the ceiling share `ceilK` stepped too (ceilAt). LETR never read it and 1.9.18 warns about it: a step passes none now)
+  for ( const o of samples ) for ( const s of [1, 3] ) { const q = SZ.sizeOpts(o, s); ok(q.ceilK === o.ceilK && SZ.ceilAt === undefined, `step ${s} adds no ceilK of its own`); }
+  ok(!("ceilK" in SZ.streamOpts(55, 1)) && !("ceilK" in SZ.streamOpts(55, 3)) && SZ.streamOpts(55, 3).size > 0, "a stepped stream passes no ceilK");
   // (the engine drops a caller's ceiling share: its size context has no ceilK - why sfx.mjs steps a word from its drawn size; if the
   // engine starts to honour it, revisit steppedWorld; LETR 1.9.11 honours only the new option `ceil`, the map's `ceilK` stays unread)
   const ctxSrc = src("letters/engine.mjs").match(/function sizeCtx\(h\) \{[\s\S]*?\n  \}/)?.[0] ?? "";

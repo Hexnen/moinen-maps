@@ -76,8 +76,9 @@ group("F2", () => {
   ok(ps && ps.box.y0 <= ps.y - 40 - 180 + 1 && ui.every((b) => ov(ps.box, b) === 0), "F2 a word that rises (steam) keeps its whole way up off the panels");
   // (MAPDIRECT: the rise is still DRIFT[1] in still air, now read through driftOf - downwind when its fire has a wind; dev/sfx-direct.test.mjs TABLE)
   ok(/const dr = driftOf\(w\); w\.rise = Math\.max\(0, -d\.grid \* dr\[1\]\)/.test(sfx) && /driftOf = \(w\) => D\.driftTo\(DRIFT,/.test(sfx), "F2 the runtime gives steam its rise");
-  ok(C.CEIL_K.main < 1 && C.CEIL_K.sec < C.CEIL_K.main && /ceilK: C\.CEIL_K\[w\.role\]/.test(sfx), "F2 the map's words take a share of the engine's size ceiling (a main word leaves room around it)");
-  ok(sizeFor({ space: "world", grid: 100, zoom: 1, vw: 1600, vh: 900, area: 900, magnitude: 1.5, aspect: 6, ceilK: C.CEIL_K.main }).px * 6 < 1600 * 0.45, "F2 ... the biggest main word stays under about two fifths of the width");
+  // (was: the map's words passed a ceiling share `ceilK` (CEIL_K main 0.6). LETR never read it - 1.9.18 warns "option ceilK is NOT
+  // read" - so it is gone; the room round a main word comes from the seat layout. Sizes unchanged: the engine never saw it)
+  ok(!/ceilK/.test(sfx.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "")) && C.CEIL_K === undefined, "F2 the map passes no ceilK (unread by LETR)");
   ok(/el\.id === "pause"/.test(sfx), "F2 the game-paused banner is not a panel (it would push every word off the middle)");
 });
 

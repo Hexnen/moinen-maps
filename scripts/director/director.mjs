@@ -63,9 +63,12 @@ function registerSettings() {
   game.settings.register(MODULE_ID, "director", { scope: "world", config: false, type: Object, default: { v: 1, preset: "standard", over: {} }, onChange: () => { rCache = null; warmSoon(); tell("state"); } });
   game.settings.register(MODULE_ID, "directorOn", { scope: "world", config: false, type: Boolean, default: false, onChange: (v) => { if ( !v ) skipHere(null, "off"); else warmSoon(600); tell("state"); } });
   game.settings.register(MODULE_ID, "directorGm", { scope: "world", config: false, type: Object, default: { paused: false, k: 1 }, onChange: () => { warmSoon(); tell("state"); } });
+  // ("camera": the recording client of moinens-obs-director; offered only while that module is on - it looks for this choice)
+  const choices = { auto: D("modeAuto"), full: D("modeFull"), soft: D("modeSoft"), off: D("modeOff") };
+  if ( obsOn() ) choices.camera = D("modeCamera");
   game.settings.register(MODULE_ID, "dirMode", {
     name: D("mode"), hint: D("modeHint"), scope: "client", config: true, type: String, default: "auto",
-    choices: { auto: D("modeAuto"), full: D("modeFull"), soft: D("modeSoft"), off: D("modeOff") }, onChange: () => { warmSoon(); tell("state"); }
+    choices, onChange: () => { warmSoon(); tell("state"); }
   });
   game.settings.register(MODULE_ID, "dirIntensity", {
     name: D("intensity"), hint: D("intensityHint"), scope: "client", config: true, type: Number, default: 1, range: { min: 0, max: 1, step: 0.05 }, onChange: () => { warmSoon(); tell("state"); }
@@ -76,12 +79,27 @@ let rCache = null;
 /** The director's resolved settings (world). */
 export const R = () => (rCache ??= Dir.resolve(setting("director")));
 export const gmState = () => ({ paused: false, k: 1, ...(setting("directorGm") ?? {}) });
-/** This client's mode: "full" | "soft" | "bar" (GM: only the bar's status line) | "off". */
+/**
+ * THE RECORDING CAMERA (moinens-obs-director, dev/maps-phase2.md): its shared marker, asked through that module's api (it also honours
+ * its "enabled" switch). False when the module is off or absent: then nothing below changes anything.
+ */
+const OBS_ID = "moinens-obs-director";
+const obsOn = () => !!game.modules?.get?.(OBS_ID)?.active;
+export function isCamera(u = game.user) {
+  if ( !u || !obsOn() ) return false;
+  try { return !!game.modules.get(OBS_ID).api?.isCamera?.(u); } catch { return false; }
+}
+/** This client's mode: "full" | "soft" | "bar" (GM: only the bar's status line) | "off" | "camera" (the recording camera: take-overs only). */
 export function myMode() {
   const m = setting("dirMode") ?? "auto";
+  // ("camera" stands only on the recording client: anywhere else - or with the OBS module off - it is the full mode)
+  if ( m === "camera" ) return isCamera() ? "camera" : "full";
   if ( m !== "auto" ) return m;
+  if ( isCamera() ) return "camera";
   return game.user?.isGM ? "bar" : "full";
 }
+/** A mode that plays take-overs on this client (the full one, or the recording camera's). */
+export const playsTakes = (m = myMode()) => m === "full" || m === "camera";
 /** The look of the take-overs: a cinematic preset (shipped or the GM's own) resolved to values. */
 function lookValues() {
   const users = Object.fromEntries(Object.entries(setting("cinUserPresets") ?? {}).map(([id, u]) => [id, u?.values ?? {}]));
@@ -91,7 +109,12 @@ function lookValues() {
 /** The look of a take-over on this client now (the combat stage's action camera plays with the same one): { look, reduced, k }. */
 export function takeLook() {
   const reduced = !!clientOpts().reduced, k = Dir.intensity(Number(setting("dirIntensity")), Number(gmState().k));
-  return { look: { ...Dir.lookFor(lookValues(), k, reduced), camMode: "frame", camHold: 0, camOn: true, fx: true }, reduced, k };
+  return { look: { ...lookHere(k, reduced), camMode: "frame", camHold: 0, camOn: true, fx: true }, reduced, k };
+}
+/** The take-over look on this client: the world's, or the broadcast look on the recording camera. */
+function lookHere(k, reduced) {
+  const l = Dir.lookFor(lookValues(), k, reduced);
+  return myMode() === "camera" ? Dir.broadcastLook(l) : l;
 }
 export const zoomLocked = () => zoomHeld();
 
@@ -164,7 +187,8 @@ let expectHandover = null;
 const HANDOVER_MS = 10000;
 const visNow = () => document.visibilityState !== "hidden";
 export function leaderId() {
-  const users = (game.users?.contents ?? []).map((u) => ({ id: u.id, active: u.active, isGM: u.isGM, viewed: u.isSelf ? (canvas?.scene?.id ?? u.viewedScene ?? null) : (u.viewedScene ?? null) }));
+  // (`camera`: the recording camera never leads - every client reads the same marker of moinens-obs-director, so all agree)
+  const users = (game.users?.contents ?? []).map((u) => ({ id: u.id, active: u.active, isGM: u.isGM, viewed: u.isSelf ? (canvas?.scene?.id ?? u.viewedScene ?? null) : (u.viewedScene ?? null), camera: isCamera(u) }));
   if ( game.user && me.since !== null ) noteTab(game.user.id, PAGE, visNow(), me.since);
   const scene = game.scenes?.active?.id ?? null, states = userStates();
   let id = Dir.pickLeader(users, { scene, states });
@@ -439,6 +463,7 @@ const input = { down: 0, wheel: 0, downAt: 0 };
 export const holds = new Set();
 const PAN_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Numpad8", "Numpad2", "Numpad4", "Numpad6"]);
 export function busy({ ignoreHolds = false } = {}) {
+  if ( myMode() === "camera" ) return false;                                               // (the recording camera: nobody at the mouse)
   if ( !ignoreHolds && holds.size ) return true;
   if ( input.down > 0 && performance.now() - input.downAt < 15000 ) return true;          // (a lost pointerup never keeps a player "busy" for good)
   if ( performance.now() - input.wheel < 1200 ) return true;
@@ -471,6 +496,12 @@ function wireInput() {
 /** The context decide() needs, for this client now. */
 function ctxOf(shot) {
   const mode = myMode(), opts = clientOpts();
+  if ( mode === "camera" ) {
+    // the recording camera: every visible shot as a take-over (core decide), no busy-ness, no covered screen (its interface is hidden),
+    // its own camera switch (cinCamera) ignored - only another module holding the camera stops it
+    return { killed: killed(), mode, gm: game.user.isGM, visible: canSee(shot), show: showOn || Screen.owner === "show", busy: false,
+      k: Dir.intensity(Number(setting("dirIntensity")), shot.k), camera: !cameraHeld(), softOn: false };
+  }
   return {
     killed: killed(), mode: mode === "bar" ? "soft" : mode, gm: game.user.isGM, visible: canSee(shot), show: showOn || Screen.owner === "show",
     // (busy: at work on the board; a strict shot of which this player sees only the focus; a window covering the whole free screen)
@@ -490,11 +521,13 @@ function start(shot) {
   else if ( ph?.check && form !== "none" ) {
     try { const f = ph.check(shot, form); if ( f === "none" || (f === "soft" && form === "take") ) form = f; } catch ( err ) { console.error(`${MODULE_ID} | director play`, err); form = "none"; }
   }
+  const late = sharedNow() - shot.t0, tooLate = late > shot.lead + shot.hold * 0.5;
+  // (the recording camera never shows a marker: what a play handler / the stage / lateness would turn soft is not recorded at all)
+  if ( ctx.mode === "camera" && (form === "soft" || (form === "take" && tooLate)) ) form = "none";
   last = { id: shot.id, kind: shot.kind, form, planned: shot.form, at: sharedNow(), caption: captionText(shot) };
   if ( myMode() === "bar" && !killed() ) watch(shot);                                            // (the GM's bar: what the table sees)
   if ( form === "none" ) { tell("state"); return; }
-  const late = sharedNow() - shot.t0;
-  if ( form === "take" && late > shot.lead + shot.hold * 0.5 ) form = "soft";
+  if ( form === "take" && tooLate ) form = "soft";
   Hooks.callAll(HOOK, "shot", { shot, form });
   if ( form === "take" ) playTake(shot, ctx, Math.max(0, late), sg); else playSoft(shot, Math.max(0, late));
   tell("state");
@@ -550,14 +583,29 @@ export function tokenName(id, fallback, msg = null) {
 
 /* ---- the take-over */
 
+/**
+ * THE BASE VIEW (api.director.baseView(fn)): fn() -> { x, y, scale } (scene px, absolute zoom) | null, registered on ONE client (the
+ * recording camera: moinens-obs-director's planner shot). A take-over here starts from it as its home and goes back to it at its end
+ * (asked again then). null / nothing registered / a bad value: the player's own home view, as before. Returns the function before.
+ */
+let baseFn = null;
+export function baseView(fn) { const was = baseFn; baseFn = typeof fn === "function" ? fn : null; return was; }
+function baseNow() {
+  if ( !baseFn ) return null;
+  try { return Dir.viewOf(baseFn()); } catch ( err ) { console.warn(`${MODULE_ID} | director baseView`, err); return null; }
+}
+
 function playTake(shot, ctx, late = 0, sg = null) {
   endTake("replaced", { quiet: true });
-  const dr = R(), opts = clientOpts(), reduced = !!opts.reduced;
-  const look = { ...Dir.lookFor(lookValues(), ctx.k, reduced), camMode: "frame", camHold: 0, camOn: true, fx: true };
+  const dr = R(), opts = clientOpts(), reduced = !!opts.reduced, rec = ctx.mode === "camera";
+  const look = { ...lookHere(ctx.k, reduced), camMode: "frame", camHold: 0, camOn: true, fx: true };
   const v = { x: canvas.stage.pivot.x, y: canvas.stage.pivot.y, scale: canvas.stage.scale.x, vw: canvas.app.screen.width, vh: canvas.app.screen.height, grid: grid() };
   const lim = [CONFIG.Canvas?.minZoom ?? 0.1, CONFIG.Canvas?.maxZoom ?? 3];
   const home = sg?.home ?? Screen.home;                    // (a shot or the show before: its home view is the player's own)
-  if ( !Screen.begin({ r: look }, { owner: "director", guard: false, frame: false, home: sg?.home ?? null, barsLater: !!sg?.barsLater, opts: { noCamera: false, allow: ["camera"] } }) ) return;
+  // (a base view registered here - the recording camera's planner shot, api.director.baseView - is where this take-over goes back to)
+  const base = baseNow();
+  const bopts = rec ? { noCamera: false, allow: ["camera"], noLetterbox: false } : { noCamera: false, allow: ["camera"] };
+  if ( !Screen.begin({ r: look }, { owner: "director", guard: false, frame: false, home: base ?? sg?.home ?? null, barsLater: !!sg?.barsLater, opts: bopts }) ) return;
   const from = home ?? { x: v.x, y: v.y, scale: v.scale };
   // framed into the part of the screen nothing covers (the interface columns, open windows: a sheet, a roll dialog, a journal)
   const free = Ov.freeRect();
@@ -639,7 +687,7 @@ function playTake(shot, ctx, late = 0, sg = null) {
   }
   // (a cue that has not landed by the planned end is waited for until CUE_MAX lands it anyway, and its result then still gets its
   // time on screen: slow dice must never end the shot on the setup caption with the result unseen)
-  const EXTRA = 2200, plannedEnd = shot.lead + shot.hold, cap = plannedEnd + EXTRA + (shot.cue ? CUE_AFTER : 0);
+  const EXTRA = 2200, plannedEnd = shot.lead + Math.round(shot.hold * (rec ? Dir.BROADCAST.holdK : 1)), cap = plannedEnd + EXTRA + (shot.cue ? CUE_AFTER : 0);
   const ending = () => {
     const now = performance.now();
     const wait = Math.max(c.minEnd ?? 0, shot.ref && entry !== null && !c.hit ? c.t0 + plannedEnd + 600 : 0, c.pending ? c.t0 + shot.lead + CUE_MAX + 100 : 0) - now;
@@ -702,7 +750,8 @@ function endTake(why, { quiet = false } = {}) {
   c.cap?.out(why === "cut" || why === "skip" || why === "taken" ? 250 : 420);
   if ( why !== "replaced" && why !== "show" && Screen.owner === "director" ) {
     if ( why === "scene" || why === "error" ) Screen.end({ immediate: true });
-    else Screen.end({ backMs: why === "done" ? c.shot.back : 450, hold: 0 });
+    // (with a base view registered: back to where it says NOW - the planner may have moved on during the shot; none: the home view)
+    else Screen.end({ backMs: why === "done" ? c.shot.back : 450, hold: 0, home: baseFn ? Dir.baseReturn(why, baseNow()) : null });
   }
   if ( !quiet ) Hooks.callAll(HOOK, "end", { shot: c.shot, form: "take", why, taken: !!c.taken });
   tell("state");
@@ -773,9 +822,9 @@ function warmSoon(ms = 2500) {
   clearTimeout(warmT);
   warmT = setTimeout(() => {
     warmT = 0;
-    if ( killed() || !isOn() || !canvas?.ready || myMode() !== "full" || !R().captions ) return;
+    if ( killed() || !isOn() || !canvas?.ready || !playsTakes() || !R().captions ) return;
     const k = Dir.intensity(Number(setting("dirIntensity")), Number(gmState().k));
-    try { Ov.warmCaptions([0, Dir.lookFor(lookValues(), k, !!clientOpts().reduced).lbHeight]); } catch ( err ) { console.warn(`${MODULE_ID} | director warm`, err); }
+    try { Ov.warmCaptions([0, lookHere(k, !!clientOpts().reduced).lbHeight]); } catch ( err ) { console.warn(`${MODULE_ID} | director warm`, err); }
   }, ms);
 }
 
@@ -887,7 +936,7 @@ export function status() {
     killed: killed(), on: isOn(), leader: leaderId(), isLeader: isLeader(), enabled: R().enabled, paused: gmState().paused, k: gmState().k, mode: myMode(), show: showOn,
     take: cur ? { id: cur.shot.id, kind: cur.shot.kind, taken: !!cur.taken } : null, soft: [...softs.keys()], waiting: [...waiting.keys()], last,
     watch: [...watched.values()].map((w) => ({ id: w.shot.id, kind: w.shot.kind, form: w.form, on: sharedNow() < Dir.shotEnd(w.shot) })),
-    queued: queue.buckets.length, screen: Screen.owner
+    queued: queue.buckets.length, screen: Screen.owner, base: !!baseFn
   };
 }
 
@@ -895,6 +944,9 @@ export function status() {
 
 export const directorApi = {
   emit: apiEmit, cutTo, skip, preview, setOn, isOn, cameraHeld, tokenName, setPaused, setGmIntensity, status, settings: R, captionText, canSee, busy, leaderId, isLeader, killed, registerPlay, registerCue, registerStager, registerVeto, seeTokens,
+  baseView, isCamera,
+  /** What this version offers moinens-obs-director (dev/maps-phase2.md 5): the "camera" mode, the base view, the Kamera never leading. */
+  capabilities: Object.freeze({ cameraMode: true, baseView: true, cameraLeader: true }),
   /** For the checks: the overlays, the queue. */
   _debug: () => ({ overlay: Ov.debug(), queue: { buckets: queue.buckets.length, busyUntil: queue.busyUntil, history: queue.history.slice(-6) }, cur: cur ? { id: cur.shot.id, timers: cur.timers.length } : null, screen: Screen.debug?.() ?? null }),
   _receive: receive

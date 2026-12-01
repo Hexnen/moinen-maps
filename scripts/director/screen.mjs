@@ -303,10 +303,13 @@ export function createFx(getEnv) {
   }
 
   /** Graceful end: hold the last frame (camera), bars and view go back, then everything is removed. `{ immediate: true }`: at once. */
-  function end({ immediate = false, backMs = null, hold: holdMs = null } = {}) {
+  function end({ immediate = false, backMs = null, hold: holdMs = null, home = null } = {}) {
     const s = S; if ( !s ) return Promise.resolve();
     if ( s.ending ) return s.ending;
     if ( immediate || s.done ) { finish(s); return Promise.resolve(); }
+    // (`home`: the camera goes back THERE instead of the session's home - the director's base view on a recording client; only while
+    // the session still has the camera: one the player took stays where it is)
+    if ( home && s.cam?.on && s.prev && Number.isFinite(home.x) && Number.isFinite(home.y) && home.scale > 0 ) s.prev = { x: home.x, y: home.y, scale: home.scale };
     s.ending = new Promise((res) => { s.endRes = res; });
     const r = backMs !== null ? { ...s.r, camReturn: backMs, lbOut: Math.min(s.r.lbOut, Math.max(150, backMs)) } : s.r, camBack = !!(s.cam?.on && s.prev), hold = camBack ? (holdMs ?? r.camHold) : 0;
     later(s, () => {
