@@ -28,7 +28,7 @@ import * as Editor from "./editor.mjs";
 import * as Carry from "../tokens/carry.mjs";
 import * as Cine from "./cinematic.mjs";
 import * as Cin from "./cinematic-core.mjs";
-import { isActiveGM } from "../util/writer.mjs";
+import { isActiveGM, onBecomeWriter } from "../util/writer.mjs";
 import * as Timed from "./timed-core.mjs";
 import { makeTk, validTk, unflatPath } from "../tokens/carry-core.mjs";
 import { frontPath } from "../tokens/plough-core.mjs";
@@ -1655,7 +1655,14 @@ export function registerDestruction() {
   Hooks.on("updateScene", onUpdateScene);
   // a floor tile changed (floor-tiles.mjs: part of what the damage is made from): bake again (keys hold the floor; GM bakes, players follow)
   wireFloorTiles(() => { if ( !S ) return; Trace.event("floor-tiles-changed"); forgetSceneMap(); display?.cache?.invalidate(); if ( S.enabled && Model.hasPaint(S) ) rebake(); });
-  Hooks.once("ready", () => { const m = game.modules.get(MODULE_ID); if ( m ) { m.api ??= moduleApi; m.api.destruction ??= destructionApi; } Store.dropOldCache(); Composite.D.flood = destructionApi.flood ?? null; });
+  Hooks.once("ready", () => { const m = game.modules.get(MODULE_ID); if ( m ) { m.api ??= moduleApi; m.api.destruction ??= destructionApi; } Store.dropOldCache(); Composite.D.flood = destructionApi.flood ?? null;
+    // the page that BECOMES the writer (its own start-up after the page election settled, a GM leaving, the writing tab gone) does what
+    // the writer does at a scene load: the paths copy (sync migration stage 4: at canvasReady a new page is not the writer yet; the
+    // composite run books itself again every 3 s until this page writes)
+    onBecomeWriter(() => {
+      if ( S && canvas.scene && game.user.isGM && Store.pathsOnlyApart(canvas.scene) ) save().catch((err) => console.warn(`${MODULE_ID} | destruction: could not copy the paths into the stroke keys`, err));
+    });
+  });
   Composite.registerSetting();
   window.addEventListener("beforeunload", () => { flushSave(); disposeBaker(); });
   document.addEventListener("visibilitychange", () => { if ( document.visibilityState === "hidden" ) flushSave(); });

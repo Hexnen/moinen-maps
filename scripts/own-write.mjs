@@ -10,35 +10,25 @@
  * one of this page's saves is still on its way drops that save's change from the local state until its own echo: the echo of an
  * EARLIER save, or another client's save, must not be read then. `saveGate` counts a layer's saves in flight (and its save timer)
  * and tells the layer's updateScene handler what to do: keep the local state (read the scene once the last save is back), skip its
- * own echo, or read the scene. Pure (Foundry only through the scene passed in), node-tested in dev/own-write.test.mjs.
+ * own echo, or read the scene. Node-tested in dev/own-write.test.mjs.
  */
 
-const rid = () => {
-  const id = globalThis.foundry?.utils?.randomID?.(16);
-  return typeof id === "string" ? id : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;   // (a node stand-in: no string)
-};
+import { PAGE, PREV_PAGE, syncLib } from "./sync-local.mjs";
+import { OPTION_KEY } from "./shared/sync/page.mjs";
 
-/** This page's id (new at every page load): the module's one page id (cleanup C6, MM-1 step 1; the moinen-sync `page.id`, S1, later). */
-export const PAGE = rid();
 /**
- * The id of the page load this TAB had before a reload (kept in sessionStorage; null for a new tab, and for a duplicated tab, which
- * copies sessionStorage: only a reload of this very tab replaced that page). The moinen-sync `page.prevId` (S1) later.
+ * This page's id: the module's one page id (cleanup C6, MM-1; stage 4: the moinen-sync page id, S1, once the library is built at init) and
+ * the id of the page load this TAB had before a reload (null for a new or a duplicated tab). Live bindings from sync-local.mjs: read them
+ * at use, never copy them into a constant at import.
  */
-export const PREV_PAGE = (() => {
-  try {
-    const KEY = "mm-zones-boot", prev = globalThis.sessionStorage?.getItem(KEY) ?? null;
-    globalThis.sessionStorage?.setItem(KEY, PAGE);
-    const nav = globalThis.performance?.getEntriesByType?.("navigation")?.[0]?.type;
-    return nav === "reload" ? prev : null;
-  } catch { return null; }
-})();
-/** The update option that carries it. */
-export const KEY = "mmPage";
+export { PAGE, PREV_PAGE };
+/** The update option that carries the tag: the library's (`msPage`, page.mark): one tag for this module, the library and plus-ultra. */
+export const KEY = OPTION_KEY;
 
 /** Update options with this page's tag. */
-export const tagged = (options = {}) => ({ ...options, [KEY]: PAGE });
+export const tagged = (options = {}) => syncLib().page.mark(options);
 /** Did this page write the update whose options these are? */
-export const fromHere = (options) => !!options && options[KEY] === PAGE;
+export const fromHere = (options) => { try { return syncLib().page.isOwn(options); } catch { return false; } };
 
 /**
  * A layer's saves: `send(scene, upd, options)` writes (tagged) and counts it in flight; `echo(options)` at the layer's updateScene ->
@@ -49,43 +39,34 @@ export const fromHere = (options) => !!options && options[KEY] === PAGE;
  * `reload()` is called after the last save settles (also a failed one) when an echo was kept back and not read since.
  */
 export function saveGate({ reload = () => {}, waiting = () => false } = {}) {
-  let inFlight = 0, stale = false, gen = 0;
-  let api = null;
-  const settle = (g) => {
-    if ( g !== gen ) return;                      // (a save of a scene left meanwhile: it counts no more)
-    inFlight = Math.max(0, inFlight - 1);
-    api.idle();
+  // stage 4: the moinen-sync docWrite.gate (S5), which grew out of this very function: the same send / track / echo / idle / reset; a
+  // write the server refused also reads the scene again (the local state may hold a change that never landed), and onRemote(fn) names
+  // every other page's write the gate sees (undo stacks)
+  // (made at first use: the layers make their gate when their file loads, the library is built at init)
+  let made = null;
+  const remote = new Set();
+  const gate = () => {
+    if ( made ) return made;
+    made = syncLib().docWrite.gate({ reload: () => { try { reload(); } catch ( err ) { console.warn("moinen-maps | reload after save", err); } }, waiting });
+    made.onRemote((o) => { for ( const fn of [...remote] ) fn(o); });
+    return made;
   };
-  return api = {
-    get inFlight() { return inFlight; },
-    get stale() { return stale; },
-    async send(scene, upd, options = {}) {
-      const g = gen; inFlight++;
-      try { return await scene.update(upd, tagged(options)); }
-      finally { settle(g); }
+  return {
+    get inFlight() { return made ? made.inFlight : 0; },
+    get stale() { return made ? made.stale : false; },
+    send(scene, upd, options = {}) {
+      // (the update starts NOW, as before: a caller reads its write at once; a throw becomes the save's rejection)
+      let p; try { p = scene.update(upd, tagged(options)); } catch ( err ) { p = Promise.reject(err); }
+      return gate().track(p);
     },
     /** A write sent without `send` (its own promise): counted the same way. */
-    track(promise) {
-      const g = gen; inFlight++;
-      return Promise.resolve(promise).finally(() => settle(g));
-    },
-    echo(options) {
-      const own = fromHere(options);
-      // (the hooks of an update run before its promise settles: on our own echo that save is still counted)
-      const others = inFlight - (own ? 1 : 0);
-      if ( others > 0 || waiting() ) { if ( !own ) stale = true; return "keep"; }
-      if ( own && !stale ) return "own";
-      stale = false;
-      return "load";
-    },
+    track: (promise) => gate().track(promise),
+    echo: (options) => gate().echo(options),
     /** A save that found nothing to write (or a timer cleared without one): read the scene now if an echo was kept back for it. */
-    idle() {
-      if ( inFlight || !stale || waiting() ) return false;
-      stale = false;
-      try { reload(); } catch ( err ) { console.warn("moinen-maps | reload after save", err); }
-      return true;
-    },
+    idle: () => gate().idle(),
     /** A scene change: nothing in flight counts any more. */
-    reset() { gen++; inFlight = 0; stale = false; }
+    reset: () => gate().reset(),
+    /** fn(options) on every other page's write this gate's echo() sees. -> off() */
+    onRemote: (fn) => { remote.add(fn); return () => remote.delete(fn); }
   };
 }

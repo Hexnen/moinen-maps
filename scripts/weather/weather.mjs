@@ -52,9 +52,9 @@ export function geo() {
 // PERF: game.settings.get of a client setting reads local storage and builds a Setting document (~65 us a call on a 2x-throttled
 // player) and detailCap / lensCap run several times per weather step (~30 ms per 6 s there). Kept by the module's setting cache
 // (setting-cache.mjs); dropped when a setting changes (its hooks, and these settings' own onChange, which Foundry calls BEFORE the
-// hooks) and read again at most a second later anyway (a change written by another tab of the same browser). A failed read is not kept.
+// hooks; a change written by another tab of the same browser: the storage event, sync migration stage 4). A failed read is not kept.
 const dropSettings = dropCachedSettings;
-const setting = (k, d) => cachedSetting(k, d, { keepFailed: false });
+const setting = (k, d) => cachedSetting(k, d);   // (a failed read is never kept: setting-cache)
 /** The highest world level this client draws (0 = off): its own setting, Performance Low caps at 2. */
 export function detailCap() {
   const s = setting("weatherDetail", "3"); if ( s === "off" ) return 0;

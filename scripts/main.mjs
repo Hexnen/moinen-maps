@@ -1,6 +1,8 @@
 import { MODULE_ID } from "./config.mjs";
+import { syncLib } from "./sync-local.mjs";
 import { onCanvasReady, teardown, onUpdateSceneDistricts, onCanvasPan, onAttrStoreChanged } from "./districts.mjs";
 import { api, isStore, onStoreDoc, mergeStores } from "./attrs.mjs";
+import { onBecomeWriter } from "./util/writer.mjs";
 import { registerCoreSettings } from "./config.mjs";
 import { registerSettings, onGetSceneControlButtons, onRenderSceneControls, onWorkspaceTool, installPatches } from "./tools.mjs";
 import "./workspace/sections.mjs";
@@ -66,7 +68,7 @@ Hooks.on("canvasTearDown", teardownTokenDrops);
 // enter / leave / idle / death styles of tokens (after the hooks above: a deleted token's ghost is made before its rig goes)
 registerTokenFx();
 
-Hooks.once("init", () => { registerCoreSettings(); registerTokenFxSetting(); registerSettings(); registerFilterSettings(); });
+Hooks.once("init", () => { syncLib(); registerCoreSettings(); registerTokenFxSetting(); registerSettings(); registerFilterSettings(); });
 // the floating pin filter follows what is on the map
 Hooks.on("canvasReady", () => { refreshPanel(); WaterScene.onCanvasReady(); WaterEditor.onCanvasReady(); WaterRods.onCanvasReady(); WaterReflect.onCanvasReady(); WaterRipples.onCanvasReady(); WaterSubmerge.onCanvasReady(); });
 Hooks.on("updateScene", WaterScene.onUpdateScene);
@@ -80,7 +82,7 @@ for ( const h of ["createJournalEntry", "updateJournalEntry", "deleteJournalEntr
   Hooks.on(h, (doc) => { if ( game.user.isGM && isStore(doc) ) { onStoreDoc(h.slice(0, 6).toLowerCase()); if ( canvas.ready ) onAttrStoreChanged(); } });
 }
 // (stores left twice by an earlier race: the active GM merges them)
-Hooks.once("ready", () => { mergeStores().catch(() => null); });
+Hooks.once("ready", () => { mergeStores().catch(() => null); onBecomeWriter(() => mergeStores()); });   // (the page that becomes the writer merges: stage 4)
 Hooks.once("setup", () => installPatches());
 Hooks.on("getSceneControlButtons", onGetSceneControlButtons);
 Hooks.on("renderSceneControls", onRenderSceneControls);

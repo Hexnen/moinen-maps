@@ -1,0 +1,30 @@
+{
+ "note": "moinen-sync: byte-identical copy of dev-shared/moinen-sync/src (canonical). Never edit here; run dev-shared/moinen-sync/sync.mjs.",
+ "source": "dev-shared/moinen-sync/src",
+ "version": "0.2.1",
+ "stamp": "a81cfedb790b0b99",
+ "commit": "19ad176abc081ea6a6f427c6fe2bc478a7b23583",
+ "dirty": false,
+ "algo": "sha256",
+ "files": {
+  "bus.mjs": "065e6d3b3bfb5bd991eb808ac26857fc1f84bc0cde426bed134aac8f35745c32",
+  "core.mjs": "8b100791d22b73275697b0df97567ecfe38011ac8be04498c729583631547f5c",
+  "doc-write.mjs": "6a7173084badba051e4ce5b57ef9c3f0427890a8ec1268812aefdb05b3f9f42f",
+  "election.mjs": "46800d64ba6971a12ad0663c79e8084e6687d89d6221712d33b17e31419ad582",
+  "form-baseline.mjs": "7dff510ca800fef6a7c055a9cb74dfcf2d7aeab8b70be23152fa6f9bf18cc264",
+  "foundry-io.mjs": "7a853cc63d7138bb5e1bddeb7019876a1b9c7433720aca2e6ccf61bcaad25b4b",
+  "index.mjs": "f819197573dacffc150e4f632b6aff3eb6ed01f04fdc0958aa3599f5d6216b91",
+  "lease.mjs": "06809e948b2447e3a8ab9378d364f88dfbdaac000708d448d1db43dc07d11ec7",
+  "page.mjs": "943662ea29247227abc3d0c4f257560be081daa52c672bcebc1a879714f2d76b",
+  "registry.mjs": "461b87d16cd96663617cd66e67a20dfd8da1336c2ec1732f0666818f50a6d710",
+  "replay.mjs": "11f1a8be21637407d74598ee6ad43290d640e41b5fb0f619c8eaa56bc27f365c",
+  "role.mjs": "cbb9b3d9795de16765691c0b43f2d22b755ead92d27e62e86e350ce4a5cf3ae8",
+  "rpc.mjs": "db6a7878a395bc5c56f3b0525666372799f446d70572a432fee271c9951d854e",
+  "scope.mjs": "fd49af8d8c61e5c1404ef3fdcd20392c63b265eccfe9f6d30da6d5ed54927316",
+  "settings.mjs": "358eee308ec8b08d26317e2c5ea21da5dbf930facb141b009347a0b9694b34f6",
+  "stamp.mjs": "02d95aba32c49334eb687d0755a6cbaf7359f77073ccb816b7cab855f04368c4",
+  "trace.mjs": "b534c12b206758773266e59d5151637bf5c5fd3e0d6f06454f7bed199cae67d7",
+  "version.mjs": "5cae4f734b7c94a817e48094b1c8f9b3e6dab8c0abac74cffad7da1d58791f88",
+  "world-store.mjs": "a1170457df870789ccbb36f38764bb75c0f7e4cec5c5c89464b5cc1ba7591a8d"
+ }
+}

@@ -86,8 +86,8 @@ export function cleanUsers(u, me = null) {
  * page before a reload, kept in sessionStorage; null for a new tab): what that page showed elsewhere is dropped there (it can no
  * longer take it away itself). Only that page's: the same user may have another page open (a second tab), whose shows stay.
  */
-export const BOOT = PAGE;            // (the module's one page id: own-write.mjs)
-export const PREV_BOOT = PREV_PAGE;
+// (the module's one page id, own-write.mjs: live bindings, the page id becomes the library's at init)
+export { PAGE as BOOT, PREV_PAGE as PREV_BOOT };
 
 /** The id a spec carries, when it is one (a set is named by it even when nothing else of the spec is of use); else null. */
 export const idOf = (spec) => { const id = spec && typeof spec === "object" && spec.id != null ? String(spec.id) : null; return id != null && ID_RE.test(id) ? id : null; };

@@ -21,7 +21,7 @@ import { startAmbience, stopAmbience } from "./orbit-ambience.mjs";
 import { fightSpot, listSpot } from "./orbit-dock.mjs";
 import { esc } from "../util/html.mjs";
 import { t } from "../util/i18n.mjs";
-import { isActiveGM } from "../util/writer.mjs";
+import { confirmWriter, isActiveGM, onBecomeWriter } from "../util/writer.mjs";
 
 const ART = 6;            // scene pixels per art pixel
 const GRID = 100, COLS = 30, ROWS = 18;
@@ -299,6 +299,9 @@ const clearReq = (doc) => (doc.parent?.tokens.get(doc.id) && (doc.getFlag(MODULE
   ? doc.update({ ...del(`flags.${MODULE_ID}.orbitReq`), ...del(`flags.${MODULE_ID}.land`) }).catch(() => null) : null);
 /** Run a move; on an error the GM is told and the request cleared. */
 async function guarded(doc, fn) {
+  // the fence (sync migration stage 4): still the writer, asked of this GM's other pages right now. A tab that was frozen (or cut off)
+  // while a sibling took over serves nothing when it wakes up: the sibling served the request (or its catch-up sweep will)
+  if ( !(await confirmWriter({ orNone: true })) ) return;
   try { const made = await fn(); if ( !made ) await clearReq(doc); }
   catch ( err ) { console.error(`${MODULE_ID} | orbit`, err); ui.notifications.error(T("failed", { name: doc.name })); await clearReq(doc); }
 }
@@ -571,7 +574,13 @@ export function registerOrbit() {
     game.settings.register(MODULE_ID, "orbit", { name: "MOINENMAPS.Orbit.setting", hint: "MOINENMAPS.Orbit.settingHint", scope: "world", config: true, type: Boolean, default: true, onChange: () => strip.refresh() });
     game.settings.register(MODULE_ID, "orbitFollow", { name: "MOINENMAPS.Orbit.follow", hint: "MOINENMAPS.Orbit.followHint", scope: "client", config: true, type: Boolean, default: true });
   });
-  Hooks.once("ready", () => { const m = game.modules.get(MODULE_ID); if ( m ) { m.api ??= moduleApi; m.api.orbit ??= orbitApi; } setTimeout(sweep, 1500); });
+  Hooks.once("ready", () => {
+    const m = game.modules.get(MODULE_ID); if ( m ) { m.api ??= moduleApi; m.api.orbit ??= orbitApi; }
+    // requests made while no page served them (no GM online, the serving tab crashed or froze, the settle window of a new page): the
+    // page that BECOMES the writer sweeps them (its start-up included; sync migration stage 4 - before, every tab of the active GM swept
+    // 1.5 s after ready, and a request to a tab that died was served by nobody until a reload)
+    onBecomeWriter(() => sweep());
+  });
   Hooks.on("canvasReady", () => { readyCount++; rememberMap(canvas.scene); back.refresh(); strip.refresh(); setTimeout(() => strip.refresh(), 1200); if ( isOrbit(canvas.scene) ) { const f = canvas.scene.getFlag(MODULE_ID, "orbit"); startAmbience(canvas.scene, f?.seed ?? 1, f?.layout ?? null, f); } });
   Hooks.on("canvasTearDown", () => { strip.remove(); back.remove(); stopAmbience(); });
   Hooks.on("createToken", onCreateToken);

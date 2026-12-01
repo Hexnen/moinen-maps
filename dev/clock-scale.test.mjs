@@ -4,7 +4,8 @@
 //      `serverTime ?? Date.now()` let a NaN through and poisoned the offset for the session; an absent game.time fed epoch ms);
 //   3. director sinceOf: a reading or Infinity (the newest), never an epoch value beside the others' uptime;
 //   4. source guard: no `serverTime ?? Date.now()` / `serverTime) || Date.now()` mix left in the module's scripts (letters excluded:
-//      LETR has its own clock, MM-15 step 2).
+//      LETR has its own clock, MM-15 step 2; the vendored moinen-sync copy scripts/shared/sync excluded too: changed only at its source,
+//      Data/dev-shared/moinen-sync, its own serverNow fallback is an open point of sync-primitives.md §13).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -91,7 +92,7 @@ ok(D.sinceOf(null) === Infinity && D.sinceOf(NaN) === Infinity && D.sinceOf(unde
   const walk = (dir) => {
     for ( const e of fs.readdirSync(dir, { withFileTypes: true }) ) {
       const p = path.join(dir, e.name);
-      if ( e.isDirectory() ) { if ( e.name !== "letters" ) walk(p); continue; }
+      if ( e.isDirectory() ) { if ( e.name !== "letters" && path.relative(root, p) !== path.join("scripts", "shared", "sync") ) walk(p); continue; }
       if ( !e.name.endsWith(".mjs") ) continue;
       const s = fs.readFileSync(p, "utf8");
       if ( /serverTime\)?\s*(\?\?|\|\|)\s*Date\.now\(\)/.test(s) ) bad.push(path.relative(root, p));

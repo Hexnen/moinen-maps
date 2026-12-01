@@ -1,28 +1,28 @@
+import { scopes } from "../sync-local.mjs";
+
 /**
- * SCOPE: one bag for what a panel, a menu or a pick sets up and must take down again (cleanup C6, MM-14): hooks, DOM listeners,
- * timers and any other undo. The shape the moinen-sync `scope` primitive (S10) replaces later.
+ * SCOPE: one bag for what a panel, a menu or a pick sets up and must take down again (cleanup C6, MM-14; stage 4 of the sync migration: a
+ * thin adapter over the moinen-sync `scope`, S10, sync-local.mjs): hooks, DOM listeners, timers and any other undo.
  *   const sc = scope();
- *   sc.on(hook, fn)                  Hooks.on, undone with Hooks.off; -> the hook id
- *   sc.listen(el, type, fn, opts)    addEventListener, undone with removeEventListener (same capture flag)
- *   sc.timer(fn, ms) / sc.interval(fn, ms)   cleared on dispose; -> the id
- *   sc.add(...offs)                  any other undo functions
- *   sc.dispose(safe)                 runs the undos in the order they were added and empties the bag (it can be filled again);
- *                                    safe: an undo that throws does not stop the others (and the error is swallowed)
+ *   sc.on(hook, fn)                  Hooks.on, undone with Hooks.off; -> the hook id (a call that comes after dispose is dropped)
+ *   sc.listen(el, type, fn, opts)    addEventListener, undone with removeEventListener (same capture flag); -> sc
+ *   sc.timer(fn, ms) / sc.interval(fn, ms)   cleared on dispose
+ *   sc.add(...offs)                  any other undo functions; -> sc
+ *   sc.dispose(safe)                 runs the undos, last added first, and empties the bag: unlike the library's scope this bag can be
+ *                                    filled again (a menu opened again, a panel rendered again). An undo that throws never stops the
+ *                                    others (the library warns; `safe` is kept for the callers and changes nothing now)
  * Foundry only through globalThis, at call time.
  */
-export function scope() {
-  let offs = [];
+export function scope(name = "moinen-maps") {
+  let inner = scopes.scope(name), size = 0;
   const sc = {
-    add(...fns) { offs.push(...fns); return sc; },
-    on(hook, fn) { const id = globalThis.Hooks.on(hook, fn); offs.push(() => globalThis.Hooks.off(hook, id)); return id; },
-    listen(el, type, fn, opts) { el.addEventListener(type, fn, opts); offs.push(() => el.removeEventListener(type, fn, opts)); return sc; },
-    timer(fn, ms) { const t = setTimeout(fn, ms); offs.push(() => clearTimeout(t)); return t; },
-    interval(fn, ms) { const t = setInterval(fn, ms); offs.push(() => clearInterval(t)); return t; },
-    get size() { return offs.length; },
-    dispose(safe = false) {
-      for ( const off of offs ) { if ( safe ) { try { off(); } catch {} } else off(); }
-      offs = [];
-    }
+    add(...fns) { for ( const f of fns ) if ( typeof f === "function" ) { inner.add(f); size++; } return sc; },
+    on(hook, fn) { size++; return inner.on(hook, fn); },
+    listen(el, type, fn, opts) { if ( inner.listen(el, type, fn, opts) ) size++; return sc; },
+    timer(fn, ms) { size++; return inner.timer(fn, ms); },
+    interval(fn, ms) { size++; return inner.interval(fn, ms); },
+    get size() { return size; },
+    dispose() { const was = inner; inner = scopes.scope(name); size = 0; was.dispose(); }
   };
   return sc;
 }

@@ -1,36 +1,38 @@
 const MODULE = "moinen-maps";   // (no import of config.mjs: node-tested modules use this without Foundry)
 
 /**
- * SETTINGS, the module's one place to read and follow its settings (cleanup C6: the shape the moinen-sync `settings` primitive, S9,
- * replaces later: `settings.get` / `settings.cached` / `settings.watch`).
- *   getSetting(key, fallback)        one read; the fallback instead of an exception (a setting read before it is registered)
- *   cachedSetting(key, fallback)     a read kept for at most a second (hot paths), dropped at once on any setting change
- *   dropCachedSettings()             drop every kept read (a setting's own onChange runs BEFORE the hooks below)
- *   onSetting(keys, fn)              fn(key) when one of these CLIENT settings of the module changes; -> off()
+ * SETTINGS, the module's one place to read and follow its settings (cleanup C6; stage 4 of the sync migration: a thin adapter over the
+ * moinen-sync `settings` primitive, S9, sync-local.mjs).
+ *   getSetting(key, fallback)        one read; the fallback instead of an exception (a setting read before it is registered) and for an
+ *                                    undefined value
+ *   cachedSetting(key, fallback)     a read kept until the setting changes (hot paths): dropped on this tab's client write, any world write
+ *                                    (create / update / delete, every client) and a client write in ANOTHER tab of this browser (the
+ *                                    `storage` event; before stage 4 that one came through only after a 1 s expiry)
+ *   dropCachedSettings()             drop every kept read (a setting's own onChange runs BEFORE the hooks that drop it)
+ *   onSetting(keys, fn)              fn(key) when one of these CLIENT settings of the module changes, also from another tab; -> off()
  *   onWorldSetting(keys, fn, opts)   fn(key) when one of these WORLD settings is created / updated / deleted; -> off()
- * Foundry only through globalThis, at call time (the node tests swap `game` and `Hooks`).
+ * Node checks: no change events, so cachedSetting reads live; onSetting / onWorldSetting go through the global Hooks (read at call time:
+ * the checks swap `game` and `Hooks`).
  */
+import { inFoundry, syncLib } from "./sync-local.mjs";
+
+const full = (key) => `${MODULE}.${key}`;
 
 /** game.settings.get with a fallback instead of an exception. */
 export function getSetting(key, fallback) {
-  try { return globalThis.game.settings.get(MODULE, key); } catch { return fallback; }
+  let S; try { S = syncLib(); } catch { try { return globalThis.game.settings.get(MODULE, key) ?? fallback; } catch { return fallback; } }   // (before init)
+  return S.settings.get(full(key), fallback);
 }
 
 /**
- * PERF: a setting read once per frame. game.settings.get builds a setting document each time (garbage on every frame and ~10 us); the
- * value is kept here, read again after a setting changes and at most once a second anyway (a change written by another tab of the same
- * browser arrives through that second). `keepFailed: false`: a read that failed (the fallback) is not kept - the next call reads again.
+ * PERF: a setting read once per frame. game.settings.get builds a setting document each time (garbage on every frame and ~10 us): the value
+ * is kept until a change of the key drops it. `keepFailed` (C6) is gone: a read that failed (not registered yet) is never kept.
  */
-const cache = new Map();
-export const dropCachedSettings = () => cache.clear();
-for ( const h of ["clientSettingChanged", "createSetting", "updateSetting", "deleteSetting"] ) globalThis.Hooks?.on?.(h, dropCachedSettings);
+export const dropCachedSettings = () => { try { syncLib().settings.clear(); } catch { /* not built */ } };
 
-export function cachedSetting(key, fallback, { keepFailed = true } = {}) {
-  const c = cache.get(key), t = performance.now();
-  if ( c && t - c.at < 1000 ) return c.v;
-  let v; try { v = globalThis.game.settings.get(MODULE, key); } catch { if ( !keepFailed ) return fallback; v = fallback; }
-  if ( c ) { c.v = v; c.at = t; } else cache.set(key, { v, at: t });
-  return v;
+export function cachedSetting(key, fallback) {
+  let S; try { S = syncLib(); } catch { return getSetting(key, fallback); }   // (before init: read live)
+  return S.settings.cached(full(key), fallback);
 }
 
 /**
@@ -40,6 +42,7 @@ export function cachedSetting(key, fallback, { keepFailed = true } = {}) {
  */
 export function onSetting(keys, fn) {
   const prefix = `${MODULE}.`;
+  if ( inFoundry() ) return syncLib().settings.watch(keys.map(full), (key, value, info) => { if ( info.source !== "world" ) fn(key.slice(prefix.length)); });
   const id = Hooks.on("clientSettingChanged", (key) => {
     if ( !String(key).startsWith(prefix) ) return;
     const k = key.slice(prefix.length);

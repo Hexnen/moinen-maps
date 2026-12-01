@@ -1,7 +1,7 @@
 import { MODULE_ID, dbg } from "../config.mjs";
 import { work, gcPick, packAreaAtlases, packShellAreas } from "./chunks.mjs";
-import { isActiveGM } from "../util/writer.mjs";
-import { listen } from "./socket.mjs";
+import { isActiveGM, onBecomeWriter } from "../util/writer.mjs";
+import { listen, sendTo } from "./socket.mjs";
 
 /**
  * Streaming baked chunks between the GM and the players (the Foundry side of chunks.mjs).
@@ -567,9 +567,8 @@ async function sweep(dir, accept, { grace, cap, max, left = null }) {
  * again (content-addressed: the same id) would then be referenced without an upload, and every client would load the tombstone.
  * They are told; each takes the ids out of its own `known`.
  */
-const GC_CHANNEL = `module.${MODULE_ID}`;
 function tellTombstoned(dir, ids) {
-  try { game.socket?.emit(GC_CHANNEL, { t: "gcDead", dir, ids }); } catch ( err ) { console.warn(`${MODULE_ID} | GC: telling the others`, err); }
+  try { sendTo({ t: "gcDead", dir, ids }); } catch ( err ) { console.warn(`${MODULE_ID} | GC: telling the others`, err); }
 }
 export function onGcSocket(msg, sender) {
   if ( !msg || msg.t !== "gcDead" || typeof msg.dir !== "string" || !Array.isArray(msg.ids) ) return;
@@ -577,7 +576,11 @@ export function onGcSocket(msg, sender) {
   const set = onServer.get(msg.dir);
   for ( const id of msg.ids ) if ( typeof id === "string" ) set.delete(id);
 }
-globalThis.Hooks?.once?.("ready", () => { try { if ( game.user?.isGM ) listen("gcDead", onGcSocket); } catch { /* no socket */ } });
+globalThis.Hooks?.once?.("ready", () => {
+  try { if ( game.user?.isGM ) listen("gcDead", onGcSocket); } catch { /* no socket */ }
+  // the page that BECOMES the writer books the scene's run (at canvasReady a freshly loaded page is not the writer yet: stage 4)
+  onBecomeWriter(() => { if ( game.user?.isGM && canvas?.scene ) scheduleGc(canvas.scene.id); });
+});
 
 let gcTimer = 0, gcFollow = 0;
 /**

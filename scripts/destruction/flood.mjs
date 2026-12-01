@@ -13,7 +13,7 @@ import { addWet, wetChanged } from "../water/wet.mjs";
 import * as Reveal from "../net/reveal.mjs";
 import { addDeletion, touched } from "../flag-diff.mjs";
 import { markOnce } from "../net/trace.mjs";
-import { isActiveGM } from "../util/writer.mjs";
+import { isActiveGM, onBecomeWriter } from "../util/writer.mjs";
 import { LoopMix, loopMix } from "../water/display.mjs";
 
 /**
@@ -793,6 +793,8 @@ export const floodApi = {
 export function registerFlood() {
   if ( OFF ) return;
   addWet(provider);
+  // a page that BECOMES the writer publishes what the old one may have left unpublished (sync migration stage 4)
+  Hooks.once("ready", () => onBecomeWriter(() => { if ( game.user.isGM && canvas?.scene ) schedulePublish(); }));
   Hooks.on("moinenMapsDestruction", scheduleSync);
   Hooks.on("moinenMapsWater", onWater);
   Hooks.on("updateScene", onUpdateScene);

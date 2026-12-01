@@ -7,9 +7,10 @@ import { standInShot } from "./standin-core.mjs";
 import { Screen, clientOpts, clientGet } from "./stage.mjs";
 import * as Ov from "./overlay.mjs";
 import { PAGE } from "../own-write.mjs";
+import { syncLib } from "../sync-local.mjs";
 import { T } from "../util/i18n.mjs";
 import { onWorldSetting } from "../setting-cache.mjs";
-import { listen } from "../net/socket.mjs";
+import { listen, sendTo } from "../net/socket.mjs";
 
 /**
  * THE DIRECTOR (runtime): events -> shots -> every client's screen.
@@ -33,7 +34,6 @@ import { listen } from "../net/socket.mjs";
  * is planned, sent or played (cut to included); only the GM's local test shot works. The destruction show never depends on it.
  */
 export const HOOK = "moinenMapsDirector";
-const CHANNEL = `module.${MODULE_ID}`;
 const SLACK = 450;                       // ms between planning a shot and its start (the socket has to reach everyone)
 const CUE_AFTER = 2200;                  // ms a cued take-over stays on the result after its cue (a soft one a little longer)
 const CUE_MAX = 4500;                    // ms after the camera arrived: a cue that has not landed by then lands anyway
@@ -124,7 +124,21 @@ function liveTabs(uid) {
   const m = tabs.get(uid); if ( !m ) return [];
   const now = Date.now();
   if ( m.size > 1 ) for ( const [k, s] of [...m] ) if ( !(uid === game.user?.id && k === PAGE) && now - s.at > TAB_TTL ) m.delete(k);
+  // this user's own tabs: alive = known to the moinen-sync page election (S1 pings them: a tab that crashed or froze goes in ~2-7 s, not
+  // after TAB_TTL; stage 4). Its events would otherwise go to a dead leader tab for up to 75 s.
+  if ( uid === game.user?.id && m.size > 1 ) {
+    const alive = ownPages();
+    if ( alive ) for ( const k of [...m.keys()] ) if ( k !== PAGE && !alive.has(k) ) m.delete(k);
+  }
   return [...m].map(([tab, s]) => ({ tab, ...s }));
+}
+/** The ids of this user's live pages by the library's election (null: no election here, or it has not settled yet). */
+function ownPages() {
+  try {
+    const pg = syncLib().page, el = pg.election;
+    if ( !el || !el.decided ) return null;
+    return new Set([pg.id, ...pg.peers().map((p) => p.id)]);
+  } catch { return null; }
 }
 /** The users' states for the election: { vis: any tab visible, since: the earliest }. */
 function userStates() {
@@ -166,7 +180,7 @@ export function leaderId() {
   return id;
 }
 export const isLeader = () => !!game.user && leaderId() === game.user.id && (me.since === null || leadTab(game.user.id) === PAGE);
-function announce(op = "hi") { if ( game.user ) game.socket?.emit(CHANNEL, { t: "dir", op, vis: visNow(), since: me.since, tab: PAGE }); }
+function announce(op = "hi") { if ( game.user ) sendTo({ t: "dir", op, vis: visNow(), since: me.since, tab: PAGE }); }
 /** The lead moved: the old leader (this client) hands its queue to the new one. */
 function onLeaderChange(was, now) {
   if ( !game.user || was !== game.user.id || !now || now === game.user.id ) return;
@@ -175,7 +189,7 @@ function onLeaderChange(was, now) {
   const q = { buckets: queue.buckets.flatMap((b) => b.events).filter(mine), history: queue.history.slice(-24), lastTake: queue.lastTake, busyUntil: queue.busyUntil, lastEvents: lastEvents.slice(-8).filter(mine) };
   clearTimeout(pumpTimer); pumpTimer = 0;
   queue.clear(); queue.history = []; queue.lastTake = null; queue.busyUntil = 0; lastEvents.length = 0;   // (the new leader has them now)
-  try { game.socket?.emit(CHANNEL, { t: "dir", op: "handover", q, to: now }, { recipients: [now] }); } catch ( err ) { console.warn(`${MODULE_ID} | director handover`, err); }
+  try { sendTo({ t: "dir", op: "handover", q, to: now }, [now]); } catch ( err ) { console.warn(`${MODULE_ID} | director handover`, err); }
   Hooks.callAll(HOOK, "leader", { from: was, to: now });
 }
 /** The new leader takes the old one's queue (values checked: a player's client may send this too). */
@@ -226,7 +240,7 @@ export function emit(e, { untrusted = false } = {}) {
     // a GM-only event never goes to a player standing in as leader: a GM's forced cut (a hidden token) is planned here and sent to
     // the GMs only (send); anything else GM-only is not shown
     if ( to && ev.who === "gm" && !game.users.get(to)?.isGM ) { if ( game.user.isGM && ev.force ) planHere(ev); }
-    else if ( to ) game.socket?.emit(CHANNEL, { t: "dir", op: "event", ev, to }, { recipients: [to] });   // (to the leader only)
+    else if ( to ) sendTo({ t: "dir", op: "event", ev, to }, [to]);   // (to the leader only)
   }
   return ev;
 }
@@ -277,8 +291,8 @@ function send(shot) {
   // { recipients }, so it reaches only the other GMs online (none: it stays here)
   if ( shot.who === "gm" ) {
     const gms = game.users.filter((u) => u.active && u.isGM && u.id !== game.user.id).map((u) => u.id);
-    if ( gms.length ) game.socket?.emit(CHANNEL, { t: "dir", op: "shot", shot }, { recipients: gms });
-  } else game.socket?.emit(CHANNEL, { t: "dir", op: "shot", shot });
+    if ( gms.length ) sendTo({ t: "dir", op: "shot", shot }, gms);
+  } else sendTo({ t: "dir", op: "shot", shot });
   receive(shot);
 }
 
@@ -772,7 +786,7 @@ export async function skip() {
   if ( !game.user.isGM ) return false;
   if ( showOn || Screen.owner === "show" ) { await moduleApi.destruction?.cinematic?.skip?.(); return true; }
   const id = cur?.shot?.id ?? null;
-  game.socket?.emit(CHANNEL, { t: "dir", op: "skip", id });
+  sendTo({ t: "dir", op: "skip", id });
   skipHere(id);
   return true;
 }
@@ -898,8 +912,10 @@ Hooks.once("ready", () => {
   Hooks.on(HOOK, (kind, data) => { if ( kind === "emit" && data && typeof data === "object" ) apiEmit(data); });
   Hooks.on("userConnected", (u, on) => { if ( !on ) tabs.delete(u.id); tell("state"); if ( isLeader() ) schedulePump(); });
   // (a tab of a user with another one open: it says when it goes, and keeps saying it is there - liveTabs drops a silent one)
-  window.addEventListener("pagehide", () => { try { game.socket?.emit(CHANNEL, { t: "dir", op: "bye", tab: PAGE }); } catch { /* closing */ } });
+  window.addEventListener("pagehide", () => { try { sendTo({ t: "dir", op: "bye", tab: PAGE }); } catch { /* closing */ } });
   setInterval(() => { if ( (tabs.get(game.user?.id)?.size ?? 0) > 1 ) announce("hi"); }, TAB_BEAT);
+  // a page of this user came or went (S1): pick the leader again; a tab that now leads starts planning at once
+  try { syncLib().page.onChange(() => { leaderId(); tell("state"); if ( isLeader() ) schedulePump(); }); } catch { /* node */ }
   // the leader election: this client's tab and its time online, the others' on request; re-checked when the scene a user views changes
   // (`since` is on the world-UPTIME scale (serverTime) like every other client's; without a reading this client counts as the newest
   // (Infinity, sent as null) until a fresh sync gives one - never Date.now(), an epoch value that would sort after every uptime)
