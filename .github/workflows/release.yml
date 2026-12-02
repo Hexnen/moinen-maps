@@ -1,7 +1,7 @@
 name: Release
 
 # Publishes an installable release: module.json (the manifest URL Foundry installs from) and module.zip.
-#   - push a tag like v0.2.0, or
+#   - push a tag like v1.2.3, or
 #   - run the workflow by hand (Actions > Release > Run workflow) on any branch; it tags v<version from module.json>.
 on:
   push:
@@ -10,6 +10,14 @@ on:
 
 permissions:
   contents: write
+
+env:
+  # What goes into module.zip (paths from the repo root, module files land at the zip root).
+  # Everything the module needs at runtime is listed; dev-only material (dev/, tools/, tests) stays out.
+  ZIP_INCLUDE: "module.json README.md scripts styles lang lib"
+  # zip -x patterns (a * also matches across folders).
+  # LETR node checks (scripts/letters/check*.mjs, impact/check-*.mjs, testenv.mjs) are dev-only; they stay in the repo (sync.mjs copies the folder) but not in the zip.
+  ZIP_EXCLUDE: "scripts/letters/check*.mjs scripts/letters/impact/check-*.mjs scripts/letters/testenv.mjs"
 
 jobs:
   release:
@@ -42,8 +50,15 @@ jobs:
           done
 
       - name: Build module.zip
-        # LETR's node checks (scripts/letters/check*.mjs) are dev-only; they stay in the repo (sync.mjs copies the folder) but not in the zip.
-        run: zip -r module.zip module.json README.md scripts styles lang lib -x 'scripts/letters/check*.mjs'
+        run: |
+          set -f
+          zip -r -q module.zip $ZIP_INCLUDE ${ZIP_EXCLUDE:+-x $ZIP_EXCLUDE}
+          set +f
+          unzip -Z1 module.zip > zip-files.txt
+          for f in $(jq -r '(.esmodules // [])[], (.scripts // [])[], (.styles // [])[], (.languages // [])[].path' module.json); do
+            grep -qxF "$f" zip-files.txt || { echo "not in module.zip: $f"; exit 1; }
+          done
+          echo "module.zip: $(wc -l < zip-files.txt) files, $(du -h module.zip | cut -f1)"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
