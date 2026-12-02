@@ -35,7 +35,7 @@ import { frontPath } from "../tokens/plough-core.mjs";
 import { sharedNow, ageOf } from "../shared-clock.mjs";
 import { entryStart } from "./entry-join.mjs";
 import { tagged, fromHere } from "../own-write.mjs";
-import { bakeLanes, flushRebaked, pauseBaking, persisting, rebakeMode, scheduleIdleRebake, schedulePersist, stopPublish, warmCheck, warmHold, warmTimer } from "./publish-warm.mjs";
+import { bakeLanes, flushRebaked, pauseBaking, persisting, rebakeMode, scheduleIdleRebake, schedulePartial, schedulePersist, stopPublish, warmCheck, warmHold, warmTimer } from "./publish-warm.mjs";
 import { applyParams, backups, clearAll, detonate, edited, flushSave, newVariation, paintStroke, redoLast, removeStrokes, restoreBackup, save, saveTimer, savesInFlight, scheduleSave, setObjectCause, setParams, stopSave, undoLast } from "./edit-io.mjs";
 
 /**
@@ -788,12 +788,19 @@ async function bakeOnce({ awaitPublish = true, force = false, idle = false, all 
   const live = new Set([...want.map((w) => w.rk), ...[...shownRecs.values()].map((r) => r.rk)]);
   for ( const k of recs.keys() ) if ( !live.has(k) ) recs.delete(k);
   { const keep = new Set(want.map((w) => `${base}|${w.objId}|${w.own}`)); for ( const k of plainRecs.keys() ) if ( !keep.has(k) ) plainRecs.delete(k); }
+  // MEMORY (ultra soak): a plain look LENT from a chunk (a shell's, a dried record's - not the record's own sprites) was kept for the whole
+  // session, ~1 MB a stroke (946 MB at 986 strokes after a reload). It only saves the next bake a chunk read (Net memo / IndexedDB,
+  // a few ms) - the same pixels either way - so it goes once the pass that read it is done. Not while a Rebake all runs (trimPlain).
+  if ( !rebakeQueue.length ) for ( const [k, sp] of plainRecs ) if ( sp.lean || recs.get(k)?.sprites !== sp ) plainRecs.delete(k);
   T.total = performance.now() - T.t0;
   const source = Object.entries(src).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ") || "memory";
   Object.assign(status, { baking: false, waiting: !complete, loading: 0, progress: 1, source, hash: "", error: "", perf: Object.fromEntries(Object.entries(T).filter(([k]) => k !== "t0").map(([k, v]) => [k, Math.round(v * 10) / 10])) });
   tell("status");
   // (during a Rebake all the manifest is written once, at its end)
   if ( game.user.isGM && complete && !status.rebake ) schedulePersist(src.baked + src.legacy);
+  // (strokes keep coming - a long fight: the manifest of the whole state is never written, shownKey never meets the key of the moment -
+  // so what is baked is published as it is, PARTIAL_MS after it was baked: its records let go of their pixels, a late player loads it)
+  else if ( game.user.isGM && !complete && src.baked && !status.rebake ) schedulePartial();
   maybeBlast(firstLoad);
   if ( !firstLoad && (src.chunk || src.baked || src.legacy) ) scheduleSettleRedraw();
 }
@@ -1071,6 +1078,20 @@ function afterFlatten(g) {
     for ( const q of atlasQueue ) { const r = shownRecs.get(q.objId); if ( !q.dead && r?.id && r.dir ) { display?.prepCollapse?.(q); display?.freeAtlas(q); } }   // (a cave-in's pit grid and plate tones first, while its pixels are there: display.prepCollapse)
     atlasQueue.clear();
   }, 0);
+}
+/**
+ * MEMORY (ultra soak): the areas the GM baked himself were flattened before their stroke had a chunk, so afterFlatten kept their atlas -
+ * and nothing asked again once the chunk was published: ~1 MB of CPU copy an area for the whole session. After a publish (and a Rebake
+ * pass stored early) the flattened areas of strokes that have a chunk now let go of it (the same path as a loaded scene's: an entry or a
+ * patch asks for the pixels again - pixelSource, restoreAtlas). `CONFIG.moinenMaps.keepAtlas = true`: kept.
+ */
+function freeAtlases() {
+  if ( !display || globalThis.CONFIG?.moinenMaps?.keepAtlas ) return;
+  for ( const g of display.groups.values() ) {
+    if ( !g.flat || g.atlasFree || g.dead || g.shell || !g.tex?.resource?.data ) continue;
+    const r = shownRecs.get(g.objId);
+    if ( r?.id && r.dir ) afterFlatten(g);
+  }
 }
 /** A record's sprites of one area (by its base row's hash) as display.build laid them out: base, shards in order, cover, light. */
 function areaSprites(r, hash) {
@@ -1616,7 +1637,9 @@ export const destructionApi = {
   /** (bench) the pixels the records hold, in Mpx of RGBA (x4 bytes): by map, and the stream's memory. */
   memory: () => {
     const px = (list) => { const seen = new Set(); let n = 0; for ( const sp of list ) for ( const s of sp ) { if ( !s.img || seen.has(s.img) ) continue; seen.add(s.img); n += s.w * s.h; } return Math.round(n / 1e5) / 10; };
-    return { recs: px([...recs.values()].map((r) => r.sprites)), plain: px([...plainRecs.values()]), shown: px([...shownRecs.values()].map((r) => r.sprites)), stale: px([...staleRecs.values()].map((r) => r.sprites)), counts: [recs.size, plainRecs.size, shownRecs.size, staleRecs.size], net: Net.debug() };
+    return { recs: px([...recs.values()].map((r) => r.sprites)), plain: px([...plainRecs.values()]), shown: px([...shownRecs.values()].map((r) => r.sprites)), stale: px([...staleRecs.values()].map((r) => r.sprites)), counts: [recs.size, plainRecs.size, shownRecs.size, staleRecs.size], net: Net.debug(),
+      // (what keeps pixels: shown records with pixels, by whether they have a chunk and are on screen)
+      held: (() => { const c = { lean: 0, shell: 0, px: 0, pxId: 0, pxOn: 0, pxIdOn: 0 }; for ( const r of shownRecs.values() ) { if ( r.shell ) c.shell++; else if ( r.sprites.lean ) c.lean++; else { c.px++; const on = onScreen(r); if ( r.id && r.dir ) c.pxId++; if ( on ) c.pxOn++; if ( on && r.id && r.dir ) c.pxIdOn++; } } return c; })() };
   },
   net: { reveal: () => ({ ...Reveal.stats }), trace: Trace.report, film: Trace.showFilm, stats: () => ({ ...Net.stats }), reset: Net.resetStats, debug: Net.debug, gc: (opts) => canvas.scene && Net.collectGarbage(canvas.scene.id, opts) },
   /** Every area enters again, locally. */
@@ -1671,4 +1694,4 @@ export function registerDestruction() {
 export { bakeLanes, rebakeMode, warmCheck } from "./publish-warm.mjs";
 export { applyParams, clearAll, detonate, edited, newVariation, paintStroke, redoLast, removeStrokes, restoreBackup, save, setObjectCause, setParams, undoLast } from "./edit-io.mjs";
 // (for the parts split from this file: publish-warm.mjs, edit-io.mjs)
-export { POST_BYTES, S, SHOW_PX, artBox, breaker, carryGeo, carryOf, cineRefresh, depStats, display, dry, editedHere, entryLog, gen, hydrate, inflight, integrity, lookOf, markEdited, maybeBlast, netAbort, netStart, now, objectsIn, onScreen, paramsChanged, prioritise, recs, reshow, scheduleBake, scheduleComposite, scheduleSettleRedraw, shownKey, simplify, status, strokes, timedTimers, toArt };
+export { POST_BYTES, S, SHOW_PX, artBox, breaker, carryGeo, carryOf, cineRefresh, depStats, display, dry, editedHere, entryLog, freeAtlases, gen, hydrate, inflight, integrity, lookOf, markEdited, maybeBlast, netAbort, netStart, now, objectsIn, onScreen, paramsChanged, prioritise, recs, reshow, scheduleBake, scheduleComposite, scheduleSettleRedraw, shownKey, shownRecs, simplify, status, strokes, timedTimers, toArt };
