@@ -22,7 +22,7 @@ import * as DestMod from "../destruction/destruction.mjs";
 import { interactApi, registerInteract } from "./interact.mjs";
 import { boardApi, registerBoard, flashToken } from "./board.mjs";
 import { methodOf, byHandOf } from "./room.mjs";
-import { saveGate } from "../own-write.mjs";
+import { saveGate, tagged, fromHere, KEY as PAGE_KEY } from "../own-write.mjs";
 import { esc } from "../util/html.mjs";
 import { isActiveGM } from "../util/writer.mjs";
 import { del, addDeletion, touched } from "../flag-diff.mjs";
@@ -997,9 +997,17 @@ export function registerZones() {
   Hooks.on("deleteToken", (doc, _o, userId) => { if ( S && doc.parent === canvas.scene ) dropToken(doc, userId); });
   Hooks.on("drawToken", (t) => altBadge(t));
   Hooks.on("refreshToken", (t) => { if ( t._mmAlt || altOf(t.document) !== "ground" ) altBadge(t); });
-  // a token that walks out of its building leaves its floor behind (the client that moved it clears the flag)
-  Hooks.on("updateToken", (doc, changed, _o, userId) => {
-    if ( userId !== game.user.id || !("x" in changed || "y" in changed) || !doc.getFlag(MODULE_ID, "floor") || !Z || !doc.object ) return;
+  // a token that walks out of its building leaves its floor behind (the PAGE that moved it clears the flag). Cleanup MM-10: told by this
+  // page's tag, not by the user id: the same user on a second tab or device has the same id, and every such page cleared it (one write
+  // each). The move is tagged where it is made (preUpdateToken runs only on the page that sends it; Foundry sends the hook's options on
+  // with the update, client-backend.mjs "Hooks may have changed options"); a move sent without that hook (noHook) carries no tag and
+  // keeps the old rule, by user.
+  Hooks.on("preUpdateToken", (doc, changed, options) => {
+    if ( ("x" in changed || "y" in changed) && doc.getFlag(MODULE_ID, "floor") && !(PAGE_KEY in options) ) Object.assign(options, tagged());
+  });
+  Hooks.on("updateToken", (doc, changed, o, userId) => {
+    const mine = PAGE_KEY in (o ?? {}) ? fromHere(o) : userId === game.user.id;
+    if ( !mine || !("x" in changed || "y" in changed) || !doc.getFlag(MODULE_ID, "floor") || !Z || !doc.object ) return;
     if ( !floorOf(doc.object) ) doc.unsetFlag(MODULE_ID, "floor");
   });
   Hooks.on("moinenMapsZones", (kind) => { if ( kind !== "section" ) altBadges(); });

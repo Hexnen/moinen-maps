@@ -1,5 +1,8 @@
 import { MODULE_ID } from "../config.mjs";
 import { put, del, addDeletion, touched } from "../flag-diff.mjs";
+// (cleanup MM-8: every scene write of this file carries this page's tag, like the layers' saves; the record's own reader, onUpdateScene,
+// does not look at it: the tag only makes the write known as this page's to whoever asks: page.isOwn, the library trace)
+import { tagged } from "../own-write.mjs";
 import * as Cin from "./cinematic-core.mjs";
 
 /**
@@ -93,7 +96,7 @@ export function reset({ leaving = true } = {}) {
   // picked up again after canvasReady (consider "loaded")
   const r = run;
   if ( leaving && r && !r.ended && gm() && canvas.scene && owner(r.show) && !heirOf(r.show) ) {
-    try { settleIds(new Set(r.show.snap.ids)); canvas.scene.update(del(`flags.${MODULE_ID}.${FLAG}.${r.show.by}`)).catch(() => {}); }
+    try { settleIds(new Set(r.show.snap.ids)); canvas.scene.update(del(`flags.${MODULE_ID}.${FLAG}.${r.show.by}`), tagged()).catch(() => {}); }
     catch ( err ) { console.warn(`${MODULE_ID} | cinematic: settle on leaving`, err); }
   }
   stopRun(false);
@@ -149,7 +152,7 @@ function settleIfOver(map, now) {
   settleIds(ids);
   const upd = {};
   for ( const [uid] of over ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${uid}`);
-  canvas.scene.update(upd).catch(() => {});
+  canvas.scene.update(upd, tagged()).catch(() => {});
 }
 
 /** Strokes of `ids` still p or y become d (GM), saved. */
@@ -174,7 +177,7 @@ export async function action() {
   if ( showing() || Cin.pickShow(flagOf(), sharedNow()) || !canvas.scene ) return null;   // BUGFIX4: another GM's Action landed meanwhile
   const users = fx().userPresets?.() ?? {};
   const show = Cin.makeShow({ id: foundry.utils.randomID(8), by: game.user.id, at: sharedNow(), objs: st.objects, c: st.params.cinematic, users });
-  await canvas.scene.update(put({}, `flags.${MODULE_ID}.${FLAG}.${game.user.id}`, canvas.scene.flags?.[MODULE_ID]?.[FLAG]?.[game.user.id], show));
+  await canvas.scene.update(put({}, `flags.${MODULE_ID}.${FLAG}.${game.user.id}`, canvas.scene.flags?.[MODULE_ID]?.[FLAG]?.[game.user.id], show), tagged());
   consider("action");
   return show;
 }
@@ -189,7 +192,7 @@ export async function skip() {
   for ( const id of ids ) revealed.add(id);
   scheduled.clear();
   const n = settleIds(ids);
-  if ( map && canvas.scene ) { const upd = {}; for ( const uid of Object.keys(map) ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${uid}`); await canvas.scene.update(upd, { [SKIP_OPT]: true }).catch(() => {}); }
+  if ( map && canvas.scene ) { const upd = {}; for ( const uid of Object.keys(map) ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${uid}`); await canvas.scene.update(upd, tagged({ [SKIP_OPT]: true })).catch(() => {}); }
   host.refresh("skip");
   return n;
 }
@@ -342,7 +345,7 @@ function stopRun(clean = true, only = null) {
          show's effects after it */
       const upd = del(`flags.${MODULE_ID}.${FLAG}.${r.show.by}`);
       for ( const [uid, s] of Object.entries(flagOf() ?? {}) ) if ( uid !== r.show.by && s?.snap?.ids?.some?.((id) => set.has(id)) ) addDeletion(upd, `flags.${MODULE_ID}.${FLAG}.${uid}`);
-      canvas.scene.update(upd).catch(() => {});
+      canvas.scene.update(upd, tagged()).catch(() => {});
     }
   } else { try { fx().end(); } catch { /* torn down */ } }
   host.tell("cin");

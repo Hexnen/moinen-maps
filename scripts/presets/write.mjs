@@ -10,6 +10,7 @@ import { mapPixels } from "../destruction/source.mjs";
 import { wetOf } from "./gun-fx.mjs";
 import { T } from "../util/i18n.mjs";
 import { del, addDeletion } from "../flag-diff.mjs";
+import { tagged } from "../own-write.mjs";
 
 /**
  * DESTRUCTION PRESETS, the GM's writer (P1 / P6 of dev/presets-design.md): one firing = the plan of core.mjs written into the layers
@@ -188,7 +189,7 @@ export async function redo(scene = canvas.scene) {
 /** Settle a firing (GM): its record goes now - what it put down stays and plays out by itself; its cues and accents still to come are dropped (every client: "gone"). */
 export async function settle(fid, scene = canvas.scene) {
   if ( !game.user.isGM || !scene?.flags?.[MODULE_ID]?.[FLAG]?.[fid] ) return false;
-  await scene.update(del(`flags.${MODULE_ID}.${FLAG}.${fid}`));
+  await scene.update(del(`flags.${MODULE_ID}.${FLAG}.${fid}`), tagged());   // (tagged: cleanup MM-8)
   return true;
 }
 
@@ -203,6 +204,8 @@ export async function clearFires(scene = canvas.scene) {
   const timed = R.burning(recs, F[FModel.STROKES], now).filter((s) => s.o !== null);
   const upd = fireOut({ put: timed.filter((s) => !(s.q > now)).map((s) => s.id), drop: timed.filter((s) => s.q > now).map((s) => s.id) }, now);
   if ( !Object.keys(upd).length ) return 0;
+  // NOT tagged (cleanup MM-8, on purpose): this writes the fire layer's strokes behind its back; the fire layer's save gate would take a
+  // write tagged with this page for its own echo and not read the scene, so its local state would keep the fires burning here
   await scene.update(upd);
   return timed.length;
 }

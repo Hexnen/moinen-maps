@@ -17,6 +17,7 @@ import { dotsCfg, paintDots, dotsFieldsHtml, readDotsValues, wireDotsFields } fr
 import { lightsSync, lightsCfg, lightFieldsHtml, readLightValues, wireLightFields, previewWhileOpen } from "./lights.mjs";
 import { trackMarkers } from "./workspace/markers.mjs";
 import { listOf, updateFor } from "./districts-store.mjs";
+import { tagged } from "./own-write.mjs";
 import { labelCfg, ensureFont, buildLabel, labelFieldsHtml, readLabelValues, wireFontPreview, fg, fgGroup, fitDialog, liveBarHtml, wireLiveBar, frameThrottle } from "./labels.mjs";
 import { escapeHTML as esc } from "./util/html.mjs";
 import { T } from "./util/i18n.mjs";
@@ -326,7 +327,9 @@ const save = async (list) => {
   const upd = updateFor(scene.flags?.[MODULE_ID], list, bases.get(list) ?? null, `flags.${MODULE_ID}`, mine);
   pendingList = list; sync(true);
   try {
-    const r = Object.keys(upd).length ? await scene.update(upd) : null;
+    // (tagged with this page, cleanup MM-8; pendingList above already does what a save gate would: it keeps this page's list shown while
+    // the save is on its way and reads the scene once it is back; no echo test needed)
+    const r = Object.keys(upd).length ? await scene.update(upd, tagged()) : null;
     bases.set(list, foundry.utils.deepClone(list));
     // (against the scene this save went to, as it stands now: the canvas may have moved to another scene meanwhile, and another GM's
     // districts saved in between are on it - pruning the viewed scene by this list would drop that scene's / that GM's GM-only attributes)

@@ -22,6 +22,7 @@ import { fightSpot, listSpot } from "./orbit-dock.mjs";
 import { esc } from "../util/html.mjs";
 import { t } from "../util/i18n.mjs";
 import { confirmWriter, isActiveGM, onBecomeWriter } from "../util/writer.mjs";
+import { tagged } from "../own-write.mjs";
 
 const ART = 6;            // scene pixels per art pixel
 const GRID = 100, COLS = 30, ROWS = 18;
@@ -89,7 +90,7 @@ export async function regenerate(seed = Math.floor(Math.random() * 2 ** 31)) {
   if ( !scene || !game.user.isGM ) return null;
   const src = await makeBackground(seed);
   // the flag first: the canvas redrawn for the new picture already finds the new planet (the live clouds paint that planet)
-  await scene.update(put({}, `flags.${MODULE_ID}.orbit`, scene.flags?.[MODULE_ID]?.orbit, { seed, v: 2, layout: layoutOf.get(seed) ?? null }));
+  await scene.update(put({}, `flags.${MODULE_ID}.orbit`, scene.flags?.[MODULE_ID]?.orbit, { seed, v: 2, layout: layoutOf.get(seed) ?? null }), tagged());   // (tagged: cleanup MM-8)
   await setBackground(scene, src);
   return src;
 }
