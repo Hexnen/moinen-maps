@@ -19,6 +19,8 @@ import { ClockPool } from "./clock-pool.mjs";
 import { ErodeGPU, MAX_STAGES } from "./erode-gpu.mjs";
 import { dropTime, DROP_MS } from "./timed-core.mjs";
 import { sfxBus } from "../sfx/bus.mjs";
+import { dentOf, rasterDent, OPEN } from "./depth-shape.mjs";
+import { K } from "./model.mjs";
 
 /** Entering areas draw their pieces as one batched geometry each (piece-batch.mjs); `CONFIG.moinenMaps.noBatchRender = true`: sprites (A/B). */
 const batchOn = () => !globalThis.CONFIG?.moinenMaps?.noBatchRender;
@@ -292,6 +294,7 @@ export class DestructionDisplay {
         // a shell's pixels came: the area itself takes its place at once (no entry, no fade: the same pixels)
         const full = this.build(r, rgba, w, meta);
         full.reused = true; full.info.water = g.info.water;
+        if ( full.dent ) this.onDent?.(full);   // (its drawn outline is known now: a depth reader patches it again)
         if ( full.made < full.pieces.length ) this.materialize(full, Infinity);
         // (an entry waiting for these pixels, or queued by a Detonate, goes on with the area that replaces the shell)
         for ( const M of [this.pending, this.enterQueue] ) if ( M?.has(g) ) { const v = M.get(g); M.delete(g); M.set(full, v); }
@@ -410,6 +413,7 @@ export class DestructionDisplay {
     const w = this.pending?.get(g), entering = !!w && (w.opts.start ?? 0) <= performance.now() + 100 && !g.info.light;
     const full = this.build(r, null, 0, meta, { pk: { W: x.W, H: x.H, pos: x.pos }, buf: x.data, entering });
     full.reused = true; full.info.water = g.info.water;
+    if ( full.dent ) this.onDent?.(full);   // (its drawn outline is known now: a depth reader patches it again)
     if ( !entering && full.made < full.pieces.length ) this.materialize(full, Infinity);
     for ( const M of [this.pending, this.enterQueue] ) if ( M?.has(g) ) { const v = M.get(g); M.delete(g); M.set(full, v); }
     for ( const w of this.pending?.values() ?? [] ) if ( w.opts.under?.includes(g) ) w.opts.under = w.opts.under.map((u) => (u === g ? full : u));
@@ -477,8 +481,12 @@ export class DestructionDisplay {
     cont.cullArea = cull;
     // the cover (this object's own pixels) as a frame of the same atlas: the mask of its map patch
     const coverFrame = r.cover >= 0 ? { tex: frame(coverIdx), x: meta[r.cover + 5], y: meta[r.cover + 6] } : null;
+    // its dent for a depth reader (depth-shape.mjs: its cover and the plates that stay at the surface), read now while its pixels are here
+    const dent = r.cover >= 0 && OPEN.includes(info.type) ? dentOf(info.type, buf, pk.W,
+      { sx: pk.pos[coverIdx].x, sy: pk.pos[coverIdx].y, w: rects[coverIdx].w, h: rects[coverIdx].h, x: coverFrame.x, y: coverFrame.y },
+      pieces.map((p, k) => ({ sx: pk.pos[k + 1].x, sy: pk.pos[k + 1].y, w: p.w, h: p.h, x: meta[r.pieces[k] + 5], y: meta[r.pieces[k] + 6], chip: p.chip, z0: p.z0 }))) : null;
     const g = { hash: r.hash, tex, info, cont, baseCont, shardCont, baseSpr, baseTex: baseSpr.texture, pieces, made: 0, frame, coverFrame, patch: null, anim: null, fade: null, next: 0,
-      atlas: { pos: pk.pos, W: pk.W, H: pk.H, sizes: rects.map((q) => [q.w, q.h]) } };   // (its layout: restoreAtlas)
+      dent, atlas: { pos: pk.pos, W: pk.W, H: pk.H, sizes: rects.map((q) => [q.w, q.h]) } };   // (its layout: restoreAtlas)
     if ( lightIdx >= 0 ) Cause.addLight(this, g, frame(lightIdx), meta[r.light + 5], meta[r.light + 6]);
     // its debris: chunk variants cut from its plates (the map under it) and its base, and the few that stay at rest by its rim
     // (sprites at the end of its shard container: part of its settled look, the same on every client)
@@ -1768,6 +1776,38 @@ export class DestructionDisplay {
     for ( const g of this.order ) { const s = g.anim?.start ?? g.fade?.start ?? 0; if ( s > t ) t = s; }
     for ( const M of [this.pending, this.enterQueue] ) for ( const w of M?.values() ?? [] ) { const s = w.opts?.start ?? w.start ?? 0; if ( s > t ) t = s; }
     return t;
+  }
+
+  /**
+   * The dent raster of art px rect `r` {x0, y0, x1, y1} (x1 / y1 exclusive; depth-shape.mjs rasterDent): the shown areas and the
+   * erase strokes in creation order. What fades out is gone; an area whose entry starts more than `soon` ms from now is not in it
+   * yet (its crater opens with its entry). `objects`: the strokes as destruction.mjs objectsIn gives them. Read-only.
+   */
+  depthShape(r, objects, soon = 100) {
+    const now = performance.now();
+    const later = (g) => { for ( const M of [this.pending, this.enterQueue] ) { const w = M?.get(g); if ( w && (w.opts?.start ?? w.start ?? 0) > now + soon ) return true; } return false; };
+    const meets = (q) => !!q && q.x0 < r.x1 && q.x1 > r.x0 && q.y0 < r.y1 && q.y1 > r.y0;
+    const list = [];
+    [...this.order, ...this.erasers.values()].map((g, k) => ({ g, k })).sort((a, b) => (a.g.objIndex - b.g.objIndex) || (a.k - b.k)).forEach(({ g }) => {
+      if ( g.dead || !meets(g.info?.rect) ) return;
+      if ( g.erase ) { if ( g.data ) list.push({ erase: { x: g.info.rect.x0, y: g.info.rect.y0, w: g.w, h: g.h, data: g.data } }); return; }
+      if ( !later(g) ) list.push({ dent: g.dent ?? null, type: g.info.type, obj: objects?.[g.objIndex] ?? null });
+    });
+    return rasterDent(r, list);
+  }
+
+  /**
+   * How far (art px) a shown area's drawn outline reaches beyond its stroke's painted cells, at most, since this display was made
+   * (a removed area counts too: its dent must be given back as far out). `objects` as for depthShape.
+   */
+  depthReach(objects) {
+    for ( const g of this.order ) {
+      if ( g.dentOver !== undefined || !g.dent ) continue;
+      const o = objects?.[g.objIndex], d = g.dent; if ( !o ) continue;
+      g.dentOver = Math.max(0, o.x0 * K - d.x, o.y0 * K - d.y, d.x + d.w - (o.x0 + o.w) * K, d.y + d.h - (o.y0 + o.h) * K);
+      if ( g.dentOver > (this.dentReach ?? 0) ) this.dentReach = g.dentOver;
+    }
+    return this.dentReach ?? 0;
   }
 
   /** Is the live layer sampled by the one sampler (edge mode and the plugin installed)? */

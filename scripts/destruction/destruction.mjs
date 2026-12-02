@@ -903,6 +903,7 @@ function showRecs(want, objs, taken, mask, first, soft = false, allow = null) {
   display.onGone ??= () => tell("gone");
   display.dropsOut ??= (id) => presetSeen.has(id);      // (a preset's stroke that goes - an undone firing - dissolves out pixel by pixel)        // (an area finished fading out: the flooded holes that were kept for its water are let go)
   display.pixelSource ??= pixelSource;
+  display.onDent ??= dentKnown;
   display.setIdle(S.params.idle, S.params.fxWho); display.setLook(lookOf(S.params));
   // the areas already on screen need no pixels (the display keeps them by hash; a shell's pixels replace it)
   const tA = performance.now();
@@ -1570,7 +1571,13 @@ function cineRefresh() {
  * - bounds(view?): scene px rect holding everything `objs` draws (of the areas meeting the scene px rect `view`), or null;
  * - entering(): an entry is playing or waiting to (its effects are in `fx`);
  * - holes(): the mask on screen { mask (bytes as model.mjs), mw, mh, mpx, ox, oy (scene px of cell 0), rev, start (performance.now
- *   ms of the latest entry start, 0: none) }, or null. Changes are told by Hooks "moinenMapsDepthLink" ("shown").
+ *   ms of the latest entry start, 0: none), reach (scene px: how far a drawn outline reaches beyond its painted cells, at most) },
+ *   or null. Changes are told by Hooks "moinenMapsDepthLink" ("shown").
+ * - shape(rect): the damage AS DRAWN over the scene px rect `rect` (depth-shape.mjs): { data (one byte per art px: the mask byte of
+ *   the ground-opening damage there - its torn outline, not the brush cells - plus PLATE 32: a plate that stays at the surface over
+ *   it, LIP 64: a heaved plate of a crater's lip), x, y, w, h (art px), ap (scene px per art px), ox, oy (scene px of art px 0) }, or
+ *   null. Read from what the bake made (the areas' covers and pieces), nothing recomputed. When an area's outline becomes known
+ *   later (a composite shell got its pixels) Hooks "moinenMapsDepthLink" ("shaped", scene px rect) is told.
  */
 const depthLink = Object.freeze({
   v: 1,
@@ -1580,9 +1587,21 @@ const depthLink = Object.freeze({
   holes: () => {
     if ( !S || !shownMask || shownMask.length !== S.mw * S.mh ) return null;
     const o = origin();
-    return { mask: shownMask, mw: S.mw, mh: S.mh, mpx: S.mpx, ox: o.x, oy: o.y, rev: shownRev, start: display?.entryStart() ?? 0 };
+    return { mask: shownMask, mw: S.mw, mh: S.mh, mpx: S.mpx, ox: o.x, oy: o.y, rev: shownRev, start: display?.entryStart() ?? 0,
+      reach: (display?.depthReach(objectsIn()) ?? 0) * S.ap };
+  },
+  shape: (rect) => {
+    if ( !S || !display || !(rect?.w > 0 && rect?.h > 0) ) return null;
+    const o = origin(), ap = S.ap;
+    const x0 = Math.floor((rect.x - o.x) / ap), y0 = Math.floor((rect.y - o.y) / ap), x1 = Math.ceil((rect.x + rect.w - o.x) / ap), y1 = Math.ceil((rect.y + rect.h - o.y) / ap);
+    return { data: display.depthShape({ x0, y0, x1, y1 }, objectsIn()), x: x0, y: y0, w: x1 - x0, h: y1 - y0, ap, ox: o.x, oy: o.y };
   }
 });
+/** An area's drawn outline became known after it was shown (display.onDent): the depth reader patches its rect again. */
+function dentKnown(g) {
+  const r = g.info?.rect, ap = display?.ap ?? 1, o = display?.origin ?? { x: 0, y: 0 };
+  if ( r ) Hooks.callAll("moinenMapsDepthLink", "shaped", { x: o.x + r.x0 * ap, y: o.y + r.y0 * ap, w: (r.x1 - r.x0) * ap, h: (r.y1 - r.y0) * ap });
+}
 
 export const destructionApi = {
   depthLink,
