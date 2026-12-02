@@ -101,6 +101,8 @@ export function myMode() {
 }
 /** A mode that plays take-overs on this client (the full one, or the recording camera's). */
 export const playsTakes = (m = myMode()) => m === "full" || m === "camera";
+/** The take-over caption's skip hint: none on the recording camera (nobody sits at that screen to press Esc or click). */
+const cutHint = () => (isCamera() ? "" : T("Dir.cutHint"));
 /** The look of the take-overs: a cinematic preset (shipped or the GM's own) resolved to values. */
 function lookValues() {
   const users = Object.fromEntries(Object.entries(setting("cinUserPresets") ?? {}).map(([id, u]) => [id, u?.values ?? {}]));
@@ -630,7 +632,7 @@ function playTake(shot, ctx, late = 0, sg = null) {
         if ( cur !== c || c.done ) return;
         if ( shot.impact >= 0 && res?.impact !== false ) { c.hit = false; hit(); }
         // (`quiet`: another module announces the result on this client - Invincible Plus Ultra's splash and card: the setup line stays)
-        if ( dr.captions && shot.after && !res?.quiet ) { c.cap?.out(260); c.cap = Ov.caption({ ...captionText(shot, shot.after), lb: Screen.debug?.()?.bars ? look.lbHeight : 0, hint: T("Dir.cutHint") }); }
+        if ( dr.captions && shot.after && !res?.quiet ) { c.cap?.out(260); c.cap = Ov.caption({ ...captionText(shot, shot.after), lb: Screen.debug?.()?.bars ? look.lbHeight : 0, hint: cutHint() }); }
         c.minEnd = performance.now() + CUE_AFTER;
         c.timers.push(setTimeout(() => { if ( cur === c && !c.done && performance.now() - c.t0 < plannedEnd ) endTake("done"); }, CUE_AFTER));
       };
@@ -649,7 +651,7 @@ function playTake(shot, ctx, late = 0, sg = null) {
     let setup = null, due = false;
     Ov.later(() => {
       if ( cur !== c || c.done || c.cap ) return;                                                // (the cue landed first: its result is up)
-      setup = c.cap = Ov.caption({ ...t0cap, lb, hint: T("Dir.cutHint"), hold: true });
+      setup = c.cap = Ov.caption({ ...t0cap, lb, hint: cutHint(), hold: true });
       if ( due ) setup.reveal();
     });
     at(Math.round(shot.lead * 0.45), () => { due = true; if ( setup && c.cap === setup ) setup.reveal(); });
