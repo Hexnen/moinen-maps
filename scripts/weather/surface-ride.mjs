@@ -41,6 +41,15 @@ export function parallaxSurface() {
 /** The uniforms the variants read (also set on the plain programs' uniform objects, where they are unused). */
 export const surfUniforms = () => ({ uSDepth: PIXI.Texture.WHITE, uSMap: new Float32Array([0, 0, 1, 1]), uSLean: new Float32Array(4), uSH: new Float32Array(4), uSZoom: 1 });
 
+/** The surface uniforms (SURF_GLSL) of uniforms object `u` from the parallax's gpu() `g` this frame (art px `ap`, grid px `grid`). */
+export function setSurfUniforms(u, g, ap, grid) {
+  u.uSDepth = g.depth;
+  u.uSMap[0] = g.map[0]; u.uSMap[1] = g.map[1]; u.uSMap[2] = 1 / Math.max(1e-6, g.map[2]); u.uSMap[3] = 1 / Math.max(1e-6, g.map[3]);
+  u.uSLean[0] = g.cx; u.uSLean[1] = g.cy; u.uSLean[2] = g.kz; u.uSLean[3] = g.cap;
+  u.uSH[0] = g.ground; u.uSH[1] = g.lo; u.uSH[2] = g.hMax; u.uSH[3] = g.perSquare * ap / grid;
+  u.uSZoom = Math.abs(canvas.stage.scale.x) || 1;
+}
+
 /**
  * One display's ride. `meshes()` = the meshes that may ride ([mesh, "rain" | "part"]). Returns { stop(), status() } or null when
  * the parallax module offers nothing.
@@ -84,16 +93,7 @@ export function createSurfaceRide(meshes, { grid, ap }) {
     warm();
     if ( !linked() ) { use(false); return; }
     st.ready = true;
-    const zoom = Math.abs(canvas.stage.scale.x) || 1, hpa = g.perSquare * ap() / grid();
-    for ( const [m] of meshes() ) {
-      if ( !m || m.destroyed ) continue;
-      const u = m.shader.uniforms;
-      u.uSDepth = g.depth;
-      u.uSMap[0] = g.map[0]; u.uSMap[1] = g.map[1]; u.uSMap[2] = 1 / Math.max(1e-6, g.map[2]); u.uSMap[3] = 1 / Math.max(1e-6, g.map[3]);
-      u.uSLean[0] = g.cx; u.uSLean[1] = g.cy; u.uSLean[2] = g.kz; u.uSLean[3] = g.cap;
-      u.uSH[0] = g.ground; u.uSH[1] = g.lo; u.uSH[2] = g.hMax; u.uSH[3] = hpa;
-      u.uSZoom = zoom;
-    }
+    for ( const [m] of meshes() ) if ( m && !m.destroyed ) setSurfUniforms(m.shader.uniforms, g, ap(), grid());
     use(true);
     st.frames++; st.ms += performance.now() - t0;
   });

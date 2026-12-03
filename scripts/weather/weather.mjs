@@ -19,6 +19,7 @@ import { arrivalPrograms } from "../arrival.mjs";
 import { CloudDisplay, cloudPrograms } from "./clouds.mjs";
 import { groundShown, groundStatus, blendModePm } from "./ground-layer.mjs";
 import { parallaxSurface, surfacePrograms } from "./surface-ride.mjs";
+import { PUDDLE_MODES, puddlePrograms } from "./puddles.mjs";
 import * as SM from "./storm-model.mjs";
 import { StormDisplay, stormPrograms } from "./storm.mjs";
 import { LOOK_KEY, LOOKS, DEFAULT_LOOK, cleanLook } from "./lens-look.mjs";
@@ -68,6 +69,11 @@ export function lensCap() {
   const s = setting("weatherLens", "3"); if ( s === "off" || perfMode() === "low" || reducedMotion() ) return 0;
   return Math.max(1, Math.min(3, Number(s) || 3));
 }
+/** What this client draws on the puddles (puddles.mjs): its setting, Performance Low caps it at "simple" (no depth march). */
+export function puddleMode() {
+  const s = setting("weatherPuddles", "full"), m = PUDDLE_MODES.includes(s) ? s : "full";
+  return m === "full" && perfMode() === "low" ? "simple" : m;
+}
 /** DROPS: the table's look of the lens (world, the GM's: every seat draws the same; lens-look.mjs). */
 export const lensLook = () => cleanLook(setting(LOOK_KEY, DEFAULT_LOOK));
 const shown = () => P.on && (P.who !== "gm" || game.user.isGM) && detailCap() > 0;
@@ -80,7 +86,7 @@ function clientState(now = sharedNow()) {
   const st = M.resolve(P, now), fx = M.capFx(st.fx, detailCap());
   const pm = perfMode(), still = reducedMotion();
   const perf = (pm === "low" ? 0.3 : pm === "medium" ? 0.6 : 1) * (still ? 0.5 : 1);
-  return { ...st, fx, perf, noNear: pm !== "high", sheen: pm !== "low", puddles: P.ground.puddles, view: viewOf(), seed: P.seed, lensCap: lensCap() };
+  return { ...st, fx, perf, noNear: pm !== "high", sheen: pm !== "low", puddles: P.ground.puddles, reflect: P.ground.puddles ? puddleMode() : "off", view: viewOf(), seed: P.seed, lensCap: lensCap() };
 }
 
 /* ---------------------------------------------------------------- load / follow */
@@ -126,6 +132,7 @@ let warmJob = 0;
 async function programsOf(p, { surface = false } = {}) {
   if ( !(p.on && (p.who !== "gm" || game.user.isGM) && detailCap() > 0) ) return [];
   const list = [...displayPrograms(), ...cloudPrograms(), ...tornadoPrograms()];
+  if ( p.ground?.puddles !== false && puddleMode() !== "off" ) list.push(...puddlePrograms());
   // (the falling weather's variants that ride a leaning map, where moinens-map-parallax offers its surface: with the scene's arrival
   // only; a weather started on a shown scene links them later, alone (surface-ride.mjs): their translation on top of this burst held
   // the GPU process ~0.5 s and with it the page's next synchronous GL call, 2026-12-03 on D3D11)
@@ -644,7 +651,7 @@ export const weatherApi = {
   status: () => ({ on: P.on, who: P.who, shown: shown(), display: !!display, ticking: !!display?.ticking, lens: !!lens, detail: detailCap(), lensCap: lensCap(),
     info: !!info, shelter: !!shelter, ...(display?.stats ?? {}), lensStats: lens?.stats ?? null, tornado: tornado ? { ...tornado.stats } : null, steam: steam ? { ...steam.stats } : null, clouds: clouds ? { ...clouds.stats, on: clouds.ticking } : null,
     storm: storm ? { ...storm.stats } : null, fireWet: fireWetNow(), state: lastState,
-    surface: display?.ride?.status() ?? null, groundLayer: groundStatus() }),
+    surface: display?.ride?.status() ?? null, groundLayer: groundStatus(), puddles: display?.puddles?.status() ?? null }),
   /** The cloud layer: { level 0 (off) .. 3.35 (a float strength), mode "sky" | "shadows", rays true | false }, { over ms } (GM). Returns { level (the target strength), mode, rays, ... }. */
   clouds({ level, mode, rays } = {}, { over = M.DEFAULT_DUR } = {}) {
     if ( mode !== undefined || rays !== undefined ) setCloudLook({ mode, rays });
@@ -678,6 +685,9 @@ export function registerWeatherSettings() {
     onChange: () => { dropSettings(); refresh(); prewarm(); tell("client"); LookUI.follow(); } });
   game.settings.registerMenu(MODULE_ID, "weatherLensTable", { name: "MOINENMAPS.Weather.look.menu", label: "MOINENMAPS.Weather.look.open", hint: "MOINENMAPS.Weather.look.menuHint",
     icon: "fa-solid fa-droplet", type: LookUI.menuClass(), restricted: false });
+  // the puddles' reflections, rain rings and light glints on this client (puddles.mjs): off / simple (no depth) / full
+  game.settings.register(MODULE_ID, "weatherPuddles", { name: "MOINENMAPS.Weather.set.puddles", hint: "MOINENMAPS.Weather.set.puddlesHint", scope: "client", config: true, type: String, default: "full",
+    choices: { off: "MOINENMAPS.Weather.set.puddlesOff", simple: "MOINENMAPS.Weather.set.puddlesSimple", full: "MOINENMAPS.Weather.set.puddlesFull" }, onChange: () => { dropSettings(); refresh(); prewarm(); tell("client"); } });
   // the GM's last transition time (s) in the bar
   game.settings.register(MODULE_ID, "weatherOver", { scope: "client", config: false, type: Number, default: 20 });
 }

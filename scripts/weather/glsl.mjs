@@ -147,6 +147,15 @@ float openS(vec2 c, bool roofs) {
   return smoothstep(0.0, 1.0, o);
 }
 float waterS(vec4 i) { return sst(i.b - i.r - 0.04, 0.02) * sst(0.36 - lumOf(i.rgb), 0.02); }
+// THE PUDDLES (the ground draws them, the puddle pass reflects in them: puddle-glsl.mjs): the field, where the ground can hold one
+// (flat, bright, not water), the field's threshold at puddle level p and wetness W; a puddle = el x sst(field - thr, 0.025)
+float puddleField(vec2 c) {
+  vec2 p = c / 46.0;
+  float w = vnoise(p * 0.37 + 11.0, uSeed + 70);
+  return fbm3(p + 0.6 * vec2(w, -w), uSeed + 5);
+}
+float puddleEl(vec4 inf) { return sst(0.035 - inf.a * 0.25, 0.008) * sst(lumOf(inf.rgb) - 0.25, 0.02) * (1.0 - waterS(inf)); }
+float puddleThr(float p, float W) { return p + (1.0 - min(W, 1.0)) * 0.35; }
 `;
 
 /* ================================================================== GROUND (wet tint, puddles, sheen) */
@@ -198,12 +207,6 @@ vec3 snowRampF(float x) {
 vec4 tint(vec4 f, vec3 t, vec3 M) {
   float kt = min(1.0, min(t.r, min(t.g, t.b)));
   return vec4(f.rgb * t + (t - kt) * M * f.a, f.a * kt);
-}
-
-float puddleField(vec2 c) {
-  vec2 p = c / 46.0;
-  float w = vnoise(p * 0.37 + 11.0, uSeed + 70);
-  return fbm3(p + 0.6 * vec2(w, -w), uSeed + 5);
 }
 
 // the smooth fields once per evaluation point (scales of 6+ cells); gPd/gPdY: the puddle field and its slope down the screen
@@ -261,9 +264,8 @@ vec4 cellGround(vec2 c) {
     vec3 add = vec3(0.0, 0.012, 0.035) * W;
     float k = 1.0 - W * (1.0 - kf);
     if ( uPuddle < 1.3 && uHasInfo == 1 ) {
-      float thr = uPuddle + (1.0 - min(W, 1.0)) * 0.35;
-      float el = sst(0.035 - con, 0.008) * sst(lum - 0.25, 0.02) * (1.0 - water);
-      float pw = el * sst(gPd - thr, 0.025);
+      float thr = puddleThr(uPuddle, W);
+      float pw = puddleEl(inf) * sst(gPd - thr, 0.025);
       if ( pw > 0.0 ) {
         // the puddle: darker, a cool sheen; its upper rim (where the puddle begins going down the screen) catches the sky
         float rim = pw * (1.0 - sst(gPdY - thr, 0.025)) * smoothstep(0.25, 0.45, vnoise(c / 2.2, uSeed + 99));

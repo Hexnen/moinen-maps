@@ -14,6 +14,7 @@ const sets = {
   tornado: (await import("../scripts/weather/tornado.mjs")).tornadoPrograms(),
   display: (await import("../scripts/weather/display.mjs")).displayPrograms(),
   clouds: (await import("../scripts/weather/clouds.mjs")).cloudPrograms(),
+  puddles: (await import("../scripts/weather/puddles.mjs")).puddlePrograms(),   // (PUDDLES 2026-12-03: reflections, rings, glints)
   lens: await (async () => { const L = (await import("../scripts/weather/lens.mjs")).lensPrograms; return [...new Set([...L("pixel"), ...L("smooth")])]; })()   // (DROPS: both looks)
 };
 const T = Object.fromEntries(sets.tornado.map((p) => [p.name.replace("moinen-maps-tornado-", ""), p]));
@@ -36,7 +37,7 @@ assert.match(T["deck-deck"].fragmentSrc, /if \( false \) \{/);
 // 3. no constant arrays (ANGLE makes each one an indexable temp FXC fills per pixel) in any weather program
 for ( const [k, ps] of Object.entries(sets) ) for ( const p of ps ) assert.ok(!/const\s+(float|int|vec\d|ivec\d)\s+\w+\s*\[/.test(p.fragmentSrc), `${k} ${p.name}: no const arrays`);
 // 4. no program grows (GLSL length now + ~10%: above that, measure the link with dev/weather-link-run.mjs, then raise the cap or split)
-const CAP = { tornado: 27500, display: 23500, clouds: 7000, lens: 43500 };
+const CAP = { tornado: 27500, display: 23500, clouds: 7000, lens: 43500, puddles: 21500 };
 for ( const [k, ps] of Object.entries(sets) ) for ( const p of ps ) {
   assert.ok(p.fragmentSrc.length < CAP[k], `${k} ${p.name}: ${p.fragmentSrc.length} chars (cap ${CAP[k]}) - measure the link (dev/weather-link-run.mjs) or split it`);
 }

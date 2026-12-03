@@ -8,6 +8,7 @@ import { weatherQ } from "./guard.mjs";
 import { SPEED_SQ, dirVec, vortices } from "../wind.mjs";
 import { addToGround, leftGround } from "./ground-layer.mjs";
 import { createSurfaceRide, surfUniforms } from "./surface-ride.mjs";
+import { PuddlePass } from "./puddles.mjs";
 
 /**
  * Shows the WEATHER of the open scene: GPU-first passes in Foundry's primary group, every pixel a pure function of (art cell, shared
@@ -17,6 +18,8 @@ import { createSurfaceRide, surfUniforms } from "./surface-ride.mjs";
  *   the AIR and PARTS ride that map with their surface program variants while it leans, surface-ride.mjs)
  *   GROUND  sortLayer 252 (elevation 0): one quad over the scene (only visible fragments run), wet darkening of the map's own colours,
  *           puddles, sparse sheen glints. Above the destruction layer (247-249), districts (250, 251); below cars (255) and fire (256).
+ *   PUDDLES sortLayer 252 after the ground: reflections, rain rings and light glints on its puddles (puddles.mjs; the client's
+ *           setting weatherPuddles).
  *   SPLASH  sortLayer 253: the same instanced drops as the air pass, drawn where they LAND: splash crowns, ripples on water / puddles.
  *   AIR     sortLayer 995, elevation Infinity (as core weather): instanced 1-px streaks falling in the oblique view (lift), ending on
  *           their ground point; hidden under roofs by Foundry's depth mask (1 fetch), in Suppress Weather regions by the shelter mask.
@@ -177,6 +180,8 @@ export class WeatherDisplay {
       if ( m === this.ground || m === this.splash ) addToGround(m); else canvas.primary.addChild(m);
       this.meshes.push(m);
     }
+    // the puddles' reflections, rings and glints (right after the ground in the ground layer)
+    this.puddles = new PuddlePass(gg, { ...this.common(seed), uSky: new Float32Array(SKY) }, bm);
     // the falling weather on a leaning map (moinens-map-parallax, when it offers its surface)
     this.ride = createSurfaceRide(() => [[this.air, "rain"], ...Object.values(this.parts).map((m) => [m, "part"])], { grid: () => this.geo?.grid ?? 100, ap: () => this.geo?.ap ?? 1 });
     // the per-cell caches of the ground and the haze (cells.mjs)
@@ -191,6 +196,7 @@ export class WeatherDisplay {
     if ( !this.geo ) return;
     const c = this.common(this.seed);
     for ( const m of this.meshes ) Object.assign(m.shader.uniforms, c);
+    this.puddles?.setCommon(c);
     if ( this.haze && info?.avg ) this.haze.shader.uniforms.uAvg.set(info.avg);
     this.snowSorted = null; this.driftSorted = null; this.driftDir = null;
   }
@@ -206,7 +212,7 @@ export class WeatherDisplay {
   arm(want) {
     if ( want === this.ticking ) return;
     this.ticking = want;
-    if ( want ) canvas.app.ticker.add(this._tick); else { canvas.app.ticker.remove(this._tick); for ( const m of this.meshes ) m.visible = false; }
+    if ( want ) canvas.app.ticker.add(this._tick); else { canvas.app.ticker.remove(this._tick); for ( const m of this.meshes ) m.visible = false; this.puddles?.hide(); }
   }
 
   /** Uniforms from the state (not per frame). */
@@ -219,6 +225,7 @@ export class WeatherDisplay {
     const wd = dirVec(st.wind?.dir ?? 0), cps = g.grid / g.ap, speed = (st.wind?.str ?? 0) * SPEED_SQ * cps;
     const gu = this.ground.shader.uniforms;
     gu.uWet = wet; gu.uPuddle = puddle; gu.uSheen = G.sheen * (st.sheen === false ? 0 : 1);
+    this.puddles?.apply(st, gu, g, st.reflect ?? "off");
     for ( const m of [this.splash, this.air] ) {
       const u = m.shader.uniforms;
       u.uWindDir[0] = wd[0]; u.uWindDir[1] = wd[1]; u.uWindK[0] = speed; u.uWindK[1] = st.wind?.gust ?? 0.5;
@@ -416,6 +423,7 @@ export class WeatherDisplay {
     }
     if ( this.haze.visible ) { this.haze.shader.uniforms.uTime = T; this.haze.shader.uniforms.uK = fk; this.haze.shader.uniforms.uQ = gq; }   // (uQ: the sand's lit sides fade)
     if ( this.ground.visible ) this.groundCells.update(g, v);
+    this.puddles?.tick(T, v);
     if ( this.haze.visible ) this.hazeCells.update(g, v);
     this.vortex(n > 0 || partN > 0);
     this.stats.instances = n; this.stats.tiles = tiles; this.stats.parts = partN;
@@ -446,6 +454,7 @@ export class WeatherDisplay {
   destroyMeshes() {
     this.ride?.stop(); this.ride = null;
     this.groundCells?.destroy(); this.hazeCells?.destroy(); this.groundCells = this.hazeCells = null;
+    this.puddles?.destroy(); this.puddles = null;
     for ( const m of this.meshes ) { m.parent?.removeChild(m); m.destroy(); }
     this.meshes = [];
     leftGround();

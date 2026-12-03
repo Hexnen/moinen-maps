@@ -21,13 +21,29 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 
 // ---------------------------------------------------------------- PLAIN: the shader files vs the base commit, uPm aside
 const BASE = process.env.WXDEPTH_BASE ?? "733aa88";
+// PUDDLES (2026-12-03): the ground's puddle field and weight moved into the shared GLSL (the puddle pass reads the same puddles,
+// puddle-glsl.mjs); the same expressions, so the base with exactly these moves applied must equal the current file
+function puddleMoves(b) {
+  const field = "float puddleField(vec2 c) {\n  vec2 p = c / 46.0;\n  float w = vnoise(p * 0.37 + 11.0, uSeed + 70);\n  return fbm3(p + 0.6 * vec2(w, -w), uSeed + 5);\n}\n";
+  const cut = (s, a, by = "") => { assert.equal(s.split(a).length, 2, `puddle move anchor once: ${a.slice(0, 50)}`); return s.replace(a, () => by); };
+  const water = "float waterS(vec4 i) { return sst(i.b - i.r - 0.04, 0.02) * sst(0.36 - lumOf(i.rgb), 0.02); }\n";
+  b = cut(b, field + "\n");
+  b = cut(b, water, water
+    + "// THE PUDDLES (the ground draws them, the puddle pass reflects in them: puddle-glsl.mjs): the field, where the ground can hold one\n"
+    + "// (flat, bright, not water), the field's threshold at puddle level p and wetness W; a puddle = el x sst(field - thr, 0.025)\n" + field
+    + "float puddleEl(vec4 inf) { return sst(0.035 - inf.a * 0.25, 0.008) * sst(lumOf(inf.rgb) - 0.25, 0.02) * (1.0 - waterS(inf)); }\n"
+    + "float puddleThr(float p, float W) { return p + (1.0 - min(W, 1.0)) * 0.35; }\n");
+  return cut(b, "      float thr = uPuddle + (1.0 - min(W, 1.0)) * 0.35;\n      float el = sst(0.035 - con, 0.008) * sst(lum - 0.25, 0.02) * (1.0 - water);\n      float pw = el * sst(gPd - thr, 0.025);\n",
+    "      float thr = puddleThr(uPuddle, W);\n      float pw = puddleEl(inf) * sst(gPd - thr, 0.025);\n");
+}
 const strip = (s) => s.split("\n").filter((l) => !/uniform float uPm;/.test(l)).join("\n").replace(/uPm > 0\.5 \? [^:]+ : /g, "");
 for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs"] ) {
   let base = null;
   try { base = execFileSync("git", ["show", `${BASE}:scripts/weather/${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no git here */ }
   if ( base === null ) { console.log(`(PLAIN: no git base ${BASE}, ${f} not compared)`); continue; }
   const cur = fs.readFileSync(path.join(root, "scripts/weather", f), "utf8").replace(/\r\n/g, "\n");
-  eq(strip(cur), strip(base.replace(/\r\n/g, "\n")), `PLAIN ${f}: only the uPm switch differs from ${BASE}`);
+  const b0 = base.replace(/\r\n/g, "\n");
+  eq(strip(cur), strip(f === "glsl.mjs" ? puddleMoves(b0) : b0), `PLAIN ${f}: only the uPm switch (and the listed puddle moves) differ from ${BASE}`);
 }
 
 // ---------------------------------------------------------------- stub PIXI / canvas

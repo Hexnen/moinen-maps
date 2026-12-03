@@ -28,6 +28,7 @@ export function targets() {
     out.push(["ground", d.ground], ["splash", d.splash], ["air", d.air], ["haze", d.haze]);
     for ( const [k, m] of Object.entries(d.parts ?? {}) ) out.push([`part.${k}`, m]);
     if ( d.groundCells ) out.push(["ground.cells", d.groundCells, "draw"], ["haze.cells", d.hazeCells, "draw"]);
+    if ( d.puddles?.mesh ) out.push(["puddle", d.puddles.mesh], ["puddle.cells", d.puddles.cells, "draw"]);   // (PUDDLES: show / direct, cell pass)
   }
   if ( L?.slices ) {   // (the pass in bands, its two pre-passes)
     L.slices.forEach((m, i) => out.push([`lens.band${i}`, m]));
