@@ -990,6 +990,7 @@ export function registerZones() {
     const level = !!changed.flags?.[MODULE_ID];
     if ( level || "x" in changed || "y" in changed || "width" in changed || "height" in changed ) syncToken(doc, level && !("x" in changed || "y" in changed) ? "level" : "move", userId, _o?.mmMove ?? null);
   });
+  // hook-veto: tactical play cancels the raw move and asks (cost / level) first
   Hooks.on("preUpdateToken", onPreUpdateToken);
   Hooks.on("updateToken", (doc, changed, options, userId) => { if ( FREE.size && userId === game.user.id ) onFreePlaced(doc, options); });
   if ( typeof window?.addEventListener === "function" ) trackAlt();

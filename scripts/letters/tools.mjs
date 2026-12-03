@@ -277,7 +277,9 @@ function registerSettings() {
   game.settings.register(NS, "styles", { scope: "world", config: false, type: Object, default: {}, onChange: () => syncStyles() });
   /* a reset deletes a world setting's document: Foundry calls no onChange then */
   Hooks.on("deleteSetting", (doc) => { const k = doc?.key ?? ""; if ( k.startsWith(`${NS}.`) ) readPrefs(); });
+  // hook-veto: guardWrite refuses a player's write of a LETR world setting
   Hooks.on("preCreateSetting", guardWrite);
+  // hook-veto: the same guard for an update
   Hooks.on("preUpdateSetting", guardWrite);
   /* createSetting gets (doc, options, userId), updateSetting (doc, change, options, userId): the writer's id must reach adoptOld on both */
   Hooks.on("createSetting", (doc, options, userId) => adoptOld(doc, null, options, userId));

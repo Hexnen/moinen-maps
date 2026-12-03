@@ -1335,7 +1335,9 @@ export function registerSfx() {
   // (canvasTearDown cleared the old scene; at canvasReady the new scene's fire may already have shown its flames: kept)
   Hooks.on("canvasReady", () => { teardown(false); refresh(); });
   Hooks.on("canvasTearDown", () => teardown(true));
+  // hook-veto: guardWrite refuses a player's write of an sfx world setting
   Hooks.on("preCreateSetting", guardWrite);
+  // hook-veto: the same guard for an update
   Hooks.on("preUpdateSetting", guardWrite);
   Hooks.on("deleteSetting", onDeleted);
   Hooks.on("createSetting", (doc, options, userId) => onPairWritten(doc, userId));
