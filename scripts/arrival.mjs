@@ -99,6 +99,40 @@ function stagePrograms(root) {
   return [...out];
 }
 
+/**
+ * CORE FIRST (2026-12-03, stall-load on The Warehouse, cold page): the programs CORE's first frames draw with - the stage's SMAA
+ * passes (canvas.stage.filters, Foundry's performance mode: core makes the filter only after canvasInit), the blur passes, the
+ * smooth-graphics shader (PIXI.Graphics: the first Graphics baked or drawn) - were never in the early links: PIXI compiled them in
+ * those frames, during the load, behind this module's early links of the scene in the GPU process: the SMAA edge pass (a small
+ * program) waited 1011 ms, its weights pass 300 ms, the graphics shader 266 ms. Their links now start FIRST at canvasInit, before
+ * every other early link of the scene, and PIXI adopts them (gl-warm.mjs); the scene's own early links (the providers' lists here,
+ * load-warm.mjs) start once they are done or after CORE_FIRST_MS (started together they still met the SMAA pass's first use half
+ * linked: 0.6-1 s). The same programs, the same picture: only when they are linked moves.
+ */
+const CORE_SRC = /SMAA_|vBlurTexCoords/;
+const CORE_FIRST_MS = 1500;
+let coreLife = -1, coreP = Promise.resolve();
+function corePrograms() {
+  const r = canvas.app?.renderer, uid = r?.CONTEXT_UID, out = new Set();
+  const add = (p) => { if ( p && typeof p.vertexSrc === "string" && typeof p.fragmentSrc === "string" && !p.glPrograms?.[uid] ) out.add(p); };
+  // (PIXI keeps one Program per source, PIXI.Program.from: the stage's SMAA filter and the blur filters made theirs there. Core makes
+  // the stage's SMAA filter only after canvasInit, once the textures are loaded - with its default config: one made here makes the
+  // very same programs, the filter itself is dropped)
+  try { const F = foundry.canvas?.rendering?.filters?.SMAAFilter; if ( F && canvas.performance?.smaa ) new F().destroy?.(); } catch { /* compiled on first use */ }
+  for ( const p of Object.values(PIXI.utils?.ProgramCache ?? {}) ) if ( CORE_SRC.test(p?.fragmentSrc ?? "") ) add(p);
+  try { const g = new PIXI.Graphics(); add(g._resolveDirectShader?.(r)?.program); g.destroy(); } catch { /* compiled on first use */ }
+  return [...out];
+}
+/** The core programs of this scene load linked first (once per load): resolves when they are done, or after CORE_FIRST_MS. */
+export function coreFirst() {
+  if ( coreLife === life ) return coreP;
+  coreLife = life;
+  let run = null;
+  try { if ( canvas.app?.renderer?.gl ) run = startWarm(corePrograms(), life); } catch ( err ) { console.warn(`${MODULE_ID} | arrival core programs`, err); }
+  if ( last ) last.core = run ? "linking" : "none";
+  return coreP = run ? Promise.race([run, new Promise((res) => setTimeout(res, CORE_FIRST_MS))]) : Promise.resolve();
+}
+
 function startWarm(list, my) {
   if ( warmOff() || !list.length ) return null;
   return warmPrograms(list, () => my === life && !!canvas.app?.renderer).catch(() => {});
@@ -118,10 +152,13 @@ function onInit(c) {
   held = false; initT0 = performance.now();
   last = { scene: c.scene?.name ?? null, early: 0, walked: 0, skipped: 0, passSkipped: 0, holdMs: 0, why: "", leftLinking: 0, adopted0: adoptStats.n, adopted: 0, waited0: adoptStats.waited, waited: 0, loadMs: 0 };
   if ( warmOff() || !c.scene ) return;
-  // (the providers' lists: after this handler returns, so every layer's own canvasInit work has run; the load is long enough)
+  const core = coreFirst();
+  // (the providers' lists: after this handler returns, so every layer's own canvasInit work has run; the load is long enough; their
+  // links start once core's first-frame programs are linked)
   setTimeout(async () => {
     if ( my !== life || !canvas.app?.renderer?.gl ) return;
     const lists = await Promise.all(providers.map(async (fn) => { try { return (await fn(c.scene)) ?? []; } catch ( err ) { console.warn(`${MODULE_ID} | arrival programs`, err); return []; } }));
+    await core;
     if ( my !== life ) return;
     const list = lists.flat();
     last.early = list.length;

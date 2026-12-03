@@ -1,5 +1,6 @@
 import { MODULE_ID } from "./config.mjs";
 import { warmPrograms } from "./gl-warm.mjs";
+import { coreFirst } from "./arrival.mjs";
 import { installSharpBatch } from "./destruction/sharp-batch.mjs";
 import { maskedProgram } from "./destruction/masked-map.mjs";
 import { sharpTileProgram } from "./destruction/static-cache.mjs";
@@ -43,7 +44,9 @@ function warmProgramsFor(scene, my) {
   if ( !list.length ) return;
   const t0 = performance.now();
   // (live while this scene loads or shows: a program left half-warm is compiled by its first use, as before)
-  warmPrograms(list, () => my === job).then(() => { stats.programs += list.length; stats.warmMs += performance.now() - t0; }).catch(() => {});
+  // (after core's first-frame programs: arrival.mjs coreFirst)
+  coreFirst().then(() => (my === job ? warmPrograms(list, () => my === job) : null))
+    .then(() => { stats.programs += list.length; stats.warmMs += performance.now() - t0; }).catch(() => {});
 }
 
 /**
