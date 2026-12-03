@@ -45,8 +45,10 @@ export async function parallax(on) {
   await game.settings.set(PX, "clientOff", !on); await wait(2500);
   return game.modules.get(PX).api.status().parallax;
 }
-export async function light(x, y, { bright = 150, dim = 400, color = "#ffb060", alpha = 0.6 } = {}) {
-  const [d] = await canvas.scene.createEmbeddedDocuments("AmbientLight", [{ x, y, config: { bright, dim, color, alpha } }]);
+/** A light; bright / dim in grid squares (Foundry stores them in the scene's distance units: x grid.distance). */
+export async function light(x, y, { bright = 1.5, dim = 4, color = "#ffb060", alpha = 0.6 } = {}) {
+  const u = canvas.scene.grid.distance;
+  const [d] = await canvas.scene.createEmbeddedDocuments("AmbientLight", [{ x, y, config: { bright: bright * u, dim: dim * u, color, alpha } }]);
   lights.push(d.id); await wait(500);
   return d;
 }

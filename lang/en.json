@@ -1603,7 +1603,7 @@
   "MOINENMAPS.Weather.set.lens": "Weather lens effects",
   "MOINENMAPS.Weather.set.lensHint": "Drops and frost on the camera glass (Moinen Maps), up to this strength. Off with Performance Low or reduced motion.",
   "MOINENMAPS.Weather.set.puddles": "Puddle reflections",
-  "MOINENMAPS.Weather.set.puddlesHint": "What the rain's puddles show on this client (Moinen Maps): the sky, light glints and rain rings; Full also reflects buildings when Moinen's Map Parallax draws the map's depth. Performance Low caps it at Simple.",
+  "MOINENMAPS.Weather.set.puddlesHint": "What the rain's puddles and wet ground show on this client (Moinen Maps): the sky, light streaks and rain rings; Full also reflects buildings when Moinen's Map Parallax draws the map's depth. Performance Low caps it at Simple.",
   "MOINENMAPS.Weather.set.puddlesOff": "Off",
   "MOINENMAPS.Weather.set.puddlesSimple": "Simple",
   "MOINENMAPS.Weather.set.puddlesFull": "Full",

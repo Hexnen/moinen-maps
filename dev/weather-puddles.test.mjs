@@ -31,10 +31,13 @@ class Mesh { constructor(geometry, shader) { this.geometry = geometry; this.shad
 class Geometry { addAttribute() { return this; } addIndex() { return this; } getBuffer() { return { data: new Float32Array(8), update() {} }; } destroy() {} }
 const GL = { ONE: 1, ZERO: 0, SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771, FUNC_ADD: 32774 };
 globalThis.WebGL2RenderingContext = GL;
-const progs = [];
+const progs = [], rendered = [];
+class Graphics { constructor() { this.fills = []; this.position = { set() {} }; this.scale = { set() {} }; } clear() { this.fills = []; } beginFill(c) { this.fills.push({ c }); } drawPolygon(p) { this.fills.at(-1).poly = p; } drawCircle(x, y, r) { this.fills.at(-1).circle = [x, y, r]; } endFill() {} destroy() { this.destroyed = true; }
+  enableTempParent() { return null; } updateTransform() {} disableTempParent() {} render(r) { rendered.push([this.fills.map((f) => ({ ...f })), r.renderTexture.current]); } }
+class RenderTexture { static create(o) { return Object.assign(new RenderTexture(), o); } destroy() { this.destroyed = true; } }
 globalThis.PIXI = {
-  Container, Shader, Mesh, Geometry, BLEND_MODES: { NORMAL: 0 }, utils: { premultiplyBlendMode: [[], []] }, Texture: { WHITE: { white: 1 } },
-  State: { for2d: () => ({}) }, Matrix: class { toArray() { return [1, 0, 0, 0, 1, 0, 0, 0, 1]; } }, Rectangle: class {},
+  Container, Shader, Mesh, Geometry, Graphics, RenderTexture, SCALE_MODES: { NEAREST: 0 }, MIPMAP_MODES: { OFF: 0 }, BLEND_MODES: { NORMAL: 0, ADD: 1 }, utils: { premultiplyBlendMode: [[], []] }, Texture: { WHITE: { white: 1 } },
+  State: { for2d: () => ({}) }, Matrix: class { toArray() { return [1, 0, 0, 0, 1, 0, 0, 0, 1]; } }, Rectangle: class { copyFrom() { return this; } },
   Program: { from: (v, f, name) => { const p = { vertexSrc: v, fragmentSrc: f, name, glPrograms: {} }; progs.push(p); return p; } }
 };
 const primary = new Container();
@@ -42,7 +45,8 @@ const lightSources = new Map(), tokens = [];
 class GlobalLightSource {}
 globalThis.foundry = { canvas: { sources: { GlobalLightSource } } };
 globalThis.canvas = { ready: true, primary, stage: { scale: { x: 1 }, worldTransform: { a: 1, d: 1, tx: 0, ty: 0 } },
-  app: { renderer: { CONTEXT_UID: 7, gl: null, state: { blendModes: [[1, 771]] }, shader: { bind() {}, reset() {} }, screen: { width: 1600, height: 900 } } },
+  dimensions: { rect: { x: 0, y: 0, width: 4096, height: 2048 } },
+  app: { renderer: { batch: { flush() {} }, renderTexture: { current: null, sourceFrame: {}, destinationFrame: {}, bind(t) { this.current = t; }, clear() {} }, CONTEXT_UID: 7, gl: null, state: { blendModes: [[1, 771]] }, shader: { bind() {}, reset() {} }, screen: { width: 1600, height: 900 } } },
   effects: { lightSources }, tokens: { placeables: tokens }, environment: { darknessLevel: 0.8 }, visibility: { tokenVision: false }, masks: {} };
 const modules = new Map();
 globalThis.game = { modules };
@@ -63,27 +67,39 @@ eq(P.nearestInView([], V, 3), [], "PURE none");
 eq(P.averageRGB(new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255, 9, 9, 9, 0])), [0.5, 0, 0.5], "PURE alpha-weighted average, transparent ignored");
 eq(P.averageRGB(new Uint8ClampedArray([255, 255, 255, 0])), null, "PURE nothing opaque: null");
 
+// LINGER: the puddles stay after the rain and dry out with the ground (model.mjs puddleLevel)
+const Mo = await import("../scripts/weather/model.mjs");
+for ( const [sv, w] of [[0, 0.3], [1, 0.65], [2, 1], [2, 0.4], [1, 0.2]] ) eq(Mo.puddleLevel(sv, 1, w), Mo.gate(Mo.TABLES.rain.puddle, sv), `LINGER rain at s ${sv}, ground at or under its ceiling (${w}): the rain's gate as before`);
+const thr = (w) => Mo.puddleLevel(0, 0, w) + (1 - w) * 0.35;
+ok(thr(1) <= 0.6 + 1e-9 && thr(0.6) < 0.66 && thr(0.3) < 0.75 && thr(0.1) > 0.9 && thr(0.03) > 1.3, "LINGER rain stopped: the cut climbs slowly as the ground dries, gone at ~a tenth wet");
+let prev = -1;
+for ( let w = 1; w >= 0.02; w -= 0.01 ) { const t = thr(w); ok(t >= prev - 1e-9, `LINGER monotone at wet ${w.toFixed(2)}`); prev = t; }
+let jump = 0;
+for ( let p = 1; p >= 0; p -= 0.01 ) jump = Math.max(jump, Math.abs(Mo.puddleLevel(2, p, 1) - Mo.puddleLevel(2, Math.max(0, p - 0.01), 1)));
+ok(jump < 0.02, `LINGER the rain fading out over a wet ground: no jump (${jump.toFixed(4)})`);
+ok(Mo.puddleLevel(1, 1, 1) === 0.6, "LINGER level 3 easing to 2: the bigger puddles stay while the ground is wetter");
+
 // ---------------------------------------------------------------- SHARED
 const fieldDefs = (s) => s.split("float puddleField(vec2 c) {").length - 1;
 ok(G.GLSL_COMMON.includes("float puddleField(vec2 c) {") && G.GLSL_COMMON.includes("float puddleEl(vec4 inf)") && G.GLSL_COMMON.includes("float puddleThr(float p, float W)"), "SHARED the puddle lives in GLSL_COMMON");
 eq(fieldDefs(G.GROUND_FRAG), 1, "SHARED the ground has the field once (from COMMON)");
 eq(fieldDefs(PG.PUDDLE_FRAG), 1, "SHARED the puddle pass has the field once (from COMMON)");
 ok(G.GROUND_FRAG.includes("float pw = puddleEl(inf) * sst(gPd - thr, 0.025);") && G.GROUND_FRAG.includes("float thr = puddleThr(uPuddle, W);"), "SHARED the ground's puddle weight");
-ok(PG.PUDDLE_FRAG.includes("el * sst(puddleField(c) - puddleThr(uPuddle, W), 0.025)"), "SHARED the pass's puddle weight is the ground's");
+ok(PG.PUDDLE_FRAG.includes("thr = puddleThr(uPuddle, W), fld = puddleField(c);") && PG.PUDDLE_FRAG.includes("float pw = uPuddle < 1.3 ? puddleEl(inf) * sst(fld - thr, 0.025) : 0.0;"), "SHARED the pass's puddle weight is the ground's");
 
 // ---------------------------------------------------------------- GLSL
 const [direct, cell, show] = P.puddlePrograms();
 eq([direct.name, cell.name, show.name], ["moinen-maps-weather-puddle", "moinen-maps-weather-puddleCell", "moinen-maps-weather-puddleShow"], "GLSL three programs");
 ok(P.puddlePrograms()[0] === direct, "GLSL made once");
 ok(cell.fragmentSrc.includes("fragColor = cellPuddle(c);") && !cell.fragmentSrc.includes("ripples(c, max"), "GLSL the cell pass: the reflection only");
-ok(show.fragmentSrc.includes("bspline(uCells, c + rp.xy * 1.1 - uCellO, uCellSz)") && show.fragmentSrc.includes("f = puddleLook(c, f, r, rp);"), "GLSL the show pass: rings shake a second read, then the look");
+ok(show.fragmentSrc.includes("bspline(uCells, c + rp.xy * 1.1 + wobble(c, max(fw.x, fw.y)) - uCellO, uCellSz)") && show.fragmentSrc.includes("f = puddleLook(c, f, r, rp);"), "GLSL the show pass: rings and the wind's sway shake a second read, then the look");
 ok(direct.fragmentSrc.includes("vec4 f = puddleLook(c, b, b, ripples(c, max(fw.x, fw.y)));"), "GLSL the direct pass: one evaluation");
 for ( const p of [direct, cell, show] ) {
   ok(!/const\s+(float|int|vec\d|ivec\d)\s+\w+\s*\[/.test(p.fragmentSrc), `GLSL ${p.name}: no const arrays`);
   ok(p.fragmentSrc.split("uniform float uPm;").length - 1 === (p === cell ? 0 : 1), `GLSL ${p.name}: uPm declared once (the cell pass: none)`);
   ok(p.fragmentSrc.includes(SG.SURF_GLSL), `GLSL ${p.name}: the surface code is SURF_GLSL's`);
 }
-ok(PG.PUDDLE_FRAG.includes("for ( int i = 1; i <= 10; i++ )") && PG.PUDDLE_FRAG.includes("for ( int j = 0; j < 3; j++ )"), "GLSL the march: 10 taps + 3 halvings");
+ok(PG.PUDDLE_FRAG.includes("for ( int i = 1; i <= 14; i++ )") && PG.PUDDLE_FRAG.includes("for ( int j = 0; j < 3; j++ )"), "GLSL the march: 14 taps + 3 halvings");
 ok(PG.PUDDLE_FRAG.includes(`uniform vec4 uLtA[${PG.MAX_LIGHTS}];`) && PG.PUDDLE_FRAG.includes(`uniform vec4 uTkA[${PG.MAX_TOKENS}];`), "GLSL the light / token arrays");
 
 // ---------------------------------------------------------------- PASS
@@ -108,7 +124,9 @@ ok(pass.mesh.visible && pass.u.uRain > 0.4, "PASS wet + rain: shown, rings");
 pass.apply(st(null), ground, geo, "simple");
 ok(pass.mesh.visible && pass.u.uRain === 0, "PASS rain stopped, puddles still wet: shown, no rings");
 pass.apply(st({ p: 1, s: 2 }), { ...ground, uPuddle: 2 }, geo, "simple");
-ok(!pass.mesh.visible, "PASS puddles off (level 1 / scene switch): nothing");
+ok(!pass.mesh.visible, "PASS puddles off (the scene's switch / scene switch): nothing");
+pass.apply(st({ p: 1, s: 0 }), { ...ground, uPuddle: 1.4 }, geo, "simple");
+ok(pass.mesh.visible, "PASS level 1 (no puddles): the wet ground still mirrors");
 eq([...pass.u.uOrg], [100, 50, 3, 32], "PASS the art grid");
 // the parallax surface: followed only in full
 let sub = null, subs = 0;
@@ -128,7 +146,8 @@ sub({ gpu: () => gpu });
 pass.apply(st({ p: 1, s: 2 }), ground, geo, "simple");
 ok(sub === null && pass.u.uSurf === 0, "PASS mode down to simple: listener gone, flat");
 // lights and tokens
-const light = (x, y, o = {}) => ({ active: true, data: { x, y, bright: 50, dim: 100, alpha: 0.5, ...o }, colorRGB: [1, 0.5, 0] });
+const SHAPE = { points: [0, 0, 100, 0, 100, 100, 0, 100] };
+const light = (x, y, o = {}) => ({ active: true, data: { x, y, bright: 50, dim: 100, alpha: 0.5, ...o }, colorRGB: [1, 0.5, 0], shape: x % 80 ? SHAPE : null });
 lightSources.set("g", Object.assign(new GlobalLightSource(), { active: true, data: { x: 0, y: 0, bright: 1e6, dim: 1e6 } }));
 lightSources.set("off", { ...light(500, 300), active: false });
 lightSources.set("dark", light(500, 300, { bright: 0, dim: 0 }));
@@ -143,10 +162,32 @@ ok(pass.u.uLtB[0] === 1 && Math.abs(pass.u.uLtB[1] - (0.45 + 0.55 * 0.5)) < 1e-6
 eq(pass.u.uTkN, 1, "PASS tokens: only visible ones in view");
 ok(Math.abs(pass.u.uRefl[3] - (0.3 + 0.7 * 0.8)) < 1e-6, "PASS glints stronger at night");
 ok(pass.u.uTime === 12.5 && pass.u.uScreenSz[0] === 1600, "PASS time and screen");
+// vision: the mask only while Foundry restricts it (a GM with no vision source sees all; the mask is then empty)
+canvas.masks.vision = { renderTexture: { rt: 1 } };
+canvas.visibility = { tokenVision: true, visible: false };
+pass.tick(12.5, { x0: 0, y0: 0, x1: 1600, y1: 900 });
+ok(pass.u.uHasVis === 0, "VISION a GM seeing all: the empty mask is not read (it hid every building's image)");
+canvas.visibility = { tokenVision: true, visible: true };
+pass.tick(12.5, { x0: 0, y0: 0, x1: 1600, y1: 900 });
+ok(pass.u.uHasVis === 1 && pass.u.uVision === canvas.masks.vision.renderTexture, "VISION restricted: the mask is read");
+canvas.visibility = { tokenVision: false };
+// walls: the picked lights' own polygons into one bit each (LightReach), drawn once until a shape changes
+eq(rendered.length, 1, "WALLS the lights' reach drawn once");
+eq(rendered[0][0].map((f) => f.c), [...Array(PG.MAX_LIGHTS).keys()].map((k) => (1 << k) << 16), "WALLS bit k (red channel) for light k, in the uniform order");
+ok(rendered[0][0].every((f) => f.poly === SHAPE.points || f.circle), "WALLS Foundry's light shape (walls cut), a circle without one");
+ok(pass.u.uLtWallR[3] === 1 && pass.u.uLtWall === rendered[0][1] && pass.u.uLtWallR[2] === 4, "WALLS bound with its rect (4096 px / 1024 texels)");
+pass.tick(12.6, { x0: 0, y0: 0, x1: 1600, y1: 900 });
+eq(rendered.length, 1, "WALLS nothing changed: not redrawn");
+lightSources.get("l5").shape = { points: [0, 0, 10, 0, 10, 10] };
+pass.tick(12.7, { x0: 0, y0: 0, x1: 1600, y1: 900 });
+eq(rendered.length, 2, "WALLS a new shape (a wall or the light changed): redrawn");
+ok(PG.PUDDLE_FRAG.includes("add += B.rgb * A.w * uRefl.w * e * reachOf(k, dc);") && PG.PUDDLE_FRAG.includes("* reachOf(k, qa);"), "WALLS the glint and a lamp-lit face need the light to reach");
 pass.hide();
 ok(!pass.mesh.visible, "PASS hide");
+const rt0 = pass.u.uLtWall;
 pass.destroy();
 ok(pass.mesh.destroyed && !layer.children.includes(pass.mesh) && sub === null, "PASS destroy: out of the layer, nothing followed");
+ok(rt0.destroyed && pass.reach === null, "WALLS destroy: the reach texture freed");
 
 // ---------------------------------------------------------------- WIRING (source text)
 const disp = fs.readFileSync(path.join(root, "scripts/weather/display.mjs"), "utf8"), wx = fs.readFileSync(path.join(root, "scripts/weather/weather.mjs"), "utf8");

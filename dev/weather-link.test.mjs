@@ -37,7 +37,9 @@ assert.match(T["deck-deck"].fragmentSrc, /if \( false \) \{/);
 // 3. no constant arrays (ANGLE makes each one an indexable temp FXC fills per pixel) in any weather program
 for ( const [k, ps] of Object.entries(sets) ) for ( const p of ps ) assert.ok(!/const\s+(float|int|vec\d|ivec\d)\s+\w+\s*\[/.test(p.fragmentSrc), `${k} ${p.name}: no const arrays`);
 // 4. no program grows (GLSL length now + ~10%: above that, measure the link with dev/weather-link-run.mjs, then raise the cap or split)
-const CAP = { tornado: 27500, display: 23500, clouds: 7000, lens: 43500, puddles: 21500 };
+// (puddles 25500, PUDDLES-REFL 2026-12-03: the street mirror, drying, wall-aware glints; synchronous link on a 3070 Ti, a cache miss,
+// direct/cell/show 130/66/73 ms -> 377/144/116 ms; they link in the background via moinen-glwarm, so a table never waits on them)
+const CAP = { tornado: 27500, display: 23500, clouds: 7000, lens: 43500, puddles: 25500 };
 for ( const [k, ps] of Object.entries(sets) ) for ( const p of ps ) {
   assert.ok(p.fragmentSrc.length < CAP[k], `${k} ${p.name}: ${p.fragmentSrc.length} chars (cap ${CAP[k]}) - measure the link (dev/weather-link-run.mjs) or split it`);
 }

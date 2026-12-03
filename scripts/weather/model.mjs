@@ -281,6 +281,28 @@ export function lensGates(effect, s) {
 }
 /** The wet ceiling of rain at s (0..~1.1). */
 export const wetCeil = (s) => gate(TABLES.rain.wet, s);
+/**
+ * PUDDLES LINGER (OWNER 2026-12-03): the drying puddles' threshold by the ground's wetness ([wet, threshold] points; with the
+ * threshold's own (1 - wet) x 0.35 the field's cut climbs slowly from 0.6, so the puddles shrink as the ground dries, the small ones
+ * first, the big ones last; the cut holds the rain's own until the ground is ~0.6 wet, gone at about a tenth: at dryRate 300 s the
+ * puddles keep their size ~2.5 min, then shrink: most are gone by ~5 min, the last deep ones by ~10 min; the scene's dryRate scales it).
+ */
+export const DRY_PUDDLE = [[0.03, 1.4], [0.08, 0.68], [0.15, 0.52], [0.25, 0.47], [0.4, 0.45], [0.6, 0.47], [0.8, 0.53], [1, 0.6]];
+/**
+ * The puddle threshold (> 1.3: none) at rain strength s, presence p and wetness `wet`. While the rain keeps the ground at its ceiling:
+ * the rain's gate, as before. Once the ground is wetter than the rain now sustains (the rain stopped or eased) the puddles follow the
+ * wetness (DRY_PUDDLE): they stay and dry out with the ground; never bigger than the rain's own. Continuous over the change.
+ */
+export function puddleLevel(s, p, wet) {
+  const rainP = gate(TABLES.rain.puddle, s), over = wet - (p > 0 ? p * wetCeil(s) : 0);
+  const k = smooth(over / 0.1);
+  if ( k <= 0 ) return rainP;
+  const D = DRY_PUDDLE;
+  let dry = D[D.length - 1][1];
+  if ( wet <= D[0][0] ) dry = D[0][1];
+  else for ( let i = 1; i < D.length; i++ ) if ( wet <= D[i][0] ) { const [w0, a] = D[i - 1], [w1, b] = D[i]; dry = a + (b - a) * (wet - w0) / (w1 - w0); break; }
+  return Math.min(rainP, rainP + (dry - rainP) * k);
+}
 
 /* ---------------------------------------------------------------- the timeline */
 

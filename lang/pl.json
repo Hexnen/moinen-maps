@@ -1603,7 +1603,7 @@
   "MOINENMAPS.Weather.set.lens": "Pogoda na obiektywie",
   "MOINENMAPS.Weather.set.lensHint": "Krople i szron na szkle kamery (Moinen Maps), do tej siły. Wyłączone przy niskiej wydajności lub ograniczonym ruchu.",
   "MOINENMAPS.Weather.set.puddles": "Odbicia w kałużach",
-  "MOINENMAPS.Weather.set.puddlesHint": "Co pokazują kałuże deszczu na tym kliencie (Moinen Maps): niebo, odblaski świateł i kręgi od kropli; Pełne odbijają też budynki, gdy Moinen's Map Parallax rysuje głębię mapy. Wydajność niska ogranicza do Prostych.",
+  "MOINENMAPS.Weather.set.puddlesHint": "Co pokazują kałuże i mokra ziemia na tym kliencie (Moinen Maps): niebo, smugi świateł i kręgi od kropli; Pełne odbijają też budynki, gdy Moinen's Map Parallax rysuje głębię mapy. Wydajność niska ogranicza do Prostych.",
   "MOINENMAPS.Weather.set.puddlesOff": "Wyłączone",
   "MOINENMAPS.Weather.set.puddlesSimple": "Proste",
   "MOINENMAPS.Weather.set.puddlesFull": "Pełne",

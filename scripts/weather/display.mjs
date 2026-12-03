@@ -221,7 +221,8 @@ export class WeatherDisplay {
     const rain = st.fx.rain, s = rain?.s ?? 0, p = rain?.p ?? 0, G = M.gates("rain", s);
     const perf = st.perf ?? 1;
     this.dens = rain ? [G.mid * p * perf, G.far * p * perf, st.noNear ? 0 : G.near * p * perf] : [0, 0, 0];
-    const wet = st.wet ?? 0, puddle = st.puddles === false ? 2 : G.puddle;
+    // (the puddles stay after the rain and dry out with the ground: model.mjs puddleLevel)
+    const wet = st.wet ?? 0, puddle = st.puddles === false ? 2 : M.puddleLevel(s, p, wet);
     const wd = dirVec(st.wind?.dir ?? 0), cps = g.grid / g.ap, speed = (st.wind?.str ?? 0) * SPEED_SQ * cps;
     const gu = this.ground.shader.uniforms;
     gu.uWet = wet; gu.uPuddle = puddle; gu.uSheen = G.sheen * (st.sheen === false ? 0 : 1);
