@@ -17,6 +17,8 @@ import { guardInfo } from "./guard.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
 import { arrivalPrograms } from "../arrival.mjs";
 import { CloudDisplay, cloudPrograms } from "./clouds.mjs";
+import { groundShown, groundStatus, blendModePm } from "./ground-layer.mjs";
+import { parallaxSurface, surfacePrograms } from "./surface-ride.mjs";
 import * as SM from "./storm-model.mjs";
 import { StormDisplay, stormPrograms } from "./storm.mjs";
 import { LOOK_KEY, LOOKS, DEFAULT_LOOK, cleanLook } from "./lens-look.mjs";
@@ -121,9 +123,13 @@ function onCanvasReady() {
  */
 let warmJob = 0;
 /** The programs the weather of params `p` draws with on this client (none where it cannot show here). */
-async function programsOf(p) {
+async function programsOf(p, { surface = false } = {}) {
   if ( !(p.on && (p.who !== "gm" || game.user.isGM) && detailCap() > 0) ) return [];
   const list = [...displayPrograms(), ...cloudPrograms(), ...tornadoPrograms()];
+  // (the falling weather's variants that ride a leaning map, where moinens-map-parallax offers its surface: with the scene's arrival
+  // only; a weather started on a shown scene links them later, alone (surface-ride.mjs): their translation on top of this burst held
+  // the GPU process ~0.5 s and with it the page's next synchronous GL call, 2026-12-03 on D3D11)
+  if ( surface && parallaxSurface() ) list.push(...surfacePrograms());
   if ( p.lens?.on ) try { list.push(...(await import("./lens.mjs")).lensPrograms(lensLook())); } catch { /* compiled on first use */ }
   if ( p.storm?.on ) {
     list.push(...stormPrograms());
@@ -137,7 +143,7 @@ async function prewarm() {
   await warmPrograms(await programsOf(P), () => job === warmJob && canvas.ready);
 }
 // ARRIVAL (scripts/arrival.mjs): the same list from the incoming scene's flag at canvasInit, linked while the scene loads
-arrivalPrograms((scene) => (globalThis.CONFIG?.moinenMaps?.weatherPrewarm === false ? [] : programsOf(M.cleanParams(scene?.flags?.[MODULE_ID]?.[M.FLAG]))));
+arrivalPrograms((scene) => (globalThis.CONFIG?.moinenMaps?.weatherPrewarm === false ? [] : programsOf(M.cleanParams(scene?.flags?.[MODULE_ID]?.[M.FLAG]), { surface: true })));
 
 export function teardown() {
   clearTimeout(timer); timer = 0; clearTimeout(shelterTimer); shelterTimer = 0;
@@ -569,7 +575,24 @@ export function setView(v) {
 
 /* ---------------------------------------------------------------- the api */
 
+/**
+ * READ-ONLY LINK for a module that lays the map on a surface (moinens-map-parallax drape.mjs; the pattern of the destruction's
+ * depthLink v1). Frozen, version 1:
+ *   layers()  { ground } = the weather's ground layer (ground-layer.mjs: the ground, the splashes, the cloud shadows) while something
+ *             in it is drawn, else null. A filter on it is seen by the layer itself, which then writes (add, 1 - k) (linear).
+ *   bounds()  the scene rect (scene px {x, y, w, h}) the layer can draw in
+ *   blend     the blend mode to lay such a filter's result over the frame with (premultiplied "over", the frame's alpha kept)
+ * Nothing here is called without such a reader; the getters cost nothing.
+ */
+const depthLink = Object.freeze({
+  v: 1,
+  layers: () => { const g = groundShown(); return g ? { ground: g } : null; },
+  bounds: () => { const r = canvas?.dimensions?.sceneRect; return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; },
+  get blend() { return blendModePm(); }
+});
+
 export const weatherApi = {
+  depthLink,
   /** The resolved WORLD state now (or at shared ms `t`): { fx: { eff: { v, p, s } }, wind, wet, cover, steady, until, key }. */
   state: (t) => M.resolve(P, t ?? sharedNow()),
   /**
@@ -620,7 +643,8 @@ export const weatherApi = {
   /** How it stands on this client: what is drawn, instances, last tick ms, lens; `state` = this client's capped state (fx { v, p, s }). */
   status: () => ({ on: P.on, who: P.who, shown: shown(), display: !!display, ticking: !!display?.ticking, lens: !!lens, detail: detailCap(), lensCap: lensCap(),
     info: !!info, shelter: !!shelter, ...(display?.stats ?? {}), lensStats: lens?.stats ?? null, tornado: tornado ? { ...tornado.stats } : null, steam: steam ? { ...steam.stats } : null, clouds: clouds ? { ...clouds.stats, on: clouds.ticking } : null,
-    storm: storm ? { ...storm.stats } : null, fireWet: fireWetNow(), state: lastState }),
+    storm: storm ? { ...storm.stats } : null, fireWet: fireWetNow(), state: lastState,
+    surface: display?.ride?.status() ?? null, groundLayer: groundStatus() }),
   /** The cloud layer: { level 0 (off) .. 3.35 (a float strength), mode "sky" | "shadows", rays true | false }, { over ms } (GM). Returns { level (the target strength), mode, rays, ... }. */
   clouds({ level, mode, rays } = {}, { over = M.DEFAULT_DUR } = {}) {
     if ( mode !== undefined || rays !== undefined ) setCloudLook({ mode, rays });

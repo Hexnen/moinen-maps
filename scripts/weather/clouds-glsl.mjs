@@ -166,6 +166,7 @@ precision highp float;
 precision highp int;
 in vec2 vW;
 uniform vec4 uShade;         // darkening, its cool tint, -, -
+uniform float uPm;           // 1 while the ground layer is filtered (ground-layer.mjs): (add, 1 - k) for premultiplied "over"
 out vec4 fragColor;
 ${STAGE}
 void main() {
@@ -174,7 +175,7 @@ void main() {
   vec3 k = 1.0 - s * vec3(1.0, 1.0 - 0.12 * uShade.y, 1.0 - 0.32 * uShade.y);
   float kk = min(k.r, min(k.g, k.b));
   // (a colour multiply with one scalar k: the hue goes into add as the map would carry it, approximated by a neutral grey)
-  fragColor = vec4((k - kk) * 0.45, kk);
+  fragColor = vec4((k - kk) * 0.45, uPm > 0.5 ? 1.0 - kk : kk);
 }`;
 
 // GODRAYS: light added along the shafts (sun gold by day, a cold silver under the moon at night)

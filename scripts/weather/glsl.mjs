@@ -384,6 +384,7 @@ vec4 groundGlints(vec2 c, float aa, vec4 f) {
 }
 
 // ---- main (the direct pass: one evaluation per screen px; cells.mjs makes the cached cell pass and its show pass from the above)
+uniform float uPm;          // 1 while the ground layer is filtered (ground-layer.mjs): (add, 1 - k) for premultiplied "over"
 void main() {
   vec2 c = vCell;
   vec2 fw = fwidth(vCell);
@@ -391,7 +392,7 @@ void main() {
   if ( uAny != 0 ) groundFields(c);
   vec4 f = groundGlints(c, max(max(fw.x, fw.y), 1e-3), cellGround(c));
   // (a fading layer: toward "no change")
-  fragColor = vec4(f.rgb * uAlpha, 1.0 - uAlpha * (1.0 - f.a));
+  fragColor = vec4(f.rgb * uAlpha, uPm > 0.5 ? uAlpha * (1.0 - f.a) : 1.0 - uAlpha * (1.0 - f.a));
 }`;
 
 
@@ -584,6 +585,7 @@ uniform float uDepthElev;
 uniform int uHasDepth;
 uniform int uMode;
 uniform int uSeed;
+uniform float uPm;            // 1 while the ground layer is filtered (the splashes; ground-layer.mjs): (add, 1 - k)
 out vec4 fragColor;
 float hu(int x, int y, int s) {
   uint h = uint(x) * 374761393u + uint(y) * 668265263u + uint(s) * 1274126177u;
@@ -592,7 +594,7 @@ float hu(int x, int y, int s) {
   return float(h) / 4294967296.0;
 }
 ${GLSL_SHAPES}
-void out_() { if ( K_ > 0.9995 ) discard; fragColor = vec4(A_ * uAlpha, 1.0 - uAlpha * (1.0 - K_)); }
+void out_() { if ( K_ > 0.9995 ) discard; fragColor = vec4(A_ * uAlpha, uPm > 0.5 ? uAlpha * (1.0 - K_) : 1.0 - uAlpha * (1.0 - K_)); }
 
 void main() {
   vec2 p = vArt;

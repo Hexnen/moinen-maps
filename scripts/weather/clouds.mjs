@@ -4,6 +4,7 @@ import { blendMode } from "./display.mjs";
 import { weatherQ } from "./guard.mjs";
 import { vortices } from "../wind.mjs";
 import { bindBack } from "./rt-bind.mjs";
+import { addToGround, leftGround } from "./ground-layer.mjs";
 
 /**
  * THE CLOUD LAYER (the weather type Clouds, and the wind's cloud shadows: ONE field, so nothing is doubled). The look is in
@@ -72,8 +73,11 @@ export class CloudDisplay {
     const common = (edge, w) => ({ uQ: 1, uLight: PIXI.Texture.WHITE, uGrid: new Float32Array([0, 0, TPS, g]), uSize: new Float32Array([1, 1]), uEdge: sq(edge), uEdgeW: w,
       uNight: 0, translationMatrix: IDENT });
     const place = (m, layer, elev) => { m.eventMode = "none"; Object.assign(m, { elevation: elev, sortLayer: layer, sort: 0, _lastSortedIndex: 0 });
-      m.state.blendMode = bm; m.state.depthTest = false; m.state.culling = false; m.visible = false; canvas.primary.addChild(m); this.meshes.push(m); return m; };
-    this.shadow = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("shadow", CLOUD_VERT, SHADOW_FRAG), { ...common(sr, 0.35), uShade: new Float32Array(4) })), 254, 0);
+      m.state.blendMode = bm; m.state.depthTest = false; m.state.culling = false; m.visible = false;
+      // (the shadow lies on the map: in the weather's ground layer, ground-layer.mjs, which another module may lay on its surface)
+      if ( layer === 254 ) addToGround(m); else canvas.primary.addChild(m);
+      this.meshes.push(m); return m; };
+    this.shadow = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("shadow", CLOUD_VERT, SHADOW_FRAG), { ...common(sr, 0.35), uShade: new Float32Array(4), uPm: 0 })), 254, 0);
     this.rays = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(sr, 1.2), uRay: new Float32Array(4) })), 997, Infinity);
     this.body = place(new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("body", CLOUD_VERT, BODY_FRAG), { ...common(R, 2.5), uCl: new Float32Array(4), uTor: this.tor, uTorN: 0, uFire: this.fire, uFireN: 0,
       uOff: this.off, uSeed: 1, uBolt: this.bolt = new Float32Array(4) })), 996, Infinity);
@@ -251,6 +255,7 @@ export class CloudDisplay {
     canvas.app?.ticker?.remove(this._tick); this.ticking = false;
     for ( const m of this.meshes ) { m.parent?.removeChild(m); m.destroy(); }
     this.meshes = [];
+    leftGround();
     this.gScene?.destroy(); this.gAll?.destroy(); this.rtQuad?.destroy();
     this.rtA?.destroy(true); this.rtB?.destroy(true); this.rtA = this.rtB = null;
   }

@@ -46,12 +46,13 @@ export function showFrag(src, extra = "") {
 uniform sampler2D uCells;
 uniform vec2 uCellO;
 uniform vec2 uCellSz;        // the cache texture's size (texels)
+uniform float uPm;           // 1 while the ground layer is filtered (ground-layer.mjs): (add, 1 - k) for premultiplied "over"
 ${BSP}
 void main() {
   vec2 c = vCell;
   vec4 f = bspline(uCells, c - uCellO, uCellSz);
   ${extra}
-  fragColor = vec4(f.rgb * uAlpha, 1.0 - uAlpha * (1.0 - f.a));
+  fragColor = vec4(f.rgb * uAlpha, uPm > 0.5 ? uAlpha * (1.0 - f.a) : 1.0 - uAlpha * (1.0 - f.a));
 }`;
 }
 

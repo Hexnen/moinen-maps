@@ -1,0 +1,199 @@
+// node dev/weather-depthlink.test.mjs (WXDEPTH, 2026-12-03) — the weather on a leaning map (moinens-map-parallax), from this side:
+//   PLAIN    without the parallax every weather program is what it was: the shader files differ from the base commit only by the
+//            uPm switch (0 = the old expression, to the character); the surface code lives only in the variants
+//   VARIANT  surface-glsl.mjs: every anchor found exactly once, the variants carry the landing fetch, the lean and the ray test, no
+//            constant arrays, under the link-size caps; the GLSL lean is the map's own (its march read backwards)
+//   LAYER    ground-layer.mjs on a stub PIXI: the ground, the splashes and the cloud shadows in ONE container at 252, sorted; a filter
+//            on it switches the passes to linear (NORMAL blend, uPm 1) when it renders, and back; empty -> gone
+//   LINK     api.weather.depthLink v1: frozen, layers() null while nothing is drawn, the blend for the filter's result
+//   RIDE     surface-ride.mjs on a stub surface api: variants swapped in only when linked and the parallax is drawn, uniforms from
+//            gpu(), back to the plain shaders on onFrame(null) and on stop (listener removed)
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+let n = 0;
+const ok = (c, m) => { assert.ok(c, m); n++; };
+const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
+
+// ---------------------------------------------------------------- PLAIN: the shader files vs the base commit, uPm aside
+const BASE = process.env.WXDEPTH_BASE ?? "733aa88";
+const strip = (s) => s.split("\n").filter((l) => !/uniform float uPm;/.test(l)).join("\n").replace(/uPm > 0\.5 \? [^:]+ : /g, "");
+for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs"] ) {
+  let base = null;
+  try { base = execFileSync("git", ["show", `${BASE}:scripts/weather/${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no git here */ }
+  if ( base === null ) { console.log(`(PLAIN: no git base ${BASE}, ${f} not compared)`); continue; }
+  const cur = fs.readFileSync(path.join(root, "scripts/weather", f), "utf8").replace(/\r\n/g, "\n");
+  eq(strip(cur), strip(base.replace(/\r\n/g, "\n")), `PLAIN ${f}: only the uPm switch differs from ${BASE}`);
+}
+
+// ---------------------------------------------------------------- stub PIXI / canvas
+class Container {
+  constructor() { this.children = []; this.parent = null; this.destroyed = false; this.visible = true; this.filters = null; this.rendered = 0; }
+  addChild(c) { return this.addChildAt(c, this.children.length); }
+  addChildAt(c, i) { c.parent?.removeChild(c); this.children.splice(i, 0, c); c.parent = this; return c; }
+  removeChild(c) { const i = this.children.indexOf(c); if ( i >= 0 ) this.children.splice(i, 1); c.parent = null; return c; }
+  render() { this.rendered++; }
+  destroy() { this.destroyed = true; this.parent?.removeChild(this); }
+}
+const GL = { ONE: 1, ZERO: 0, SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771, FUNC_ADD: 32774 };
+globalThis.WebGL2RenderingContext = GL;
+const blendModes = [[GL.ONE, GL.ONE_MINUS_SRC_ALPHA]];
+let uid = 7;
+class Shader { constructor(program, uniforms) { this.program = program; this.uniforms = uniforms; } destroy() { this.uniformGroup = null; } }
+const progs = [];
+globalThis.PIXI = {
+  Container, Shader, BLEND_MODES: { NORMAL: 0 }, utils: { premultiplyBlendMode: [[], []] }, Texture: { WHITE: { white: 1 } },
+  Program: { from: (v, f, name) => { const p = { vertexSrc: v, fragmentSrc: f, name, glPrograms: {} }; progs.push(p); return p; } }
+};
+const primary = new Container();
+const ticker = { add() {}, remove() {} };
+globalThis.canvas = { ready: true, primary, stage: { scale: { x: 0.8 } }, dimensions: { sceneRect: { x: 100, y: 50, width: 4000, height: 3000 }, size: 100 },
+  app: { ticker, renderer: { CONTEXT_UID: uid, gl: null, state: { blendModes }, shader: { bind(s) { s.program.glPrograms[uid] = {}; }, reset() {} } } } };
+const modules = new Map();
+globalThis.game = { modules, settings: { get: () => undefined, register() {} }, i18n: { localize: (k) => k, format: (k) => k }, user: { isGM: true } };
+globalThis.CONFIG = {};
+// everything else the weather files touch at import (fire meshes, hooks, ...): inert proxies, as in weather-api.test
+const any = (name) => new Proxy(function () {}, {
+  get(t, k) { if ( k === Symbol.toPrimitive ) return () => 0; if ( k === "then" ) return undefined; if ( k === Symbol.iterator ) return function* () {}; if ( !(k in t) ) t[k] = any(`${name}.${String(k)}`); return t[k]; },
+  apply: () => any(`${name}()`), construct: () => any(`new ${name}`), set(t, k, v) { t[k] = v; return true; }
+});
+const fallback = (o, name) => new Proxy(o, { get: (t, k) => (k in t ? t[k] : (t[k] = any(`${name}.${String(k)}`))) });
+globalThis.PIXI = fallback(globalThis.PIXI, "PIXI");
+globalThis.CONFIG = fallback(globalThis.CONFIG, "CONFIG");
+globalThis.foundry = any("foundry"); globalThis.CONST = any("CONST"); globalThis.ui = any("ui");
+globalThis.Hooks = { on() {}, once() {}, off() {}, callAll() { return true; }, call() { return true; } };
+globalThis.document ??= any("document"); globalThis.window ??= globalThis;
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.requestAnimationFrame ??= (cb) => setTimeout(cb, 16);
+
+// ---------------------------------------------------------------- VARIANT
+const SG = await import("../scripts/weather/surface-glsl.mjs");
+const { RAIN_VERT, RAIN_FRAG } = await import("../scripts/weather/glsl.mjs");
+const { PART_VERT, PART_FRAG } = await import("../scripts/weather/fx-glsl.mjs");
+const S = SG.surfaceSources();
+for ( const [k, [vs, fsrc], pv, pf] of [["rain", S.rain, RAIN_VERT, RAIN_FRAG], ["part", S.part, PART_VERT, PART_FRAG]] ) {
+  ok(!/sH\(|sShift|sHidden|uSDepth/.test(pv + pf), `VARIANT ${k}: the plain sources carry no surface code`);
+  ok(vs.includes("sShift(") && vs.includes("sH(uOrigin.xy +") && vs.includes("flat out vec"), `VARIANT ${k} vert: lands and leans`);
+  ok(fsrc.includes("if ( sHidden(vScr * uScreen,") && fsrc.includes("uniform vec4 uOrigin;"), `VARIANT ${k} frag: the ray test`);
+  for ( const s of [vs, fsrc] ) ok(!/const\s+(float|int|vec\d|ivec\d)\s+\w+\s*\[/.test(s), `VARIANT ${k}: no const arrays`);
+  ok(fsrc.length < 23500, `VARIANT ${k}: ${fsrc.length} chars under the display cap`);
+  // the plain source is the variant minus the put-in lines
+  let back = vs; for ( const [, add] of SG.SWAPS[k === "rain" ? "rainVert" : "partVert"] ) back = back.replace(add, "");
+  eq(back, pv, `VARIANT ${k} vert: only additions`);
+}
+ok(S.rain[1].split("sTap(").length - 1 === SG.SURF_TAPS.length + 1, "rain: one call per tap (+ the definition)");
+eq(S.part[0].split("sP = ").length - 1, 7 + 1, "part: every kind says where it stands (7 branches + the declaration)");
+assert.throws(() => SG.swapIn("nothing here", [["missing anchor\n", "x"]], "t"), /anchor missing/);
+assert.throws(() => SG.swapIn("a\na\n", [["a\n", "x"]], "t"), /not unique/);
+n += 2;
+
+// the GLSL lean, read in JS (sDrawn, sLean): a surface point drawn at s reads its own flat place back in the map's march
+// (s - L(s) (h - ground) = P), capped or not, raised or dug
+const sLean = (s, c, kz, cap) => { let L = [kz * (s[0] - c[0]), kz * (s[1] - c[1])]; const m = Math.hypot(...L); return m > cap ? L.map((x) => x * cap / Math.max(m, 1e-6)) : L; };
+const sDrawn = (P, h, g, c, kz, cap) => {
+  const dh = h - g, r = [P[0] - c[0], P[1] - c[1]], den = 1 - kz * dh;
+  let s = [c[0] + r[0] / Math.max(den, 0.05), c[1] + r[1] / Math.max(den, 0.05)];
+  if ( den <= 0.05 || kz * Math.hypot(s[0] - c[0], s[1] - c[1]) > cap ) { const k = cap * dh / Math.max(Math.hypot(...r), 1e-6); s = [P[0] + r[0] * k, P[1] + r[1] * k]; }
+  return s;
+};
+const C = [800, 450];
+for ( const [kz, cap] of [[0.09, 54], [0.18 * 0.5 * 1.6, 54], [0.03, 1000]] ) for ( const P of [[810, 460], [100, 50], [1500, 800], [790, 900]] ) for ( const h of [0.2, 0.45, 0.8, 1.4, 0.05] ) {
+  const s = sDrawn(P, h, 0.2, C, kz, cap), L = sLean(s, C, kz, cap);
+  const back = [s[0] - L[0] * (h - 0.2), s[1] - L[1] * (h - 0.2)];
+  ok(Math.hypot(back[0] - P[0], back[1] - P[1]) < 1e-6 * (1 + Math.hypot(...P)), `VARIANT lean round trip kz ${kz} P ${P} h ${h}: ${back}`);
+}
+// ...and the GLSL text is that formula
+ok(SG.SURF_GLSL.includes("float den = 1.0 - uSLean.z * dh;") && SG.SURF_GLSL.includes("s = P + r * (uSLean.w * dh / max(length(r), 1e-6));"), "VARIANT: the GLSL is the tested formula");
+
+// ---------------------------------------------------------------- LAYER
+const GLm = await import("../scripts/weather/ground-layer.mjs");
+const { blendMode } = await import("../scripts/weather/display.mjs");
+const WB = blendMode(), PMB = GLm.blendModePm();
+eq(blendModes[WB].slice(0, 4), [GL.ONE, GL.SRC_ALPHA, GL.ZERO, GL.ONE], "LAYER the weather blend");
+eq(blendModes[PMB].slice(0, 4), [GL.ONE, GL.ONE_MINUS_SRC_ALPHA, GL.ZERO, GL.ONE], "LAYER the filter's blend keeps the frame's alpha");
+eq(GLm.blendModePm(), PMB, "LAYER registered once");
+const mesh = (sortLayer) => ({ sortLayer, visible: false, destroyed: false, parent: null, state: { blendMode: WB }, shader: { uniforms: { uPm: 0 } } });
+const shadow = mesh(254), ground = mesh(252), splash = mesh(253);
+eq(GLm.groundShown(), null, "LAYER none yet");
+GLm.addToGround(shadow); GLm.addToGround(ground); GLm.addToGround(splash);
+const L = GLm.groundLayer();
+eq(L.children.map((m) => m.sortLayer), [252, 253, 254], "LAYER sorted by sortLayer whatever the order they come in");
+eq([L.sortLayer, L.elevation, L.parent === primary], [252, 0, true], "LAYER in the primary group at 252");
+eq(GLm.groundShown(), null, "LAYER nothing visible: the link gives null");
+ground.visible = true;
+eq(GLm.groundShown(), L, "LAYER something drawn: the layer");
+L.render({});
+eq([ground.state.blendMode, ground.shader.uniforms.uPm, L.switches], [WB, 0, 0], "LAYER no filter: the weather blend, uPm 0, no switch");
+L.filters = [{ enabled: true }];
+L.render({});
+eq([ground.state.blendMode, splash.state.blendMode, shadow.state.blendMode, ground.shader.uniforms.uPm, shadow.shader.uniforms.uPm], [0, 0, 0, 1, 1], "LAYER filtered: linear (NORMAL, uPm 1)");
+const late = mesh(253); GLm.addToGround(late);
+eq([late.state.blendMode, late.shader.uniforms.uPm], [0, 1], "LAYER a pass added while filtered writes linear at once");
+L.filters = [{ enabled: false }]; L.render({});
+eq([ground.state.blendMode, ground.shader.uniforms.uPm, late.shader.uniforms.uPm], [WB, 0, 0], "LAYER a disabled filter: back to the weather blend");
+L.filters = null; L.render({});
+eq(L.switches, 2, "LAYER one switch each way, none per frame");
+for ( const m of [ground, splash, shadow, late] ) L.removeChild(m);
+GLm.leftGround();
+ok(L.destroyed && !primary.children.includes(L), "LAYER empty: gone");
+eq(GLm.groundStatus(), null, "LAYER status none");
+const L2 = GLm.groundLayer(); primary.removeChild(L2);
+ok(GLm.groundLayer() !== L2, "LAYER torn down with the scene: made again");
+GLm.leftGround();
+
+// ---------------------------------------------------------------- LINK (weather.mjs)
+const W = await import("../scripts/weather/weather.mjs");
+const link = W.weatherApi.depthLink;
+ok(Object.isFrozen(link) && link.v === 1 && typeof link.layers === "function" && typeof link.bounds === "function", "LINK v1, frozen");
+eq(link.layers(), null, "LINK no layer: null");
+eq(link.bounds(), { x: 100, y: 50, w: 4000, h: 3000 }, "LINK bounds: the scene rect");
+eq(link.blend, PMB, "LINK the filter's blend");
+const g2 = mesh(252); g2.visible = true; GLm.addToGround(g2);
+eq(link.layers()?.ground, GLm.groundLayer(), "LINK the layer while drawn");
+GLm.groundLayer().removeChild(g2); GLm.leftGround();
+
+// ---------------------------------------------------------------- RIDE (surface-ride.mjs)
+const R = await import("../scripts/weather/surface-ride.mjs");
+eq(R.createSurfaceRide(() => [], { grid: () => 100, ap: () => 4 }), null, "RIDE no parallax module: no ride");
+let subs = new Set(), gpu = null;
+const surf = { version: 1, gpu: () => gpu, onFrame(fn) { subs.add(fn); return () => subs.delete(fn); } };
+const px = { active: true, api: { surface: surf } };
+modules.set("moinens-map-parallax", px);
+ok(R.parallaxSurface() === surf, "RIDE the surface api");
+px.active = false; eq(R.parallaxSurface(), null, "RIDE inactive module: none"); px.active = true;
+const mk = () => { const sh = { program: { name: "plain" }, uniforms: { ...R.surfUniforms() } }; return { destroyed: false, shader: sh, plain: sh }; };
+const air = mk(), snow = mk();
+const ride = R.createSurfaceRide(() => [[air, "rain"], [snow, "part"]], { grid: () => 100, ap: () => 4 });
+ok(!!ride && subs.size === 1, "RIDE subscribed once");
+const frame = (s) => { for ( const fn of [...subs] ) fn(s); };
+frame(surf);
+ok(air.shader === air.plain, "RIDE parallax not drawn (gpu null): plain");
+gpu = { depth: { d: 1 }, map: [10, 20, 4000, 3000], lo: -0.1, ground: 0.2, hMin: 0, hMax: 0.7, cx: 800, cy: 450, kz: 0.09, cap: 54, perSquare: 1 / 2.2 };
+frame(surf);
+ok(air.shader === air.plain, "RIDE not linked yet: plain (no compile on this frame)");
+const [rp, pp] = R.surfacePrograms();
+for ( let i = 0; i < 28; i++ ) frame(surf);
+await new Promise((r) => setTimeout(r, 300));
+ok(!rp.glPrograms[uid] && !pp.glPrograms[uid], "RIDE no link before 30 calm frames (not inside the weather's own warm-up burst)");
+for ( let i = 0; i < 3; i++ ) frame(surf);
+await new Promise((r) => setTimeout(r, 1200));   // (no KHR extension in the stub: one PIXI compile per idle callback)
+ok(!!rp.glPrograms[uid] && !!pp.glPrograms[uid], "RIDE the variants were linked in the background");
+frame(surf);
+ok(air.shader.program === rp && snow.shader.program === pp, "RIDE drawn + linked: the variants");
+ok(air.shader.uniforms === air.plain.uniforms, "RIDE the variant shares the plain shader's uniforms");
+const u = air.shader.uniforms;
+eq([u.uSDepth, [...u.uSMap], [...u.uSLean], u.uSZoom], [gpu.depth, [10, 20, 1 / 4000, 1 / 3000].map(Math.fround), [800, 450, 0.09, 54].map(Math.fround), 0.8], "RIDE uniforms from gpu()");
+eq([...u.uSH].map((x) => +x.toFixed(6)), [0.2, -0.1, 0.7, +(1 / 2.2 * 4 / 100).toFixed(6)], "RIDE heights + height units per art px");
+frame(null);
+ok(air.shader === air.plain && snow.shader === snow.plain, "RIDE onFrame(null): plain again");
+frame(surf); ok(air.shader.program === rp, "RIDE back on");
+ride.stop();
+ok(air.shader === air.plain && subs.size === 0, "RIDE stop: plain shaders, listener removed");
+frame(surf); ok(air.shader === air.plain, "RIDE after stop: nothing");
+eq(ride.status().swaps, 4, "RIDE swaps only on change");
+
+console.log(`weather-depthlink: ok (${n} checks: plain programs unchanged, variants land / lean / hide, one ground layer, link v1, ride on and off)`);

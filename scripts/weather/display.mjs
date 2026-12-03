@@ -6,11 +6,15 @@ import { footprintK } from "../fire/shader.mjs";
 import { CellCache, CELL_VERT, cellFrag, showFrag } from "./cells.mjs";
 import { weatherQ } from "./guard.mjs";
 import { SPEED_SQ, dirVec, vortices } from "../wind.mjs";
+import { addToGround, leftGround } from "./ground-layer.mjs";
+import { createSurfaceRide, surfUniforms } from "./surface-ride.mjs";
 
 /**
  * Shows the WEATHER of the open scene: GPU-first passes in Foundry's primary group, every pixel a pure function of (art cell, shared
  * clock), so every client draws the same frame and nothing is simulated or sent per frame.
  *
+ *   (GROUND, SPLASH and the cloud shadows sit in ONE container, ground-layer.mjs: another module may lay it on its map's surface;
+ *   the AIR and PARTS ride that map with their surface program variants while it leans, surface-ride.mjs)
  *   GROUND  sortLayer 252 (elevation 0): one quad over the scene (only visible fragments run), wet darkening of the map's own colours,
  *           puddles, sparse sheen glints. Above the destruction layer (247-249), districts (250, 251); below cars (255) and fire (256).
  *   SPLASH  sortLayer 253: the same instanced drops as the air pass, drawn where they LAND: splash crowns, ripples on water / puddles.
@@ -131,7 +135,7 @@ export class WeatherDisplay {
     this.ground = place(new PIXI.Mesh(gg, new PIXI.Shader(prog("ground", GROUND_VERT, GROUND_FRAG), {
       ...this.common(seed), uTime: 0, uK: footprintK(), uQ: 1, uWet: 0, uPuddle: 2, uSheen: 0, uSky: new Float32Array(SKY), uAlpha: 1,
       uSnow: new Float32Array([9, 1, 0, 0]), uSand: new Float32Array([9, 0, 9, 0]), uSandW: new Float32Array([1, 0, 0, 0]), uDust: new Float32Array(2),
-      uEmb: new Float32Array(4), uWindG: new Float32Array(4), uWindV: new Float32Array([1, 0, 0, 0]), uCps: geo.grid / ap, uAny: 0,
+      uEmb: new Float32Array(4), uWindG: new Float32Array(4), uWindV: new Float32Array([1, 0, 0, 0]), uCps: geo.grid / ap, uAny: 0, uPm: 0,
       translationMatrix: new PIXI.Matrix().toArray(true) })), 252);
     // rain: one instanced quad geometry for both the air and the splash draws
     const rg = new PIXI.Geometry()
@@ -144,7 +148,7 @@ export class WeatherDisplay {
       uDens: new Float32Array([0, 0, 0]), uOrigin: new Float32Array([ox, oy, ap, geo.grid / ap]), uWindDir: new Float32Array([1, 0]),
       uWindK: new Float32Array([0, 0.5]), uView: new Float32Array([0.5, 0.8]), uVF: new Float32Array([235, 170, 420]), uExpK: 1,
       uSplash: new Float32Array([1, 0.5]), uPuddle: 2, uWetP: 0, uI: 1, uSky: new Float32Array(SKY), uAlpha: 1, uFlash: 0,
-      uScreen: new Float32Array([1, 1]), uDepth: WHITE(), uDepthElev: 1, uHasDepth: 0, uPx: 1, translationMatrix: new PIXI.Matrix().toArray(true) });
+      uScreen: new Float32Array([1, 1]), uDepth: WHITE(), uDepthElev: 1, uHasDepth: 0, uPx: 1, uPm: 0, ...surfUniforms(), translationMatrix: new PIXI.Matrix().toArray(true) });
     this.splash = place(new PIXI.Mesh(rg, new PIXI.Shader(prog("rain", RAIN_VERT, RAIN_FRAG), ru(1))), 253);
     this.air = place(new PIXI.Mesh(rg, new PIXI.Shader(prog("rain", RAIN_VERT, RAIN_FRAG), ru(0))), 995, Infinity);
     this.rainMeshes = [this.splash, this.air];
@@ -161,7 +165,7 @@ export class WeatherDisplay {
       this.parts[name] = place(new PIXI.Mesh(pg, new PIXI.Shader(prog("part", PART_VERT, PART_FRAG), { ...this.common(seed), uKind: kind, uTime: 0, uDensR: this.densR[name],
         uTiles: new Float32Array([0, 0, 1, 1]), uTileSz: ts, uPer: new Float32Array(4), uDens: new Float32Array(4), uOrigin: new Float32Array([ox, oy, ap, geo.grid / ap]),
         uWindDir: new Float32Array([1, 0]), uWindK: new Float32Array([0, 0.5]), uView: new Float32Array([0.5, 0.8]), uVF: new Float32Array(4), uI: 1, uAlpha: 1,
-        uScreen: new Float32Array([1, 1]), uDepth: WHITE(), uDepthElev: 1, uHasDepth: 0, uPx: 1, translationMatrix: new PIXI.Matrix().toArray(true) })), 995, Infinity);
+        uScreen: new Float32Array([1, 1]), uDepth: WHITE(), uDepthElev: 1, uHasDepth: 0, uPx: 1, ...surfUniforms(), translationMatrix: new PIXI.Matrix().toArray(true) })), 995, Infinity);
     }
     // haze: one quad over the scene, above tokens
     this.haze = place(new PIXI.Mesh(gg, new PIXI.Shader(prog("haze", GROUND_VERT, HAZE_FRAG), { ...this.common(seed), uTime: 0, uK: footprintK(), uQ: 1, uAlpha: 1,
@@ -170,9 +174,11 @@ export class WeatherDisplay {
     for ( const m of [this.ground, this.splash, this.air, ...Object.values(this.parts), this.haze] ) {
       m.state.blendMode = bm; m.state.depthTest = false; m.state.culling = false;
       m.visible = false;
-      canvas.primary.addChild(m);
+      if ( m === this.ground || m === this.splash ) addToGround(m); else canvas.primary.addChild(m);
       this.meshes.push(m);
     }
+    // the falling weather on a leaning map (moinens-map-parallax, when it offers its surface)
+    this.ride = createSurfaceRide(() => [[this.air, "rain"], ...Object.values(this.parts).map((m) => [m, "part"])], { grid: () => this.geo?.grid ?? 100, ap: () => this.geo?.ap ?? 1 });
     // the per-cell caches of the ground and the haze (cells.mjs)
     const [gc, gs, hc, hs] = cellProgs();
     this.groundCells = new CellCache(this.ground, gc, gs, { smooth: true });
@@ -438,9 +444,11 @@ export class WeatherDisplay {
   clock() { return this.fixedT ?? ((this.now?.() ?? Date.now()) / 1000) % 3600; }
 
   destroyMeshes() {
+    this.ride?.stop(); this.ride = null;
     this.groundCells?.destroy(); this.hazeCells?.destroy(); this.groundCells = this.hazeCells = null;
     for ( const m of this.meshes ) { m.parent?.removeChild(m); m.destroy(); }
     this.meshes = [];
+    leftGround();
     this.rainGeom?.destroy(); this.rainGeom = null;
     for ( const pg of this.partGeoms ?? [] ) pg.destroy();
     this.partGeoms = []; this.parts = {}; this.haze = null;
