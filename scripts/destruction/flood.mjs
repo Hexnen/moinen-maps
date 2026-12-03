@@ -241,18 +241,46 @@ function makeEntry(g) {
   const t0 = performance.now();
   stats.made = (stats.made ?? 0) + 1;
   const A = readArea(g);
-  const t1 = performance.now();
-  e.prep = A ? FC.prepareFlood(A) : null;
-  stats.readMs = (stats.readMs ?? 0) + t1 - t0; stats.prepMs = (stats.prepMs ?? 0) + performance.now() - t1;
-  if ( !e.prep ) {
-    // the area's pixels are not there yet (a cold player: atlas freed, shell not hydrated): ask for them and read again later
-    // (sync / the timer), instead of leaving the hole dry for the whole session
-    e.state = "dry"; e.tries = 0; stats.dry = (stats.dry ?? 0) + 1;
-    askPixels(g); armDry(e);
-    return e;
-  }
-  attachPrep(e, g);
+  stats.readMs = (stats.readMs ?? 0) + performance.now() - t0;
+  if ( !A ) { toDry(e, g); return e; }
+  startPrep(e, A, false);
   return e;
+}
+
+/** The area's pixels are not there yet (a cold player: atlas freed, shell not hydrated): ask for them and read again later (sync / the
+ *  timer), instead of leaving the hole dry for the whole session. */
+function toDry(e, g) {
+  e.state = "dry"; e.tries = 0; stats.dry = (stats.dry ?? 0) + 1;
+  askPixels(g); armDry(e);
+}
+
+/**
+ * PREPARING a hole runs in steps (FC.prepareFloodSteps), at most PREP_MS of them per frame between all holes (sync): a scene's big holes
+ * (up to ~1000 x 800 art px) were prepared in one task each on a scene switch, 0.1-1.1 s (stall audit 2026-12-03). The same prepared
+ * hole; it only comes a few frames later. `recovered`: a dry hole whose pixels came (retryDry).
+ */
+const PREP_MS = 8;
+function startPrep(e, A, recovered) { e.state = "prep"; e.pg = FC.prepareFloodSteps(A); e.recovered = recovered; }
+/** One hole's preparing steps until `until` (ms, performance.now) -> true when it is prepared (and on its way: attached, loading). */
+function stepPrep(e, until) {
+  const t0 = performance.now();
+  let r = null;
+  try { do r = e.pg.next(); while ( !r.done && performance.now() < until ); }
+  catch ( err ) { console.warn(`${MODULE_ID} | flood hole`, err); r = { done: true, value: null }; }
+  stats.prepMs = (stats.prepMs ?? 0) + performance.now() - t0;
+  if ( !r.done ) return false;
+  e.pg = null; e.prep = r.value;
+  const g = e.g;
+  if ( !e.prep ) {
+    if ( !e.recovered ) toDry(e, g);
+    else { e.state = "dry"; e.tries++; askPixels(g); armDry(e); }
+    return true;
+  }
+  if ( e.recovered ) stats.dryRecovered = (stats.dryRecovered ?? 0) + 1;
+  e.state = "new";
+  attachPrep(e, g);
+  load(e);
+  return true;
 }
 
 /** Asks the display for an area's pixels (its shell hydrated / atlas rebuilt: display.pixelsSlice). */
@@ -280,12 +308,8 @@ function retryDry(e, soft = false) {
   e.lastTry = performance.now();
   const A = readArea(g);
   if ( !A ) { if ( soft ) armDry(e); else { e.tries++; askPixels(g); armDry(e); } return; }
-  e.prep = FC.prepareFlood(A);
-  stats.dryRecovered = (stats.dryRecovered ?? 0) + 1;
-  e.state = "new";
-  attachPrep(e, g);
-  load(e);
-  wetChanged();
+  startPrep(e, A, true);
+  scheduleSync();          // (sync steps it; prepared, the hole goes on as before: attached, loading, wetChanged)
 }
 
 function attachPrep(e, g) {
@@ -395,10 +419,10 @@ async function bake(e) {
 async function show(e, res, my = life) {
   freeTextures(e);
   e.res = res;
-  // PERF: while the scene is being opened (its reveal held back) the frames are painted here at once, as ever; afterwards (a stroke's
-  // water bake coming back) a few ms a frame like a repaint (repaintStep): all frames of a hole at once was 100-700 ms in the one task
-  // of the worker's message, and a new look re-bakes every hole
-  if ( Reveal.holding() || !e.prep || globalThis.CONFIG?.moinenMaps?.noSlicedFloodPaint ) paintAll(e);
+  // PERF: the frames are painted a few ms a frame like a repaint (repaintStep): all frames of a hole at once was 100-700 ms in the one
+  // task of the worker's message, and a new look re-bakes every hole. Also while the scene is being opened (its reveal held back: it
+  // waits for the holes' "ready" all the same) - painted at once there, a cold ZZ-ultra held 400-540 ms tasks (stall audit 2026-12-03)
+  if ( !e.prep || globalThis.CONFIG?.moinenMaps?.noSlicedFloodPaint ) paintAll(e);
   else { await new Promise((done) => { e.repaintDone = done; repaintLater(e); }); if ( my !== life || e.dead ) return; }
   // a scene being opened (its one reveal still held back): the frames go to the GPU now, a slice at a time, so the reveal never pays
   // for them in one frame; "ready" only then (the damage waits for its holes, destruction.mjs prepareReveal)
@@ -513,7 +537,11 @@ function sync() {
       // over 100 ms under load): past SYNC_MS the rest are made at the next frames
       if ( performance.now() - t0 > SYNC_MS ) { more = true; continue; }
       e = makeEntry(g); entries.set(g.hash, e); changed = true;
-      if ( e.state === "new" ) load(e);
+    }
+    // (a hole being prepared: its steps while this frame's PREP_MS lasts, the rest at the next frames)
+    if ( e.state === "prep" ) {
+      if ( performance.now() - t0 > PREP_MS || !stepPrep(e, t0 + PREP_MS) ) more = true;
+      else changed = true;
     }
   }
   if ( more ) canvas.app.ticker.addOnce(() => sync());
@@ -523,7 +551,7 @@ function sync() {
     // stash was emptied, i.e. for ever. A fading group (dying) keeps its water until it is gone: the water fades with it)
     if ( e.g.dead || e.g.cont?.destroyed || (!live.has(h) && !dying.has(e.g)) ) { freeEntry(e); entries.delete(h); changed = true; }
     // (its sprite went with something else while its area stays: made again at the next sync)
-    else if ( e.state !== "none" && e.state !== "dry" && (!e.sprite || e.sprite.destroyed) ) { freeEntry(e); entries.delete(h); changed = true; scheduleSync(); }
+    else if ( e.state !== "none" && e.state !== "dry" && e.state !== "prep" && (!e.sprite || e.sprite.destroyed) ) { freeEntry(e); entries.delete(h); changed = true; scheduleSync(); }
   }
   stats.entries = entries.size;
   if ( entries.size ) markOnce("flood:listed", { holes: entries.size, ms: Math.round(performance.now() - t0) });
@@ -547,7 +575,7 @@ function tick() {
   for ( const [h, e] of entries ) {
     const g = e.g;
     // (its group gone: the next sync moves the hole into the area's new group - rebind - or lets it go)
-    if ( (e.state === "none" || e.state === "dry") && !g.dead ) continue;    // (an area without water: nothing to draw)
+    if ( (e.state === "none" || e.state === "dry" || e.state === "prep") && !g.dead ) continue;    // (an area without water / not prepared yet: nothing to draw)
     if ( g.dead || g.cont?.destroyed || !e.sprite || e.sprite.destroyed ) { gone = true; continue; }
     // (its group finished fading out and was stashed, off the scene: the next sync lets the hole go - nothing else would, the group is not dead)
     if ( !g.cont.parent && D.destructionApi.display?.()?.groups.get(e.hash) !== g ) { gone = true; continue; }

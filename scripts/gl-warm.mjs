@@ -37,35 +37,30 @@ function linkJob(gl, ext, p) {
   gl.attachShader(prog, vs); gl.attachShader(prog, fs);
   gl.linkProgram(prog);
   let stage = /^[ 	]*#[ 	]*version[ 	]+300[ 	]+es[ 	]*$/m.test(p.vertexSrc) ? 1 : 0, over = false, kept = false;
-  const step = () => {
-    if ( over ) return true;
-    if ( !gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR) ) return false;
-    if ( stage === 0 && gl.getProgramParameter(prog, gl.LINK_STATUS) ) {
-      const names = [];
-      for ( let i = 0, n = gl.getProgramParameter(prog, gl.ACTIVE_ATTRIBUTES); i < n; i++ ) {
-        const a = gl.getActiveAttrib(prog, i);
-        if ( a && !a.name.startsWith("gl_") ) names.push(a.name);
-      }
-      names.sort((a, b) => (a > b ? 1 : -1)).forEach((name, i) => gl.bindAttribLocation(prog, i, name));
-      gl.linkProgram(prog); stage = 1;
-      return false;
+  /** Is the link running now done? Never blocks (COMPLETION_STATUS_KHR only). */
+  const poll = () => over || !!gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR);
+  /** After poll() said done, a GLSL 1 program's first link: its attribute names, sorted (the sync reads), else null. */
+  const names = () => {
+    if ( over || stage !== 0 || !gl.getProgramParameter(prog, gl.LINK_STATUS) ) return null;
+    const out = [];
+    for ( let i = 0, n = gl.getProgramParameter(prog, gl.ACTIVE_ATTRIBUTES); i < n; i++ ) {
+      const a = gl.getActiveAttrib(prog, i);
+      if ( a && !a.name.startsWith("gl_") ) out.push(a.name);
     }
+    return out.sort((a, b) => (a > b ? 1 : -1));
+  };
+  /** The GLSL 1 relink with the sorted attribute bindings (no reads): a link runs again. */
+  const relink = (list) => { list.forEach((name, i) => gl.bindAttribLocation(prog, i, name)); gl.linkProgram(prog); stage = 1; };
+  /** After poll() said done: the relink (false: a link runs again), else true (finished). */
+  const advance = () => {
+    if ( over ) return true;
+    const n = names();
+    if ( n ) { relink(n); return false; }
     return (over = true);
   };
+  const step = () => (poll() ? advance() : false);
   /** Finish NOW, blocking (PIXI wants the program this frame): the rest of the link is waited for, not a second compile started. */
-  const finish = () => {
-    if ( over ) return;
-    if ( stage === 0 && gl.getProgramParameter(prog, gl.LINK_STATUS) ) {
-      const names = [];
-      for ( let i = 0, n = gl.getProgramParameter(prog, gl.ACTIVE_ATTRIBUTES); i < n; i++ ) {
-        const a = gl.getActiveAttrib(prog, i);
-        if ( a && !a.name.startsWith("gl_") ) names.push(a.name);
-      }
-      names.sort((a, b) => (a > b ? 1 : -1)).forEach((name, i) => gl.bindAttribLocation(prog, i, name));
-      gl.linkProgram(prog); stage = 1;
-    }
-    over = true;
-  };
+  const finish = () => { if ( !over && !advance() ) over = true; };
   /** The finished program becomes PIXI's (renderer `r`): true when adopted. Only after step() returned true. */
   const adopt = (r) => {
     if ( !over || kept || globalThis.CONFIG?.moinenMaps?.warmAdopt === false ) return false;
@@ -76,7 +71,7 @@ function linkJob(gl, ext, p) {
     return kept;
   };
   const drop = () => { over = true; if ( !kept ) gl.deleteProgram(prog); gl.deleteShader(vs); gl.deleteShader(fs); };
-  return { step, finish, adopt, drop, get kept() { return kept; } };
+  return { step, poll, names, relink, advance, finish, adopt, drop, get kept() { return kept; } };
 }
 
 /**
@@ -122,10 +117,11 @@ export const warmingCount = () => inFlight.size;
 const hold = (list, d) => { for ( const p of list ) { const n = (inFlight.get(p) ?? 0) + d; if ( n > 0 ) inFlight.set(p, n); else inFlight.delete(p); } };
 
 /**
- * Pre-warm the PIXI programs `list` on the canvas renderer while `live()` holds. With KHR_parallel_shader_compile ALL their background
- * links are started at once and polled together (the GPU process links them in parallel: on a program-cache miss ten programs one
- * after another took ~14 s, the first fire display waiting the whole time); each one that finishes is adopted by PIXI (adopt, no second
- * compile); one that could not be adopted is compiled by PIXI, one per poll step (a cache hit). Without the extension: one plain PIXI compile per idle callback. Resolves when done (or no longer live).
+ * Pre-warm the PIXI programs `list` on the canvas renderer while `live()` holds. With KHR_parallel_shader_compile their background links
+ * run in parallel in the GPU process (on a program-cache miss ten programs one after another took ~14 s, the first fire display waiting
+ * the whole time; the link pool below); each one that finishes is adopted by PIXI (adopt, no second compile); one
+ * that could not be adopted is compiled by PIXI, one per poll step (a cache hit). Without the extension: one plain PIXI compile per idle
+ * callback. Resolves when done (or no longer live).
  */
 export async function warmPrograms(list, live) {
   const r = canvas.app.renderer, gl = r.gl, uid = r.CONTEXT_UID;
@@ -140,9 +136,9 @@ export async function warmPrograms(list, live) {
  * own pre-warm, the arrival's stage walk: before, each started its own twin, so the GPU process linked the same big program two or
  * three times over). And when PIXI wants a program whose link is still running (its first draw came first), PIXI's generateProgram
  * waits for THAT link and adopts it (finish + adopt) instead of compiling it again from the start (zz-arrival: a lens program PIXI
- * compiled itself while its twin was half done held one frame 4.5 s).
+ * compiled itself while its twin was half done held one frame 4.5 s). One not started yet (queued in the pool) PIXI compiles itself.
  */
-const shared = new Map();         // Program -> { job, refs }
+const shared = new Map();         // Program -> { p, r, job (null while queued), refs, done }
 function hookGenerate(r) {
   const S = r.shader;
   if ( !S || S._mmGenerate || typeof S.generateProgram !== "function" ) return;
@@ -150,19 +146,68 @@ function hookGenerate(r) {
   S._mmGenerate = own;
   S.generateProgram = function (shader) {
     const e = shared.get(shader?.program);
-    if ( e && !e.job.kept && globalThis.CONFIG?.moinenMaps?.warmAdopt !== false ) {
-      try { e.job.finish(); if ( e.job.adopt(r) ) { adoptStats.waited++; return shader.program.glPrograms[r.CONTEXT_UID]; } } catch { /* PIXI's own compile */ }
+    if ( e?.job && !e.job.kept && globalThis.CONFIG?.moinenMaps?.warmAdopt !== false ) {
+      try { e.job.finish(); if ( e.job.adopt(r) ) { e.done = true; adoptStats.waited++; return shader.program.glPrograms[r.CONTEXT_UID]; } } catch { /* PIXI's own compile */ }
     }
     return own.call(this, shader);
   };
 }
-function share(gl, ext, p) {
+function share(r, gl, ext, p) {
   let e = shared.get(p);
-  if ( !e ) { e = { job: linkJob(gl, ext, p), refs: 0 }; shared.set(p, e); }
+  if ( !e ) { e = { p, r, gl, ext, job: null, refs: 0, done: false }; shared.set(p, e); }
   e.refs++;
   return e;
 }
-function unshare(p, e) { if ( --e.refs > 0 ) return; e.job.drop(); if ( shared.get(p) === e ) shared.delete(p); }
+function unshare(p, e) { if ( --e.refs > 0 ) return; e.done = true; e.job?.drop(); if ( shared.get(p) === e ) shared.delete(p); }
+
+/**
+ * THE LINK POOL (stall audit 2026-12-03): a SYNCHRONOUS GL read - adoption reads every attribute and uniform off a program, the GLSL 1
+ * relink reads its attributes - waits in the GPU process behind every link still queued there, finished program or not: with a cold
+ * scene's ~70 links started at once, one adoption blocked the main thread 2 s on a fresh profile (world load 962-2063 ms tasks). Now
+ * the main thread only reads from GL (adopts, relinks) when NO background link runs: while links run, the finished ones wait; when none
+ * runs, they are adopted (ADOPT_MS per step) and the next links start. Completion is only polled (COMPLETION_STATUS_KHR never waits).
+ * All links still start at once by default (a cap of 6 was tried: the links took so much longer that the arrival hold ran out and PIXI
+ * waited for the lens's link in a frame, 3.2 s); `CONFIG.moinenMaps.warmLinks` = n caps the links running at once (then once n finished
+ * ones wait, no new link starts). The same links, the same adoptions; only when the reads happen.
+ */
+const LINKS = Infinity;
+const READ_WAIT = 1500;         // ms a finished link may wait for its adoption while new links still start
+let pumping = false;
+async function pump() {
+  if ( pumping ) return;
+  pumping = true;
+  try { while ( shared.size ) { await frame(); drive(); } } finally { pumping = false; }
+}
+function drive() {
+  let busy = 0, waiting = 0;
+  const ready = [], queued = [];
+  for ( const e of shared.values() ) {
+    if ( e.done ) continue;
+    if ( e.p.glPrograms?.[e.r.CONTEXT_UID] ) { e.done = true; continue; }       // (PIXI has it: compiled itself, or adopted by another way)
+    if ( !e.job ) { queued.push(e); continue; }
+    try { if ( e.job.poll() ) { ready.push(e); e.readyAt ??= performance.now(); } else busy++; } catch { e.done = true; }
+  }
+  const cap = Math.max(1, globalThis.CONFIG?.moinenMaps?.warmLinks ?? LINKS);
+  // (finished ones are read only when no link runs: a GL read now would wait for the links still running)
+  if ( ready.length && !busy ) {
+    // (all the reads first - the adoptions, the GLSL 1 programs' attribute names - then the relinks those need, which run links again)
+    const t0 = performance.now(), re = [];
+    for ( const e of ready ) {
+      if ( re.length >= cap || performance.now() - t0 > ADOPT_MS ) { waiting++; continue; }
+      try { const n = e.job.names(); if ( n ) { re.push([e, n]); continue; } e.job.advance(); e.job.adopt(e.r); } catch { /* PIXI compiles it (warmList) */ }
+      e.done = true;
+    }
+    for ( const [e, n] of re ) { try { e.job.relink(n); busy++; } catch { e.done = true; } }
+    if ( waiting || busy ) return;
+  }
+  // (new links keep starting while fewer than `cap` finished ones wait and none has waited READ_WAIT ms; then the running ones are let
+  // finish, so the waiting ones get read: a stream of new warm-ups never keeps the finished ones waiting for ever)
+  else if ( ready.length >= cap || ready.some((e) => performance.now() - e.readyAt > READ_WAIT) ) return;
+  for ( const e of queued ) {
+    if ( busy >= cap ) break;
+    try { e.job = linkJob(e.gl, e.ext, e.p); busy++; } catch { e.done = true; }
+  }
+}
 
 async function warmList(r, gl, uid, ext, cold, live) {
   const pixi = (p) => { try { r.shader.bind(new PIXI.Shader(p, {}), true); r.shader.reset(); } catch { /* compiled on first use */ } };
@@ -170,15 +215,11 @@ async function warmList(r, gl, uid, ext, cold, live) {
     hookGenerate(r);
     const mine = [];
     try {
-      for ( const p of cold ) { try { mine.push([p, share(gl, ext, p)]); } catch { /* compiled on first use */ } }
-      let open = mine.slice();
+      for ( const p of cold ) { try { mine.push([p, share(r, gl, ext, p)]); } catch { /* compiled on first use */ } }
+      drive(); pump();                             // (the first links start now, not a frame later)
+      let open = mine;
       while ( live() && open.length ) {
-        // adoption reads every attribute / uniform off the GL program (~0.5 ms each): when dozens of links finish together (a cold
-        // scene: 76 programs) adopting them all in one poll step held one frame 20-30 ms (yard-perf 2026-11-29). At most ADOPT_MS of
-        // adoption per step; the rest wait for the next frame (PIXI wanting one meanwhile still takes it through hookGenerate).
-        const t0 = performance.now();
-        open = open.filter(([p, e]) => { try { if ( p.glPrograms?.[uid] ) return false; if ( !e.job.step() ) return true;
-          if ( performance.now() - t0 > ADOPT_MS ) return true; e.job.adopt(r); return false; } catch { return false; } });
+        open = open.filter(([p, e]) => !e.done && !p.glPrograms?.[uid]);
         if ( open.length ) await frame();
       }
     } finally { for ( const [p, e] of mine ) unshare(p, e); }
@@ -190,4 +231,26 @@ async function warmList(r, gl, uid, ext, cold, live) {
     if ( !live() || p.glPrograms?.[uid] ) continue;
     pixi(p);
   }
+}
+
+/**
+ * Run `fn` a few seconds after every scene is ready, in an idle callback (cancelled when the scene goes first): the background
+ * pre-warms of the firing presets (blast-wire, rocket-wire) start there, on every client, so a firing finds its programs linked.
+ * Followed from canvasDraw (Hooks.callAll: never cut off) to canvas.ready, not from canvasReady: that hook is called with Hooks.call and a
+ * listener of another module returning false stops every later one (moinen-pixel-vfx's parallaxInit did on scenes without its layer).
+ */
+export function afterReadyIdle(fn, ms = 3000) {
+  let t = 0, n = 0;
+  const stop = () => { clearTimeout(t); t = 0; n++; };
+  Hooks.on("canvasDraw", () => {
+    stop();
+    const my = n;
+    const wait = () => {
+      if ( my !== n ) return;
+      if ( !canvas?.ready ) { t = setTimeout(wait, 250); return; }
+      t = setTimeout(() => { t = 0; if ( my === n ) (globalThis.requestIdleCallback ?? ((f) => f()))(fn, { timeout: 4000 }); }, ms);
+    };
+    t = setTimeout(wait, 250);
+  });
+  Hooks.on("canvasTearDown", stop);
 }

@@ -7,21 +7,25 @@ import assert from "node:assert/strict";
 const C = { VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, LINK_STATUS: 3, ACTIVE_ATTRIBUTES: 4, COMPLETION_STATUS_KHR: 5 };
 let polls = 0;
 function mockGl({ ext = true, linkPolls = () => 3 } = {}) {
-  const live = new Set(), log = [];
+  const live = new Set(), log = [], stat = { maxRunning: 0, readsWhileRunning: 0 };
+  // (a link RUNS from linkProgram until a completion poll says done; a sync read meanwhile would wait for it in a real GPU process)
+  const running = () => [...live].filter((o) => o.running).length;
+  const read = (p) => { if ( [...live].some((o) => o.running && o !== p) ) stat.readsWhileRunning++; };
   const gl = {
-    ...C, log, live,
+    ...C, log, live, stat,
     getExtension: (n) => (ext && n === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR: C.COMPLETION_STATUS_KHR } : null),
     createShader: () => { const s = { sh: 1 }; live.add(s); return s; },
     shaderSource: (s, src) => { s.src = src; }, compileShader() {},
     createProgram: () => { const p = { left: 0, links: 0, attribs: ["b", "a"] }; live.add(p); return p; },
     attachShader: (p, s) => { (p.sh ??= []).push(s); },
-    linkProgram: (p) => { p.links++; p.left = linkPolls(p.sh[1].src, p.links); log.push(["link", p.sh[1].src, polls]); },
+    linkProgram: (p) => { p.links++; p.left = linkPolls(p.sh[1].src, p.links); p.running = true; stat.maxRunning = Math.max(stat.maxRunning, running()); log.push(["link", p.sh[1].src, polls]); },
     getProgramParameter: (p, k) => {
-      if ( k === C.COMPLETION_STATUS_KHR ) { if ( p.left > 0 ) { p.left--; return false; } return true; }
+      if ( k === C.COMPLETION_STATUS_KHR ) { if ( p.left > 0 ) { p.left--; return false; } p.running = false; return true; }
+      read(p); p.running = false;
       if ( k === C.LINK_STATUS ) return true;
       if ( k === C.ACTIVE_ATTRIBUTES ) return p.attribs.length;
     },
-    getActiveAttrib: (p, i) => ({ name: p.attribs[i] }),
+    getActiveAttrib: (p, i) => { read(p); return { name: p.attribs[i] }; },
     bindAttribLocation() {},
     deleteProgram: (p) => live.delete(p), deleteShader: (s) => live.delete(s)
   };
@@ -54,17 +58,41 @@ const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => realTime
   assert.ok(rafCalls > 0, "a frame is still asked for (a fronted tab polls once a frame)");
 }
 
-// 2. parallel: every background link starts before any of them is done; a slow one does not hold the others' start
+// 2. parallel (stall audit 2026-12-03): every background link starts at once, and no synchronous GL read (relink, adoption) is made
+// while any link runs; with CONFIG.moinenMaps.warmLinks = 6: six start at once, never more than six run together, a slow one does not
+// hold the others' start; all ten still done
 {
   polls = 0;
+  const gl0 = mockGl({ linkPolls: (src) => (src === "art" ? 40 : 2) }); setRenderer(gl0); compiled.length = 0;
+  const names = ["art", "emb", "tile", "fuel", "show", "front", "smoke", "ground", "emit", "occ"];
+  await within(warmPrograms(names.map((n) => prog(n)), () => true), 5000, "parallel");
+  const all = gl0.log.filter(([k]) => k === "link");
+  assert.equal(all.length, 10);
+  assert.ok(all.every(([, , at]) => at === 0), "all ten links issued at once, before the first poll");
+  assert.equal(gl0.stat.readsWhileRunning, 0, "no sync read while a link runs");
+  assert.equal(compiled.length, 10);
+  polls = 0;
   const gl = mockGl({ linkPolls: (src) => (src === "art" ? 40 : 2) }); setRenderer(gl); compiled.length = 0;
-  const list = ["art", "emb", "tile", "fuel", "show", "front", "smoke", "ground", "emit", "occ"].map((n) => prog(n));
-  await within(warmPrograms(list, () => true), 5000, "parallel");
+  globalThis.CONFIG = { moinenMaps: { warmLinks: 6 } };
+  await within(warmPrograms(names.map((n) => prog(n)), () => true), 5000, "pool 6");
+  delete globalThis.CONFIG;
   const first = gl.log.filter(([k]) => k === "link");
   assert.equal(first.length, 10);
-  assert.ok(first.every(([, , at]) => at === 0), "all ten links issued at once, before the first poll");
+  assert.equal(first.filter(([, , at]) => at === 0).length, 6, "six links issued at once, before the first poll");
+  assert.ok(first.slice(6).every(([, , at]) => at < 40), "the rest start before the slow one is done");
+  assert.ok(gl.stat.maxRunning <= 6, `at most six links at once (${gl.stat.maxRunning})`);
+  assert.equal(gl.stat.readsWhileRunning, 0, "no sync read while a link runs");
   assert.equal(compiled.length, 10);
   assert.equal(gl.live.size, 0);
+  // CONFIG.moinenMaps.warmLinks sets the pool; GLSL 1 relinks (a sync attribute read) also wait for the running links
+  const gl2 = mockGl({ linkPolls: (src, n) => (src === "s0" ? 30 : 1 + n) }); setRenderer(gl2); compiled.length = 0;
+  globalThis.CONFIG = { moinenMaps: { warmLinks: 3 } };
+  await within(warmPrograms(["s0", "s1", "s2", "s3", "s4", "s5", "s6"].map((n) => prog(n, false)), () => true), 5000, "pool 3");
+  delete globalThis.CONFIG;
+  assert.equal(gl2.log.filter(([k]) => k === "link").length, 14, "each GLSL 1 program linked twice");
+  assert.ok(gl2.stat.maxRunning <= 3, `at most three (${gl2.stat.maxRunning})`);
+  assert.equal(gl2.stat.readsWhileRunning, 0);
+  assert.equal(compiled.length, 7);
 }
 
 // 3. GLSL 1: the relink with sorted attribute bindings (as PIXI 7 does it) still happens, once, after the first link completes
@@ -131,6 +159,7 @@ const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => realTime
   const kept = list.map((p) => p.glPrograms[7].program);
   assert.ok(kept.every((g) => gl.live.has(g)), "the adopted GL programs stay alive");
   assert.equal(gl.live.size, 3, "only the adopted programs remain (their shaders deleted)");
+  assert.equal(gl.stat.readsWhileRunning, 0, "adopted with no link running");
   // a generateProgram that fails: the program is compiled by PIXI as before, nothing leaks
   // PIXI wants a program while its background link still runs: its generateProgram waits for THAT link and adopts it (no new compile)
   {
@@ -166,4 +195,23 @@ const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => realTime
   delete S.generateProgram; delete S._mmGenerate; delete S.gl;
 }
 
-console.log("gl-warm: 7 checks ok (no-rAF background tab, parallel links, GLSL 1 relink, skip/cancel, warmLink, no-KHR, adoption + wait-for-link + shared link)");
+// 8. afterReadyIdle: followed from canvasDraw (never cut off by a canvasReady listener returning false) to canvas.ready, then `ms` later
+// in an idle callback; a scene torn down first cancels it
+{
+  const hooks = {}; globalThis.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f) };
+  globalThis.requestIdleCallback = (f) => realTimeout(f, 1);
+  const { afterReadyIdle } = await import("../scripts/gl-warm.mjs");
+  let runs = 0; afterReadyIdle(() => runs++, 5);
+  const fire = (k) => (hooks[k] ?? []).forEach((f) => f());
+  canvas.ready = false; fire("canvasDraw");
+  await new Promise((r) => realTimeout(r, 30));
+  assert.equal(runs, 0, "not before the scene is ready");
+  canvas.ready = true;
+  await within(new Promise((r) => { const t = () => (runs ? r() : realTimeout(t, 5)); t(); }), 3000, "afterReadyIdle");
+  assert.equal(runs, 1);
+  fire("canvasDraw"); fire("canvasTearDown");
+  await new Promise((r) => realTimeout(r, 40));
+  assert.equal(runs, 1, "cancelled by a teardown");
+}
+
+console.log("gl-warm: 8 checks ok (no-rAF background tab, parallel links in a pool with no read while linking, GLSL 1 relink, skip/cancel, warmLink, no-KHR, adoption + wait-for-link + shared link, afterReadyIdle)");

@@ -893,7 +893,20 @@ export function createImpact(L, tools = null) {
     };
     idle(step);
   }
-  try { globalThis.Hooks?.on?.("canvasReady", () => { warmIdle(); rehearse(); }); } catch {}
+  /* STALLAUDIT (2026-12-03): canvasReady is a STOPPABLE hook (Foundry calls it with Hooks.call): a listener of another module that
+     returns false ends it before ours, and live the warm-ups never ran on any seat (a module's parallax listener returned false on
+     every scene) - the first impact of a session painted its first drawing cold (150-160 ms task). So the scene's warm-ups also start
+     from canvasDraw (Hooks.callAll, never stopped) once the canvas is ready, unless canvasReady came first; the same work, once */
+  let sceneN = 0, drawN = 0;
+  const onScene = () => { sceneN++; warmIdle(); rehearse(); };
+  try { globalThis.Hooks?.on?.("canvasReady", onScene); } catch {}
+  try {
+    globalThis.Hooks?.on?.("canvasDraw", () => {
+      const n = sceneN, my = ++drawN;
+      const wait = () => { if ( my !== drawN || sceneN !== n ) return; if ( globalThis.canvas?.ready ) onScene(); else setTimeout(wait, 250); };
+      setTimeout(wait, 250);
+    });
+  } catch {}
   try { if ( globalThis.canvas?.ready && globalThis.Hooks ) rehearse(); } catch {}   // an engine loaded after the scene was drawn
   function stopAll() { for ( const h of [...lives] ) finish(h, "stopped"); setStop(false); }
   try { globalThis.Hooks?.on?.("canvasTearDown", stopAll); } catch {}

@@ -1,5 +1,6 @@
 import { HOOK, status } from "./runtime.mjs";
 import { HOOK as UI_HOOK, armed } from "./store.mjs";
+import { afterReadyIdle } from "../gl-warm.mjs";
 
 /**
  * The BLAST's wiring (blast.mjs: a bomb's / grenade's detonation at the display's frame rate - dev/presets-design.md section 24):
@@ -11,7 +12,6 @@ import { HOOK as UI_HOOK, armed } from "./store.mjs";
  * program too (its first load and link at the click cost a ~90 ms frame) - and again when the GM
  * arms a pad that has a burst. Listeners: the runtime's hook, the presets UI's, canvasReady and canvasTearDown.
  */
-let idle = 0;
 const warmFire = () => import("../fire/fire.mjs").then((m) => m.warmBurst()).catch(() => {});
 let blast = null;
 const load = () => (blast ??= import("./blast.mjs"));
@@ -31,9 +31,6 @@ export function registerBlast() {
     if ( L.some((l) => l?.l === "burst" || l?.l === "dust") ) warmFire();
     if ( L.some((l) => l?.l === "accent" && l.kind === "blast") ) load().then((m) => m.warmUp()).catch(() => {});
   });
-  Hooks.on("canvasReady", () => {
-    clearTimeout(idle);
-    idle = setTimeout(() => { idle = 0; (globalThis.requestIdleCallback ?? ((f) => f()))(() => { warmFire(); load().then((m) => m.warmUp()).catch(() => {}); }, { timeout: 4000 }); }, 3000);
-  });
-  Hooks.on("canvasTearDown", () => { clearTimeout(idle); idle = 0; if ( blast ) blast.then((m) => m.reset()); });
+  afterReadyIdle(() => { warmFire(); load().then((m) => m.warmUp()).catch(() => {}); });
+  Hooks.on("canvasTearDown", () => { if ( blast ) blast.then((m) => m.reset()); });
 }

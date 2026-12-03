@@ -60,6 +60,7 @@ const FX_DRAW_MS = 4;   // per frame, the effects' redraws (effects)
 const WAIT_MS = 150;   // how long an entry waits for its pixels (waitPixels) ...
 const WAIT_FAR_MS = 2500;   // ... and an area outside the view (only in the margin round it) may wait this much longer: nobody sees it start late
 const WAIT_LATE_MS = 1500;   // ... or this long past its own start (a Detonate's start lies ahead; the pixels of a whole scene take a while)
+const IDLE_AREAS = 24;   // per frame, the areas that may start their idle specks (idleTick)
 const NEAREST = 0, LINEAR = 1;
 // END POP (endPopCheck): what an entry holds on a piece after it lands must be gone before the entry ends, or the last frame jumps to the rest look:
 // a flood's plates are tinted blue at the landing and dry back to their own colour over FLOOD_DRY_MS; a cause's tint lasts until t = 1.5
@@ -2356,10 +2357,15 @@ export class DestructionDisplay {
 
   idleTick(now, vw) {
     if ( !this.idle.on || reducedMotion() || perfMode() === "low" || (this.idle.who === "gm" && !game.user.isGM) || !this.order.length ) return;
+    // (at most IDLE_AREAS areas start their idle specks in one frame: on a scene switch every area in view is due at once - none has a
+    // `next` yet - and the first tick made all their sprites together, 406 ms in one frame (stall audit 2026-12-03); the rest come in the
+    // next frames, their own random rhythm after that as before)
+    let due = 0;
     for ( const g of this.order ) {
       const ar = g.info;
       if ( g.anim || ar.x > vw.x1 || ar.y > vw.y1 || ar.x + ar.w < vw.x0 || ar.y + ar.h < vw.y0 ) continue;
       if ( now < g.next ) continue;
+      if ( ++due > IDLE_AREAS ) break;
       const rate = ar.type === "scorch" ? 700 : ar.type === "blast" ? 1800 : ar.type === "collapse" ? 1500 : 3500;
       g.next = now + rate * (0.6 + Math.random() * 0.8);
       const a = Math.random() * Math.PI * 2, r = ar.R * (0.4 + Math.random() * 0.6);

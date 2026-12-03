@@ -613,6 +613,15 @@ async function life(ok) {
     ok(I.stats.rehearsed === true && document.body.children.length === n0, `impact life: the idle rehearsal ran and left nothing (${I.stats.rehearsed}, ${document.body.children.length - n0} nodes)`);
     const p0 = I.stats.painted; Hooks.callAll("canvasReady"); await E.tick(1000, 50);
     ok(I.stats.painted === p0, "impact life: the rehearsal runs once per page"); }
+  /* STALLAUDIT: canvasReady is stoppable (Hooks.call): with it stopped before the engine's listener, the warm-ups still run - from
+     canvasDraw once the canvas is ready (a fresh page: a new impact made before the scene) */
+  { const ready0 = canvas.ready; canvas.ready = false;
+    const I2 = createImpact({ get prefs() { return P; } }, tools);
+    Hooks.callAll("canvasDraw"); await E.tick(600, 50);
+    ok(I2.stats.rehearsed !== true, "impact life: no warm-up before the canvas is ready");
+    canvas.ready = true; await E.tick(4000, 50);
+    ok(I2.stats.rehearsed === true, `impact life: canvasReady stopped by another listener: the warm-up ran from canvasDraw (${I2.stats.rehearsed})`);
+    canvas.ready = ready0; }
 }
 
 if ( process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href ) {

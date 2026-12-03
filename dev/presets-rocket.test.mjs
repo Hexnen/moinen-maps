@@ -7,7 +7,7 @@
 //   D. the flight: starts at m, ends at the target on the ground, passage times rise from the launch to 0; uAt inverts timeAt
 //   E. the trail / billows / pixels: nothing ahead of the rocket, density dissolves to nothing by the end; no shooter = no billows,
 //      no launch flash; the body only in flight; bounded counts; the box holds every trail sample
-//   F. wiring: rocket-wire hooks only the presets hook + canvasTearDown; no setting, flag or document write
+//   F. wiring: rocket-wire hooks only the presets hooks + canvasTearDown (+ the shared afterReadyIdle warm-up); no setting, flag or document write; background link
 import * as C from "../scripts/presets/core.mjs";
 import * as R from "../scripts/presets/rocket-core.mjs";
 import * as U from "../scripts/presets/ui-core.mjs";
@@ -113,6 +113,9 @@ for ( const [name, item] of [["shot", r1], ["click", click]] ) {
   const hooks = [...wire.matchAll(/Hooks\.(on|once)\(\s*([^,]+),/g)].map((m) => m[2].trim());
   ok(hooks.length && hooks.every((h) => /HOOK|canvasTearDown|moinenMapsPresets/.test(h)), `the wire hooks only the presets hook and canvasTearDown: ${hooks}`);
   ok(!/settings\.register|setFlag|\.update\(/.test(wire + ren), "no setting, flag or document write");
+  // (stall audit 2026-12-03: the first rocket compiled its program by a 1 x 1 draw at take time, 300-650 ms on the main thread)
+  ok(/warmPrograms\(\[program\]/.test(ren) && !/_warm/.test(ren) && /if \( !isWarm\(\) \)/.test(ren), "the smoke program is linked in the background (warmPrograms), never by a frame");
+  ok(/afterReadyIdle\(/.test(wire) && /m\.warmUp\(\)/.test(wire), "wire: the program is warmed after every scene is ready");
 }
 
 console.log(`${n - fails}/${n} ok`);

@@ -4,6 +4,7 @@ import { view } from "../view-angle.mjs";
 import { guardQ, guardOff } from "../frame-guard.mjs";
 import { geo as fireGeo } from "../fire/fire.mjs";
 import * as R from "./rocket-core.mjs";
+import { warmPrograms } from "../gl-warm.mjs";
 
 /**
  * DESTRUCTION PRESETS, the ROCKET / RPG on every client (dev/presets-design.md section 21; the pure rules in rocket-core.mjs). Loaded by
@@ -164,15 +165,19 @@ void main() {
 let program = null;
 const prog = () => (program ??= PIXI.Program.from(VERT, FRAG, "moinen-maps-presets-rocket-v3"));
 
-/** Compile the smoke shader ahead (a tiny draw into a 1 x 1 texture): the first rocket then draws without a compile hitch. */
-let warmed = false;
-export function _warm() {
-  if ( warmed ) return; warmed = true;
-  const rt = PIXI.RenderTexture.create({ width: 1, height: 1 });
-  const geom = new PIXI.Geometry().addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2).addAttribute("aCell", [0, 0, 1, 0, 1, 1, 0, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
-  const m = new PIXI.Mesh(geom, new PIXI.Shader(prog(), { uS: new Float32Array(4 * R.N), uT: new Float32Array(4 * R.N), uN: 0, uB: new Float32Array(4 * R.MAX_BILLOWS),
-    uB2: new Float32Array(4 * R.MAX_BILLOWS), uBN: 0, uImp: new Float32Array(3), uC: 32, uSeed: 1, uEmit: 0 }));
-  try { canvas.app.renderer.render(m, { renderTexture: rt, clear: true }); } finally { m.destroy(); geom.destroy(); rt.destroy(true); }
+/**
+ * The smoke program LINKED IN THE BACKGROUND (gl-warm.mjs warmPrograms, as blast.mjs / meteor-art.mjs): started a few seconds after
+ * every scene is ready (rocket-wire.mjs) and again as a firing record arrives; never compiled by a frame. (Before: `_warm` drew a 1 x 1
+ * texture at take time - a synchronous compile + link, 300-650 ms of frozen main thread at the first rocket of a session, stall audit
+ * 2026-12-03.) Until the link is done a rocket's smoke is not drawn (its pixels and lights are); in practice it is done long before.
+ */
+let warming = null;
+const isWarm = () => !!program?.glPrograms?.[canvas.app.renderer.CONTEXT_UID];
+export function warmUp() {
+  if ( !canvas?.ready || !canvas.app?.renderer?.gl ) return Promise.resolve(false);
+  prog();
+  if ( isWarm() ) return Promise.resolve(true);
+  return warming ??= warmPrograms([program], () => !!canvas?.ready).catch(() => {}).then(() => { warming = null; return isWarm(); });
 }
 
 /* ---------------------------------------------------------------- one rocket */
@@ -214,6 +219,8 @@ class Rocket {
     if ( t < this.span[0] ) { this.sprite.visible = this.spriteE.visible = false; return; }
     R.pixelsAt(this.F, this.item, t, this.env, P);
     if ( skip && this.drawn ) return;
+    // (never linked by a frame: until the background link is done the smoke is not drawn - in practice it is done before any rocket)
+    if ( !isWarm() ) { this.sprite.visible = this.spriteE.visible = false; warmUp(); return; }
     const T = R.trailAt(this.F, t, this.env, this.trail), B = R.billowsAt(this.F, this.item, t, this.env, this.bil);
     const any = T.n > 1 || B.n > 0;
     this.sprite.visible = this.spriteE.visible = any;
@@ -241,7 +248,7 @@ export const rocketsOf = (rec) => (rec?.pending?.accent ?? []).filter((a) => a?.
 export function take(rec) {
   const items = rocketsOf(rec);
   if ( !items.length || reducedMotion() ) return;
-  if ( canvas?.ready ) { try { _warm(); } catch { /* compiled at the first draw instead */ } }
+  warmUp();
   items.forEach((item, i) => {
     const key = `${rec.id}#${i}`;
     if ( live.has(key) || !(rec.t0 + R.spanOf(item)[1] > sharedNow()) ) return;

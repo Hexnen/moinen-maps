@@ -14,7 +14,7 @@ import { buildLut, overall } from "../scripts/water/paint.mjs";
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const hash = (a) => FC.fnv(a).toString(16);
 
-function hole(L, { cx = 300, cy = 120, cw = 70, ch = 50, seed = 5, bump = 0 } = {}) {
+function holeInput(L, { cx = 300, cy = 120, cw = 70, ch = 50, seed = 5, bump = 0 } = {}) {
   const N = cw * ch, cover = new Uint8Array(N), open = new Uint8Array(N), level = new Uint8Array(N);
   for ( let y = 0; y < ch; y++ ) for ( let x = 0; x < cw; x++ ) {
     const r = Math.hypot((x - cw / 2) / (cw / 2 - 2), (y - ch / 2) / (ch / 2 - 2)) + (FC.h2(x >> 2, y >> 2, 9 + bump) - 0.5) * 0.15;
@@ -22,8 +22,9 @@ function hole(L, { cx = 300, cy = 120, cw = 70, ch = 50, seed = 5, bump = 0 } = 
     const i = y * cw + x; cover[i] = 1; level[i] = L;
     open[i] = L === 1 ? (FC.h2(x >> 3, y, 4) < 0.12 || FC.h2(x, y >> 3, 6) < 0.12 ? 1 : 0) : 1;
   }
-  return FC.prepareFlood({ cx, cy, cw, ch, cover, open, level, seed });
+  return { cx, cy, cw, ch, cover, open, level, seed };
 }
+const hole = (L, o) => FC.prepareFlood(holeInput(L, o));
 
 let w = await nodeWaterWorker();
 const defaults = w.info.defaults;
@@ -96,4 +97,17 @@ for ( const u of [0.3, 0.8, 1.05, 2] ) {
   assert.ok(Buffer.from(full.buffer).equals(Buffer.from(out.buffer)), `bands of rows = the whole picture at u ${u}`);
 }
 console.log("ok 6 row bands");
+
+// 7. preparing in steps (flood.mjs sync, stall audit 2026-12-03): a big hole yields many times (a frame's budget each) and the steps'
+// result is exactly the one-call one
+{
+  const A = holeInput(3, { cw: 420, ch: 300, seed: 11 });
+  const one = FC.prepareFlood(holeInput(3, { cw: 420, ch: 300, seed: 11 }));
+  const g = FC.prepareFloodSteps(A);
+  let r, steps = 0;
+  while ( !(r = g.next()).done ) steps++;
+  assert.ok(steps >= 20, `prepared in steps (${steps})`);
+  assert.deepEqual(r.value, one, "the steps' prepared hole = prepareFlood's");
+}
+console.log("ok 7 steps");
 console.log("all flood tests passed");

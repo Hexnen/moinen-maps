@@ -4,7 +4,7 @@ import * as Dir from "./core.mjs";
 import * as M from "./move-core.mjs";
 import { emit, isLeader, killed, isOn, publicName, registerPlay, myMode, R, HOOK } from "./director.mjs";
 import { Screen } from "./stage.mjs";
-import { safeRect, freeRect, hitAt, hitsFresh, sliced } from "./overlay.mjs";
+import { safeRect, freeRect, hitAt, hitsFresh, sliced, later } from "./overlay.mjs";
 import { restyle } from "./screen.mjs";
 import { extendSection } from "../workspace/registry.mjs";
 import { esc, optRange, optSelect, optCheck, optHint, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
@@ -202,8 +202,16 @@ const CSS = `
 .mm-dmv-b.is-calm.is-in::before, .mm-dmv-b.is-calm.is-in::after { opacity: 1; }
 `;
 let root = null, banner = null;
+/**
+ * The banner's style sheet: put in at ready (wiring below), never at the first banner - a new sheet re-styles the whole page, and at a
+ * turn change (the combat tracker just re-drawn) the banner's first hit test paid it: one 460 ms task (stall audit 2026-12-03).
+ */
+function css() {
+  if ( document.querySelector("style[data-mm-dmv]") ) return;
+  const s = document.createElement("style"); s.textContent = CSS; s.dataset.mmDmv = ""; document.head.appendChild(s);
+}
 function host() {
-  if ( !document.querySelector("style[data-mm-dmv]") ) { const s = document.createElement("style"); s.textContent = CSS; s.dataset.mmDmv = ""; document.head.appendChild(s); }
+  css();
   if ( root?.isConnected ) return root;
   const ui = document.getElementById("interface");
   root = document.createElement("div"); root.className = "mm-dmv"; root.dataset.mmDmv = "";
@@ -271,17 +279,22 @@ export function showBanner({ kick, name = "", sub = "", tag = "", round = false,
   el.innerHTML = `<div class="mm-dmv-kick"><i class="${esc(icon)}" inert></i><span>${esc(kick)}</span></div>${name ? `<div class="mm-dmv-name">${esc(name)}</div>` : ""}`
     + `${sub ? `<div class="mm-dmv-sub">${esc(sub)}</div>` : ""}${tag ? `<div class="mm-dmv-tag">${esc(tag)}</div>` : ""}`;
   const b = banner = { el, timer: 0 };
-  const cx = bannerX();
-  // (in the page at once, every part of it still transparent - the hit tests pass through it; it slides in once its place is known)
-  el.style.left = `${Math.round(cx)}px`;
-  host().appendChild(el);
-  bannerTop(cx, () => banner === b, (top) => {
-    el.style.setProperty("--mm-dmv-top", `${Math.round(top)}px`);
-    const w = el.offsetWidth;                                       // (never off the screen: a wide name next to a window)
-    if ( w ) el.style.left = `${Math.round(Math.min(innerWidth - w / 2 - 8, Math.max(w / 2 + 8, cx)))}px`;
-    restyle(el);
-    el.classList.add("is-in");
-    b.timer = setTimeout(() => { if ( banner?.el === el ) dropBanner(520); }, ms);
+  // (measured after the next frame: the turn change has just re-drawn the combat tracker and more, and a measure now forced the whole
+  // page's style and layout inside this hook - after the frame the layout is clean and the reads cost what they read)
+  later(() => {
+    if ( banner !== b ) return;
+    const cx = bannerX();
+    // (in the page at once, every part of it still transparent - the hit tests pass through it; it slides in once its place is known)
+    el.style.left = `${Math.round(cx)}px`;
+    host().appendChild(el);
+    bannerTop(cx, () => banner === b, (top) => {
+      el.style.setProperty("--mm-dmv-top", `${Math.round(top)}px`);
+      const w = el.offsetWidth;                                       // (never off the screen: a wide name next to a window)
+      if ( w ) el.style.left = `${Math.round(Math.min(innerWidth - w / 2 - 8, Math.max(w / 2 + 8, cx)))}px`;
+      restyle(el);
+      el.classList.add("is-in");
+      b.timer = setTimeout(() => { if ( banner?.el === el ) dropBanner(520); }, ms);
+    });
   });
   return el;
 }
@@ -363,6 +376,7 @@ function renderPanel(hostEl) {
 
 Hooks.once("init", registerSettings);
 Hooks.once("ready", () => {
+  css();
   registerPlay("move", handler);
   Hooks.on("moveToken", onMoveToken);
   // (updateCombat, not combatTurnChange: the active GM gets combatTurnChange only after awaiting the turn events - a system's

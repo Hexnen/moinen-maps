@@ -143,15 +143,23 @@ async function tx(stores, mode, fn) {
  * result alive with its request (a warm load kept ~25 MB of chunk bytes that way).
  */
 const view = (b) => (b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
+/**
+ * A chunk is stored as a Blob (stall audit 2026-12-03): IndexedDB copies a stored ArrayBuffer on the page's thread when it is put AND
+ * when its result is read (a big chunk: one 250-350 ms task on a scene switch); a Blob is stored and handed back by reference and its
+ * bytes are read off the page's thread (`arrayBuffer()`). The same bytes; chunks stored before (ArrayBuffers) are still read as they are.
+ */
+const storedSize = (b) => (b instanceof Blob ? b.size : b.byteLength);
+const bytesOf = async (b) => (b instanceof Blob ? new Uint8Array(await b.arrayBuffer()) : view(b));
 
 async function idbGet(id) {
   const hit = await tx(["chunks"], "readonly", (s) => s.get(id));
-  if ( hit?.bytes ) tx(["lru"], "readwrite", (l) => l.put({ id, at: Date.now(), size: hit.bytes.byteLength }));
-  return hit?.bytes ? view(hit.bytes) : null;
+  if ( hit?.bytes ) tx(["lru"], "readwrite", (l) => l.put({ id, at: Date.now(), size: storedSize(hit.bytes) }));
+  return hit?.bytes ? bytesOf(hit.bytes).catch(() => null) : null;
 }
 
 async function idbPut(id, bytes) {
-  await tx(["chunks", "lru"], "readwrite", (s, l) => { s.put({ id, bytes }); l.put({ id, at: Date.now(), size: bytes.byteLength }); return null; });
+  const blob = new Blob([bytes]);
+  await tx(["chunks", "lru"], "readwrite", (s, l) => { s.put({ id, bytes: blob }); l.put({ id, at: Date.now(), size: bytes.byteLength }); return null; });
   if ( ++puts % 40 === 1 ) trimIdb();
 }
 
@@ -231,7 +239,10 @@ async function idbGetMany(ids) {
   await tx(["chunks"], "readonly", (s) => { for ( const id of ids ) { const r = s.get(id); reqs.push([id, r]); } return null; });
   // (a read past tx's time limit - a busy page, a player joining during play - is still running: its result cannot be read yet and
   // those chunks simply come the other way; reading it threw an unhandled InvalidStateError)
-  for ( const [id, r] of reqs ) { if ( r.readyState !== "done" ) continue; let v = null; try { v = r.result; } catch { v = null; } if ( v?.bytes ) out.set(id, view(v.bytes)); }
+  const got = [];
+  for ( const [id, r] of reqs ) { if ( r.readyState !== "done" ) continue; let v = null; try { v = r.result; } catch { v = null; } if ( v?.bytes ) got.push([id, v.bytes]); }
+  const read = await Promise.all(got.map(([, b]) => bytesOf(b).catch(() => null)));   // (a read that fails: that chunk comes the other way)
+  got.forEach(([id], i) => { if ( read[i] ) out.set(id, read[i]); });
   if ( out.size ) tx(["lru"], "readwrite", (l) => { const at = Date.now(); for ( const [id, b] of out ) l.put({ id, at, size: b.byteLength }); return null; });
   return out;
 }

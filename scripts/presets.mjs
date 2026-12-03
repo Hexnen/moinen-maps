@@ -75,6 +75,28 @@ export function thumb(glyph, color) {
   return thumbs.get(key);
 }
 
+/**
+ * The GM's pin thumbnails drawn ahead, in the page's idle time WARM_AFTER ms after ready (the load's own GPU work
+ * is over by then: during it one encode waited 80 ms), the current preset's first, then every preset's, a few per idle callback: the
+ * first open of the Pins palette drew and encoded them all in one task (75 ms, stall audit 2026-12-03). The same thumb() data URLs,
+ * only drawn earlier.
+ */
+function warmThumbs() {
+  const ric = globalThis.requestIdleCallback; if ( typeof ric !== "function" || !game.user?.isGM ) return;
+  let todo = null;
+  const go = (dl) => {
+    try {
+      todo ??= [currentPreset(), ...allPresets().map(resolvePreset)].flatMap((p) => p?.types ?? []);
+      let one = !!dl?.didTimeout;                 // (a page with no idle time still gets one per callback)
+      while ( todo.length && (one || (dl?.timeRemaining?.() ?? 0) > 8) ) { one = false; const t = todo.shift(); thumb(t.glyph, t.color); }
+    } catch { return; }
+    if ( todo.length ) ric(go, { timeout: 5000 });
+  };
+  ric(go, { timeout: 5000 });
+}
+const WARM_AFTER = 20000;
+Hooks.once("ready", () => setTimeout(warmThumbs, WARM_AFTER));      // ("ready": a canvasReady listener can be cut off by another module's returning false)
+
 const palettes = new Set();   // docked palettes on screen (the workspace dock)
 
 /** Redraw every docked palette (the selection or the presets changed). */

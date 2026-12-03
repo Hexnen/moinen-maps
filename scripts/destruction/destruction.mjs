@@ -698,12 +698,13 @@ async function bakeOnce({ awaitPublish = true, force = false, idle = false, all 
               if ( queue.length ) await new Promise((r) => setTimeout(r, 0));
             }
           })().finally(() => { draining = null; });
-          // (a background Rebake: the plain looks its strokes read go to each lane ONCE, a look per message between frames (prime), and the
-          // jobs only name them - copying them into every job held the page for up to 1.5 s per job)
+          // (the strokes' wave over their substrates - a background Rebake, and a scene opened with nothing cached: the plain looks its strokes
+          // read go to each lane ONCE, a look per message between frames (prime), and the jobs only name them - copying them into every job
+          // held the page for up to 1.5 s per job; a cold scene switch's jobs 200-540 ms each, stall audit 2026-12-03)
           const tIn = performance.now();
-          let inputs = jobs.map((jb) => ({ ...inputOf(jb, plain), split: META_FIELDS, pack: !globalThis.CONFIG?.moinenMaps?.noLookPack })), prime = null;
+          let inputs = plain ? jobs.map((jb) => ({ ...inputOf(jb, plain), split: META_FIELDS, pack: !globalThis.CONFIG?.moinenMaps?.noLookPack })) : null, prime = null;
           slow("inputs", tIn, { jobs: jobs.length, plain });
-          if ( redoSet.size && !plain ) {
+          if ( !plain ) {
             const sent = new Map();
             inputs = jobs.map((jb) => {
               const need = new Set(jb.map((w) => w.index)), underKeys = {};

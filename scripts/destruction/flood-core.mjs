@@ -43,20 +43,26 @@ function vnoise(x, y, s) {
 export const fnv = (a, h = 2166136261) => { for ( let i = 0; i < a.length; i++ ) h = Math.imul(h ^ a[i], 16777619); return h >>> 0; };
 export const fnvStr = (s, h = 2166136261) => { for ( let i = 0; i < s.length; i++ ) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
-/** Two-pass chamfer distance (1, sqrt 2) in place: 0 = source, large = to fill. */
-function chamfer(d, W, H) {
+/** Two-pass chamfer distance (1, sqrt 2) in place: 0 = source, large = to fill. A generator: it yields after every ROWS rows. */
+function* chamfer(d, W, H) {
   const D = 1.4142;
-  for ( let y = 0; y < H; y++ ) for ( let x = 0; x < W; x++ ) {
-    const i = y * W + x; let v = d[i]; if ( !v ) continue;
-    if ( x > 0 ) v = Math.min(v, d[i - 1] + 1);
-    if ( y > 0 ) { v = Math.min(v, d[i - W] + 1); if ( x > 0 ) v = Math.min(v, d[i - W - 1] + D); if ( x < W - 1 ) v = Math.min(v, d[i - W + 1] + D); }
-    d[i] = v;
+  for ( let y = 0; y < H; y++ ) {
+    for ( let x = 0; x < W; x++ ) {
+      const i = y * W + x; let v = d[i]; if ( !v ) continue;
+      if ( x > 0 ) v = Math.min(v, d[i - 1] + 1);
+      if ( y > 0 ) { v = Math.min(v, d[i - W] + 1); if ( x > 0 ) v = Math.min(v, d[i - W - 1] + D); if ( x < W - 1 ) v = Math.min(v, d[i - W + 1] + D); }
+      d[i] = v;
+    }
+    if ( y % ROWS === ROWS - 1 ) yield;
   }
-  for ( let y = H - 1; y >= 0; y-- ) for ( let x = W - 1; x >= 0; x-- ) {
-    const i = y * W + x; let v = d[i]; if ( !v ) continue;
-    if ( x < W - 1 ) v = Math.min(v, d[i + 1] + 1);
-    if ( y < H - 1 ) { v = Math.min(v, d[i + W] + 1); if ( x < W - 1 ) v = Math.min(v, d[i + W + 1] + D); if ( x > 0 ) v = Math.min(v, d[i + W - 1] + D); }
-    d[i] = v;
+  for ( let y = H - 1; y >= 0; y-- ) {
+    for ( let x = W - 1; x >= 0; x-- ) {
+      const i = y * W + x; let v = d[i]; if ( !v ) continue;
+      if ( x < W - 1 ) v = Math.min(v, d[i + 1] + 1);
+      if ( y < H - 1 ) { v = Math.min(v, d[i + W] + 1); if ( x < W - 1 ) v = Math.min(v, d[i + W + 1] + D); if ( x > 0 ) v = Math.min(v, d[i + W - 1] + D); }
+      d[i] = v;
+    }
+    if ( y % ROWS === 0 ) yield;
   }
 }
 
@@ -67,10 +73,21 @@ function chamfer(d, W, H) {
  * or null when the hole holds no water.
  */
 export function prepareFlood(A) {
+  const g = prepareFloodSteps(A);
+  for ( ;; ) { const r = g.next(); if ( r.done ) return r.value; }
+}
+
+/** Rows of a hole worked between two steps (prepareFloodSteps): a few hundred thousand pixel visits at most, well under a millisecond. */
+const ROWS = 32;
+/**
+ * prepareFlood in STEPS (stall audit 2026-12-03: a scene's big holes, up to ~1000 x 800 art px, held one task 0.1-1.1 s): a generator that
+ * yields after every ROWS rows of each pass; its return value is prepareFlood's. The same arithmetic in the same order: the same result.
+ */
+export function* prepareFloodSteps(A) {
   const { cx, cy, cw, ch, cover, open, level, seed } = A, N = cw * ch;
   const water = new Uint8Array(N), damp = new Uint8Array(N);
   const count = [0, 0, 0, 0];
-  for ( let y = 0; y < ch; y++ ) for ( let x = 0; x < cw; x++ ) {
+  for ( let y = 0; y < ch; y++ ) { if ( y % ROWS === ROWS - 1 ) yield; for ( let x = 0; x < cw; x++ ) {
     const i = y * cw + x; if ( !cover[i] ) continue;
     const L = level[i] || 1; count[L]++;
     if ( L >= 2 ) { water[i] = 1; continue; }
@@ -78,7 +95,7 @@ export function prepareFlood(A) {
     const ax = cx + x, ay = cy + y;
     const puddle = vnoise(ax / 6.5, ay / 6.5, seed + 11) * 0.75 + vnoise(ax / 2.5, ay / 2.5, seed + 12) * 0.25 > 0.64;
     if ( open[i] || puddle ) water[i] = 1; else damp[i] = 1;
-  }
+  } }
   const dominant = count[3] >= count[2] && count[3] >= count[1] ? 3 : count[2] >= count[1] ? 2 : 1;
   // the painted water's grid only for a pool (broken, crater); a cracked stroke's thin seeping cracks stay on the fine grid
   const ratio = A.ratio > 0 && dominant >= 2 ? A.ratio : SCALE;
@@ -88,12 +105,12 @@ export function prepareFlood(A) {
   const din = new Float32Array(N);
   for ( let i = 0; i < N; i++ ) din[i] = water[i] ? 1e6 : 0;
   // the border of the window is shore too (a hole cut by the window edge never reads as deep there)
-  chamferPadded(din, cw, ch);
+  yield* chamferPadded(din, cw, ch);
   let maxD = 0; for ( let i = 0; i < N; i++ ) if ( water[i] && din[i] > maxD ) maxD = din[i];
   const depth = new Float32Array(N), op = new Uint8Array(N), shade = new Uint8Array(N), fill = new Float32Array(N);
   const ref = Math.max(2.5, maxD);
-  let springs = [];
-  for ( let y = 0; y < ch; y++ ) for ( let x = 0; x < cw; x++ ) {
+  const key = new Float64Array(N).fill(-Infinity);      // a water pixel's spring key (deepest first), -Infinity elsewhere
+  for ( let y = 0; y < ch; y++ ) { if ( y % ROWS === ROWS - 1 ) yield; for ( let x = 0; x < cw; x++ ) {
     const i = y * cw + x;
     if ( water[i] ) {
       const L = level[i] || 1, d = clamp(din[i] / ref, 0, 1);
@@ -107,14 +124,24 @@ export function prepareFlood(A) {
       let f = 0.9 * (1 - d) + 0.1 * h2(cx + x, cy + y, seed + 21);
       if ( L === 1 && open[i] ) f *= 0.45;
       fill[i] = f;
-      springs.push([d + h2(x, y, seed + 22) * 0.02, x, y]);
+      key[i] = d + h2(x, y, seed + 22) * 0.02;
     } else if ( damp[i] ) fill[i] = 0.25 + 0.6 * vnoise((cx + x) / 4, (cy + y) / 4, seed + 23);
+  } }
+  // up to three springs: the deepest points, apart from each other - the first ones down the keys' order (deepest first, a tie in
+  // row order) that are more than 8 px from every spring kept before them. Each is the deepest pixel far from the kept ones, so three
+  // scans find them (was: an array per water pixel sorted whole - 1.1 s for a big hole on a scene switch, stall audit 2026-12-03)
+  const springs = [];
+  for ( let k = 0; k < 3; k++ ) {
+    let best = -1, bk = -Infinity;
+    for ( let i = 0; i < N; i++ ) {
+      if ( (i & 0x3ffff) === 0x3ffff ) yield;
+      const v = key[i]; if ( !(v > bk) ) continue;
+      const x = i % cw, y = (i - x) / cw;
+      if ( springs.every((q) => (q[0] - x) ** 2 + (q[1] - y) ** 2 > 64) ) { best = i; bk = v; }
+    }
+    if ( best < 0 ) break;
+    springs.push([best % cw, Math.floor(best / cw)]);
   }
-  // up to three springs: the deepest points, apart from each other
-  springs.sort((a, b) => b[0] - a[0]);
-  const keep = [];
-  for ( const s of springs ) { if ( keep.length >= 3 ) break; if ( keep.every((q) => (q[1] - s[1]) ** 2 + (q[2] - s[2]) ** 2 > 64) ) keep.push(s); }
-  springs = keep.map((s) => [s[1], s[2]]);
   // the engine's window: whole water pixels on a grid fixed to the scene (`ratio` art px each: SCALE, or the painted water's own grid
   // so a hole beside painted water has its pixels on the same grid), the hole plus a margin
   const k = ratio, M = Math.max(MARGIN, Math.ceil(k * 2));
@@ -122,10 +149,11 @@ export function prepareFlood(A) {
   const ex0 = cell(cx - M), ey0 = cell(cy - M);
   const ew = cell(cx + cw + M) - ex0 + 1, eh = cell(cy + ch + M) - ey0 + 1;
   const mask = new Uint16Array(ew * eh);
-  for ( let y = 0; y < ch; y++ ) for ( let x = 0; x < cw; x++ ) {
+  yield;
+  for ( let y = 0; y < ch; y++ ) { if ( y % ROWS === ROWS - 1 ) yield; for ( let x = 0; x < cw; x++ ) {
     if ( !water[y * cw + x] ) continue;
     mask[(cell(cy + y) - ey0) * ew + cell(cx + x) - ex0]++;
-  }
+  } }
   // a water pixel is water when at least half of its art pixels are (thin cracks: one of two still counts on a 2-wide grid)
   const half = Math.max(1, Math.floor((k * k) / 2));
   const m8 = new Uint8Array(ew * eh);
@@ -133,11 +161,11 @@ export function prepareFlood(A) {
   return { cx, cy, cw, ch, water, damp, depth, op, shade, fill, springs, R: maxD, ratio: k, eng: { x0: ex0, y0: ey0, w: ew, h: eh, mask: m8 }, level: dominant };
 }
 
-function chamferPadded(d, W, H) {
+function* chamferPadded(d, W, H) {
   // pad by one pixel of shore so the window's edge counts as shore
   const PW = W + 2, PH = H + 2, p = new Float32Array(PW * PH);
   for ( let y = 0; y < H; y++ ) for ( let x = 0; x < W; x++ ) p[(y + 1) * PW + x + 1] = d[y * W + x];
-  chamfer(p, PW, PH);
+  yield* chamfer(p, PW, PH);
   for ( let y = 0; y < H; y++ ) for ( let x = 0; x < W; x++ ) d[y * W + x] = p[(y + 1) * PW + x + 1];
 }
 
