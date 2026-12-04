@@ -92,13 +92,20 @@ void main() {
   o = vec4(c * a, a);
 }`;
 
+/**
+ * The steam program (one per page: PIXI.Program.from keeps it by its sources). Named for the weather's pre-warm (weather.mjs programsOf,
+ * the arrival's early links): it was the one weather program linked by its first draw, 42-107 ms of that frame on a cold load
+ * (stall hunt 2026-12-04); linked in the background (shared moinen-glwarm pool) and adopted by PIXI, the same program, only earlier.
+ */
+export const steamProgram = () => PIXI.Program.from(VERT, FRAG, "moinen-maps-weather-steam");
+
 export class SteamLayer {
   constructor() {
     this.root = new PIXI.Container(); this.root.eventMode = "none";
     Object.assign(this.root, { elevation: 0, sortLayer: 801, sort: 0, _lastSortedIndex: 0 });   // (just above the fire's smoke, 800)
     canvas.primary.addChild(this.root);
     this.meshes = new Map();          // fire area id -> { mesh, fm (the fire mesh it reads) }
-    this.prog = PIXI.Program.from(VERT, FRAG, "moinen-maps-weather-steam");
+    this.prog = steamProgram();
     this.stats = { areas: 0, inst: 0 };
     this._tick = () => this.tick(); this.ticking = false;
     this.now = () => Date.now(); this.view = () => ({ lift: 0.5 }); this.wind = () => [0, 0];

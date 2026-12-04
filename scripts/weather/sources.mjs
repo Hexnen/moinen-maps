@@ -1,5 +1,5 @@
 import { mapPixels } from "../destruction/source.mjs";
-import { landSample } from "./fields.mjs";
+import { landSample, withContrast } from "./fields.mjs";
 
 /**
  * The two shared textures of the weather passes, built on the CPU ONCE (never per frame):
@@ -25,30 +25,6 @@ export function layoutOf(aw, ah) {
 // (LINEAR: the ground and the haze read them bilinearly, smooth like the map; texelFetch readers are not affected by the filter)
 const tex = (data, w, h) => PIXI.Texture.fromBuffer(data, w, h, { scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, alphaMode: PIXI.ALPHA_MODES.NO_PREMULTIPLIED_ALPHA });
 
-/** Contrast from rgba pixels: |grad lum| smoothed 3x3, into the alpha channel (x 4, 0..255). Returns the average colour [r, g, b] 0..1. */
-export function withContrast(px, w, h) {
-  const n = w * h, L = new Float32Array(n);
-  let r = 0, g = 0, b = 0;
-  for ( let i = 0; i < n; i++ ) {
-    const o = i * 4; L[i] = (0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]) / 255;
-    r += px[o]; g += px[o + 1]; b += px[o + 2];
-  }
-  const C = new Float32Array(n), T = new Float32Array(n);
-  for ( let y = 0; y < h; y++ ) for ( let x = 0; x < w; x++ ) {
-    const i = y * w + x;
-    const gx = x > 0 && x < w - 1 ? L[i + 1] - L[i - 1] : 0, gy = y > 0 && y < h - 1 ? L[i + w] - L[i - w] : 0;
-    C[i] = Math.sqrt(gx * gx + gy * gy);
-  }
-  for ( let y = 0; y < h; y++ ) for ( let x = 0; x < w; x++ ) {
-    let s = 0, c = 0; for ( let d = -1; d <= 1; d++ ) { const xx = x + d; if ( xx >= 0 && xx < w ) { s += C[y * w + xx]; c++; } } T[y * w + x] = s / c;
-  }
-  for ( let y = 0; y < h; y++ ) for ( let x = 0; x < w; x++ ) {
-    let s = 0, c = 0; for ( let d = -1; d <= 1; d++ ) { const yy = y + d; if ( yy >= 0 && yy < h ) { s += T[yy * w + x]; c++; } }
-    px[(y * w + x) * 4 + 3] = Math.min(255, Math.round(s / c * 4 * 255));
-  }
-  return n ? [r / n / 255, g / n / 255, b / n / 255] : [0.5, 0.5, 0.5];
-}
-
 /** Build the ground info of the open scene for art grid { ap, aw, ah }: { texture, w, h, scale, avg, key }. */
 export function buildInfo(geo) {
   const L = layoutOf(geo.aw, geo.ah);
@@ -56,6 +32,34 @@ export function buildInfo(geo) {
   const data = new Uint8Array(px.buffer, px.byteOffset, px.byteLength);
   const avg = withContrast(data, L.w, L.h);
   return { texture: tex(data, L.w, L.h), ...L, avg, samples: landSample(data, L.w, L.h, L.scale) };
+}
+
+/**
+ * buildInfo with the contrast and the samples worked out in a worker (info-worker.mjs, the same functions): only the map's scaled draw
+ * and read back stay on the page (one canvas call). On the page as buildInfo when no worker can.
+ */
+export async function buildInfoOff(geo) {
+  const L = layoutOf(geo.aw, geo.ah);
+  const px = mapPixels(geo.ap * L.scale, { x0: 0, y0: 0, w: L.w, h: L.h });
+  const data = new Uint8Array(px.buffer, px.byteOffset, px.byteLength);
+  const r = await infoOff(data, L.w, L.h, L.scale);
+  if ( !r ) return buildInfo(geo);
+  return { texture: tex(r.px, L.w, L.h), ...L, avg: r.avg, samples: r.samples };
+}
+let infoWorker = null, infoOk = true, infoId = 0;
+const infoWaiting = new Map();
+/** -> { px, avg, samples } from the worker (`data` is handed over), or null. */
+async function infoOff(data, w, h, scale) {
+  if ( !infoOk || typeof Worker !== "function" ) return null;
+  try {
+    if ( !infoWorker ) {
+      infoWorker = new Worker(new URL("./info-worker.mjs", import.meta.url), { type: "module" });
+      infoWorker.onmessage = (e) => { const q = infoWaiting.get(e.data?.id); if ( q ) { infoWaiting.delete(e.data.id); q(e.data.error ? null : e.data); } };
+      infoWorker.onerror = () => { infoOk = false; for ( const q of infoWaiting.values() ) q(null); infoWaiting.clear(); infoWorker?.terminate(); infoWorker = null; };
+    }
+    const id = ++infoId;
+    return await new Promise((res) => { infoWaiting.set(id, res); infoWorker.postMessage({ id, px: data, w, h, scale }, [data.buffer]); });
+  } catch { infoOk = false; return null; }
 }
 
 /**

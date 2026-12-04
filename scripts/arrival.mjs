@@ -1,6 +1,6 @@
 import { MODULE_ID } from "./config.mjs";
 import { api } from "./attrs.mjs";
-import { warmPrograms, warming, warmingCount, adoptStats } from "./gl-warm.mjs";
+import { warmPrograms, warming, warmingCount, adoptStats, poolStats } from "./gl-warm.mjs";
 import * as Progress from "./progress.mjs";
 
 /**
@@ -27,6 +27,12 @@ import * as Progress from "./progress.mjs";
  * false` the early links (A/B). `api.arrival.status()` tells what the last arrival did.
  */
 const HOLD_MAX = 6000;          // ms after canvasReady at the most (a cold GPU program cache, a login: what is not linked by then is waited for at first use)
+// ... unless the links are still MOVING then (a program adopted or finished within PROGRESS_MS): held on, up to HOLD_HARD. Stall hunt
+// 2026-12-04, The Warehouse on a fresh profile: the first wave of ~70 links was read at ~5 s and the GLSL 1 programs' relinks (core's light
+// shaders among them) were still running at 6 s; the release frame then waited for them, 450-650 ms of one frozen frame. With the hold kept
+// while they move the scene shows ~1 s later on that first-ever load, without the frozen frame; a stuck link still ends at HOLD_HARD.
+const HOLD_HARD = 10000;
+const PROGRESS_MS = 3000;
 const POLL = 25;                // ms between checks while holding
 const WALK_FOR = 600;           // ms after canvasReady the stage is walked again for programs made by the first ticks (light meshes, filters)
 
@@ -38,6 +44,18 @@ const providers = [];
 export function arrivalPrograms(fn) { providers.push(fn); }
 
 let life = 0, held = false, holdT0 = 0, initT0 = 0, last = null, skips = 0;
+// (the arrival's OWN links in flight: the hold waits for these, not for every warm-up of the page - stall hunt 2026-12-04: on a cold
+// profile the presets' and the fire's idle warm-ups, started 3 s after canvasReady, joined the pool and kept warmingCount() up, so the
+// hold ran to its cap with 56 programs linking and the release frame waited for the stage's last links, 300-500 ms)
+let own = 0;
+/**
+ * AFTER THE ARRIVAL: background warm-ups that the scene's first frames do not draw with (the firing presets' programs, the fire's idle
+ * warm-up, its continuous-level variants) start once the arrival is over - its hold released, or no hold - so they never queue in front
+ * of the links the hold waits for. -> Promise (resolves at once when no arrival is in progress).
+ */
+let arriving = false, waiters = [];
+export function afterArrival() { return arriving ? new Promise((res) => waiters.push(res)) : Promise.resolve(); }
+function arrived() { arriving = false; const w = waiters; waiters = []; for ( const f of w ) f(); }
 
 /**
  * A pass skipped by the hold is skipped SILENTLY for its caller: a one-shot baker (the destruction band cache draws a band once and keeps
@@ -87,10 +105,17 @@ function stagePrograms(root) {
     if ( !o || seen.has(o) || o.destroyed ) continue;
     seen.add(o);
     add(o.shader?.program);
-    if ( o.filters ) for ( const f of o.filters ) add(f?.program);
+    // (a blur filter draws with its two passes' programs, not its own: the first presented frame linked one, 62-69 ms, stall hunt 2026-12-04)
+    if ( o.filters ) for ( const f of o.filters ) { add(f?.program); add(f?.blurXFilter?.program); add(f?.blurYFilter?.program); }
     if ( o.children?.length ) for ( const c of o.children ) stack.push(c);
   }
+  // (the batch renderers' shaders - core's occlusion / depth samplers among them: made at the renderer's start, compiled by their first
+  // flush, ~20 ms each in the first presented frame)
+  for ( const pl of Object.values(canvas.app?.renderer?.plugins ?? {}) ) add(pl?._shader?.program);
   const fx = canvas.effects;
+  // (core's illumination baseline is drawn by hand from the lights' render, never a child of the stage: its program was compiled in
+  // the release frame, 73-93 ms, stall hunt 2026-12-04)
+  add(fx?.illumination?.baselineMesh?.shader?.program);
   for ( const coll of [fx?.lightSources, fx?.darknessSources, canvas.environment?.globalLightSource ? [canvas.environment.globalLightSource] : null] ) {
     if ( !coll ) continue;
     for ( const s of (coll.values?.() ?? coll) ) for ( const l of Object.values(s?.layers ?? {}) ) { add(l?.shader?.program); if ( l?.mesh && !seen.has(l.mesh) ) stack.push(l.mesh); }
@@ -135,23 +160,26 @@ export function coreFirst() {
 
 function startWarm(list, my) {
   if ( warmOff() || !list.length ) return null;
-  return warmPrograms(list, () => my === life && !!canvas.app?.renderer).catch(() => {});
+  own++;
+  return warmPrograms(list, () => my === life && !!canvas.app?.renderer).catch(() => {}).finally(() => { own--; });
 }
 
 function release(why) {
   if ( !held ) return;
   held = false;
-  if ( last ) Object.assign(last, { why, holdMs: Math.round(performance.now() - holdT0), leftLinking: warmingCount(), adopted: adoptStats.n - last.adopted0, waited: adoptStats.waited - last.waited0 });
+  if ( last ) Object.assign(last, { why, holdMs: Math.round(performance.now() - holdT0), leftLinking: warmingCount(), adopted: adoptStats.n - last.adopted0, waited: adoptStats.waited - last.waited0, pool: { ...poolStats } });
   // (the line shows only for a hold long enough to have shown it; a short one leaves no "done" line behind)
   Progress.end("arrival", performance.now() - holdT0 > 1500);
   // (one presented frame now: the ticker would draw it on its next tick anyway)
+  arrived();
 }
 
 function onInit(c) {
   const my = ++life;
   held = false; initT0 = performance.now();
   last = { scene: c.scene?.name ?? null, early: 0, walked: 0, skipped: 0, passSkipped: 0, holdMs: 0, why: "", leftLinking: 0, adopted0: adoptStats.n, adopted: 0, waited0: adoptStats.waited, waited: 0, loadMs: 0 };
-  if ( warmOff() || !c.scene ) return;
+  if ( warmOff() || !c.scene ) { arrived(); return; }
+  arriving = !off();
   const core = coreFirst();
   // (the providers' lists: after this handler returns, so every layer's own canvasInit work has run; the load is long enough; their
   // links start once core's first-frame programs are linked)
@@ -169,12 +197,12 @@ function onInit(c) {
 function onReady() {
   const my = life;
   if ( last ) last.loadMs = Math.round(performance.now() - initT0);
-  if ( off() || !canvas.app?.renderer ) return;
+  if ( off() || !canvas.app?.renderer ) { arrived(); return; }
   hookRender();
   held = true; holdT0 = performance.now();
   Progress.job("arrival", { title: "MOINENMAPS.Prog.title.arrival" }).stage("MOINENMAPS.Prog.st.arrival", null, { indeterminate: true });
   // after every canvasReady handler (the layers make their displays there): the stage's programs
-  let walks = 0;
+  let walks = 0, seen = -1, movedAt = performance.now();
   const walk = () => {
     if ( my !== life || !held ) return;
     walks++;
@@ -187,9 +215,18 @@ function onReady() {
     if ( my !== life || !held ) return;
     const el = performance.now() - holdT0;
     if ( el < WALK_FOR && walks < 4 && el > walks * 150 ) walk();
-    if ( el >= HOLD_MAX ) return release("cap");
+    const moved = warmingCount() + 1000 * adoptStats.n;
+    if ( moved !== seen ) { seen = moved; movedAt = performance.now(); }
+    if ( el >= HOLD_MAX && (!own || el >= HOLD_HARD || performance.now() - movedAt > PROGRESS_MS) ) return release(own ? "cap" : "ready");
     // (done: nothing linking, and the stage walked again after the first ticks - the light meshes come then)
-    if ( walks >= 2 && !warmingCount() ) return release("ready");
+    if ( walks >= 2 && !own ) {
+      // (one more walk before the release: a program the stage got after the early walks - core's vision / illumination shaders made by a
+      // later perception refresh - is linked first instead of by the first presented frame, 70 ms on a fresh profile)
+      const uid = canvas.app?.renderer?.CONTEXT_UID, late = stagePrograms(canvas.stage).filter((p) => !p.glPrograms?.[uid] && !warming(p));
+      if ( !late.length || el >= HOLD_MAX ) return release("ready");
+      last.late = (last.late ?? 0) + late.length;
+      startWarm(late, my);
+    }
     setTimeout(poll, POLL);
   };
   setTimeout(poll, POLL);
@@ -198,6 +235,6 @@ function onReady() {
 export function registerArrival() {
   Hooks.on("canvasInit", onInit);
   Hooks.on("canvasReady", onReady);
-  Hooks.on("canvasTearDown", () => { life++; release("teardown"); });
+  Hooks.on("canvasTearDown", () => { life++; release("teardown"); arrived(); });
   api.arrival = { status: () => (last ? { ...last, holding: held } : null), programs: () => stagePrograms(canvas.stage).length };
 }

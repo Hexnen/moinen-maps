@@ -1,6 +1,7 @@
 import { HOOK, status } from "./runtime.mjs";
 import { HOOK as UI_HOOK, armed } from "./store.mjs";
 import { afterReadyIdle } from "../gl-warm.mjs";
+import { afterArrival } from "../arrival.mjs";
 
 /**
  * The ROCKET's wiring (rocket.mjs; dev/presets-design.md section 21): rocket.mjs is loaded on the first firing record this client takes
@@ -26,6 +27,6 @@ export function registerRocket() {
     let def = null; try { def = armed(); } catch { return; }
     if ( (def?.layers ?? []).some((l) => l?.l === "accent" && l.kind === "rocket") ) load().then((m) => m.warmUp()).catch(() => {});
   });
-  afterReadyIdle(() => load().then((m) => m.warmUp()).catch(() => {}));
+  afterReadyIdle(() => afterArrival().then(() => (canvas?.ready ? load().then((m) => m.warmUp()) : null)).catch(() => {}));   // (after the scene's arrival: arrival.mjs)
   Hooks.on("canvasTearDown", () => { if ( rocket ) rocket.then((m) => m.reset()); });
 }

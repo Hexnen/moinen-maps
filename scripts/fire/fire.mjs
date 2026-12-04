@@ -10,7 +10,7 @@ import * as DModel from "../destruction/model.mjs";
 import * as D from "../destruction/destruction.mjs";
 import { reducedMotion } from "../config.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
-import { arrivalPrograms } from "../arrival.mjs";
+import { arrivalPrograms, afterArrival } from "../arrival.mjs";
 import { artPrograms, lvcArtPrograms } from "./art.mjs";
 import { dustPrograms } from "./dust-art.mjs";
 import { burstPrograms } from "./burst-art.mjs";
@@ -93,7 +93,8 @@ function idleWarm() {
   const job = warmJob;
   idleTimer = setTimeout(() => {
     const go = () => { if ( job === warmJob && !warming && !display ) prewarm(true); };
-    if ( globalThis.requestIdleCallback ) requestIdleCallback(go, { timeout: 2000 }); else go();
+    // (after the scene's arrival: not in front of the links its hold waits for - arrival.mjs afterArrival)
+    afterArrival().then(() => { if ( job !== warmJob ) return; if ( globalThis.requestIdleCallback ) requestIdleCallback(go, { timeout: 2000 }); else go(); });
   }, IDLE_WARM_MS);
 }
 const IDLE_WARM_MS = 3000;

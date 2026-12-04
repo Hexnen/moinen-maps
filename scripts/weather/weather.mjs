@@ -3,7 +3,7 @@ import { put, touched } from "../flag-diff.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as M from "./model.mjs";
 import { WeatherDisplay, displayPrograms } from "./display.mjs";
-import { buildInfo, buildShelter, shelterShapes, layoutOf } from "./sources.mjs";
+import { buildInfoOff, buildShelter, shelterShapes, layoutOf } from "./sources.mjs";
 import { sharedNow } from "../shared-clock.mjs";
 import { perfMode } from "../perf-mode.mjs";
 import * as DModel from "../destruction/model.mjs";
@@ -12,7 +12,7 @@ import { view as viewOf, VIEW_FLAG, cleanView } from "../view-angle.mjs";
 import { setWindProvider, setVortexProvider, setFireWetProvider, windVecAt, SPEED_SQ } from "../wind.mjs";
 import * as TM from "./tornado-model.mjs";
 import { TornadoDisplay, tornadoPrograms } from "./tornado.mjs";
-import { SteamLayer } from "./steam.mjs";
+import { SteamLayer, steamProgram } from "./steam.mjs";
 import { guardInfo } from "./guard.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
 import { arrivalPrograms } from "../arrival.mjs";
@@ -37,7 +37,7 @@ import { cachedSetting, dropCachedSettings } from "../setting-cache.mjs";
  */
 let P = M.cleanParams();
 let display = null, lens = null, tornado = null, tornadoTimer = 0, steam = null, clouds = null, storm = null;
-let info = null, shelter = null, infoKey = "", shelterKey = "", infoJob = 0;
+let info = null, shelter = null, infoKey = "", shelterKey = "", infoJob = 0, infoBusy = "";
 let timer = 0, shelterTimer = 0;
 let lastState = null;
 
@@ -131,7 +131,7 @@ let warmJob = 0;
 /** The programs the weather of params `p` draws with on this client (none where it cannot show here). */
 async function programsOf(p, { surface = false } = {}) {
   if ( !(p.on && (p.who !== "gm" || game.user.isGM) && detailCap() > 0) ) return [];
-  const list = [...displayPrograms(), ...cloudPrograms(), ...tornadoPrograms()];
+  const list = [...displayPrograms(), ...cloudPrograms(), ...tornadoPrograms(), steamProgram()];
   if ( p.ground?.puddles !== false && puddleMode() !== "off" ) list.push(...puddlePrograms());
   // (the falling weather's variants that ride a leaning map, where moinens-map-parallax offers its surface: with the scene's arrival
   // only; a weather started on a shown scene links them later, alone (surface-ride.mjs): their translation on top of this burst held
@@ -162,7 +162,7 @@ export function teardown() {
   clouds?.destroy(); clouds = null;
   storm?.destroy(); storm = null;
   lens?.destroy?.(); lens = null;
-  info?.texture?.destroy(true); info = null; infoKey = "";
+  info?.texture?.destroy(true); info = null; infoKey = ""; infoBusy = ""; infoJob++;
   shelter?.texture?.destroy(true); shelter = null; shelterKey = "";
   lastState = null;
   wetCache = { t: -1, v: null }; wetSince = null;
@@ -489,14 +489,21 @@ function sources(g) {
   const ik = `${canvas.scene.id}|${bg}|${g.ap}|${g.aw}x${g.ah}`;
   // (a build still waiting for another grid - the art grid the destruction layer loads a moment later - is dropped for this one)
   if ( idleId && idleKey !== ik ) cancelIdle();
-  if ( ik !== infoKey && !idleId ) {
+  if ( ik !== infoKey && !idleId && infoBusy !== ik ) {
     const job = ++infoJob;
     idleKey = ik;
-    const run = () => {
+    // (the contrast and the samples are worked out in a worker: 14-39 ms on the page before)
+    const run = async () => {
       idleId = 0; idleKey = "";
       if ( job !== infoJob || !display ) return;
-      try { const I = buildInfo(g); info?.texture?.destroy(true); info = I; infoKey = ik; display?.setSources(info, shelter); lens?.setInfo?.(info); }
-      catch ( err ) { console.warn(`${MODULE_ID} | weather: ground info`, err); infoKey = ik; }
+      infoBusy = ik;
+      try {
+        const I = await buildInfoOff(g);
+        if ( job !== infoJob || !display || canvas.scene?.id !== ik.split("|")[0] ) { I.texture.destroy(true); return; }
+        info?.texture?.destroy(true); info = I; infoKey = ik; display?.setSources(info, shelter); lens?.setInfo?.(info);
+      }
+      catch ( err ) { console.warn(`${MODULE_ID} | weather: ground info`, err); if ( job === infoJob ) infoKey = ik; }
+      finally { if ( job === infoJob ) infoBusy = ""; }
     };
     idleId = globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 50);
   }

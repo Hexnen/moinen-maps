@@ -13,4 +13,4 @@ configureWarm({
   adopt: () => globalThis.CONFIG?.moinenMaps?.warmAdopt !== false
 });
 
-export { warmPrograms, warmLink, warming, warmingCount, adoptStats, afterReadyIdle } from "./shared/glwarm/index.mjs";
+export { warmPrograms, warmLink, warming, warmingCount, adoptStats, poolStats, afterReadyIdle } from "./shared/glwarm/index.mjs";

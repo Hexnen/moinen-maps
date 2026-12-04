@@ -41,6 +41,30 @@ export function driftScore(x, y, con, seed, dx, dy) {
   return 0.6 * n + 0.4 * (1 - ss(0.02, 0.12, con));
 }
 
+/** Contrast from rgba pixels: |grad lum| smoothed 3x3, into the alpha channel (x 4, 0..255). Returns the average colour [r, g, b] 0..1. */
+export function withContrast(px, w, h) {
+  const n = w * h, L = new Float32Array(n);
+  let r = 0, g = 0, b = 0;
+  for ( let i = 0; i < n; i++ ) {
+    const o = i * 4; L[i] = (0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]) / 255;
+    r += px[o]; g += px[o + 1]; b += px[o + 2];
+  }
+  const C = new Float32Array(n), T = new Float32Array(n);
+  for ( let y = 0; y < h; y++ ) for ( let x = 0; x < w; x++ ) {
+    const i = y * w + x;
+    const gx = x > 0 && x < w - 1 ? L[i + 1] - L[i - 1] : 0, gy = y > 0 && y < h - 1 ? L[i + w] - L[i - w] : 0;
+    C[i] = Math.sqrt(gx * gx + gy * gy);
+  }
+  for ( let y = 0; y < h; y++ ) for ( let x = 0; x < w; x++ ) {
+    let s = 0, c = 0; for ( let d = -1; d <= 1; d++ ) { const xx = x + d; if ( xx >= 0 && xx < w ) { s += C[y * w + xx]; c++; } } T[y * w + x] = s / c;
+  }
+  for ( let y = 0; y < h; y++ ) for ( let x = 0; x < w; x++ ) {
+    let s = 0, c = 0; for ( let d = -1; d <= 1; d++ ) { const yy = y + d; if ( yy >= 0 && yy < h ) { s += T[yy * w + x]; c++; } }
+    px[(y * w + x) * 4 + 3] = Math.min(255, Math.round(s / c * 4 * 255));
+  }
+  return n ? [r / n / 255, g / n / 255, b / n / 255] : [0.5, 0.5, 0.5];
+}
+
 /**
  * A fixed sample of land cells from ground-info rgba (texel grid w x h, `scale` art cells per texel): [{ x, y, lum, con }]
  * (painted water excluded, as in the shader).

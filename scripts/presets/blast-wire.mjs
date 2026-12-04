@@ -1,6 +1,7 @@
 import { HOOK, status } from "./runtime.mjs";
 import { HOOK as UI_HOOK, armed } from "./store.mjs";
 import { afterReadyIdle } from "../gl-warm.mjs";
+import { afterArrival } from "../arrival.mjs";
 
 /**
  * The BLAST's wiring (blast.mjs: a bomb's / grenade's detonation at the display's frame rate - dev/presets-design.md section 24):
@@ -31,6 +32,7 @@ export function registerBlast() {
     if ( L.some((l) => l?.l === "burst" || l?.l === "dust") ) warmFire();
     if ( L.some((l) => l?.l === "accent" && l.kind === "blast") ) load().then((m) => m.warmUp()).catch(() => {});
   });
-  afterReadyIdle(() => { warmFire(); load().then((m) => m.warmUp()).catch(() => {}); });
+  // (after the scene's arrival: not in front of the links its hold waits for - arrival.mjs afterArrival)
+  afterReadyIdle(() => afterArrival().then(() => { if ( !canvas?.ready ) return; warmFire(); load().then((m) => m.warmUp()).catch(() => {}); }));
   Hooks.on("canvasTearDown", () => { if ( blast ) blast.then((m) => m.reset()); });
 }

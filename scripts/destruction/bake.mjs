@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../config.mjs";
 import * as Trace from "../net/trace.mjs";
-import { packLook } from "./look-pack.mjs";
+import { packLookG } from "./look-pack.mjs";
 
 /**
  * Runs the bake in a module worker, never on the page: a big bake must not freeze the client. When the worker cannot start, the bake
@@ -86,6 +86,15 @@ export async function runBake(input, getMap, { onProgress, retried = false } = {
   }
 }
 
+/** packLook run in slices of ~6 ms with a macrotask between them (a look is up to hundreds of MB of sprites). */
+async function packSliced(sprites) {
+  const g = packLookG(sprites);
+  for ( let t = performance.now(); ; ) {
+    const r = g.next(); if ( r.done ) return r.value;
+    if ( performance.now() - t > 6 ) { await new Promise((res) => setTimeout(res, 0)); t = performance.now(); }
+  }
+}
+
 /**
  * A big bake (a scene opened with nothing cached for this bake version: dozens of strokes) on several workers at once. `jobs` are
  * inputs (each a subset of the strokes, nearest to the view first); every job resolves `onDone(i, result)` as soon as it is baked, so
@@ -122,7 +131,10 @@ export async function runBakePool(jobs, getMap, { n = 4, onDone = null, onProgre
       if ( l.have.has(k) || !refs.get(k) ) continue;
       // (PERF: a look is thousands of small typed arrays - cloned one by one that held the page 60-400 ms a message; packed into three buffers
       // it is one memcpy, and the lane unpacks it, see packLook / unpackLook)
-      const t0 = performance.now(), pk = packLook(looks.get(k)), sent = l.send(pk ? { kind: "plain", key: k, pack: pk } : { kind: "plain", key: k, sprites: looks.get(k) });
+      // (packed in steps between frames, 0.1-0.7 s in one task before; the packed buffers are transferred, not cloned: nothing else holds them)
+      const pk = await packSliced(looks.get(k));
+      if ( !refs.get(k) || l.have.has(k) ) continue;        // (no job left reads it, or the lane got it, while it was packed)
+      const t0 = performance.now(), sent = l.send(pk ? { kind: "plain", key: k, pack: pk } : { kind: "plain", key: k, sprites: looks.get(k) }, pk ? [pk.metas.buffer, pk.dims.buffer, pk.px.buffer] : []);
       const ms = performance.now() - t0; if ( ms > 20 ) Trace.event("slow", { name: "prime:post", ms: Math.round(ms) });
       l.have.add(k);
       const px = pxOf(k); pxKey.set(k, px); l.px += px; l.sent++; l.peak = Math.max(l.peak, l.px);
@@ -146,7 +158,7 @@ export async function runBakePool(jobs, getMap, { n = 4, onDone = null, onProgre
   const runMain = async (i) => {
     if ( refs.size ) {
       start();
-      mainLane ??= lane((msg) => call(msg));
+      mainLane ??= lane((msg, tr) => call(msg, tr));
       if ( mainWorker !== worker ) { mainWorker = worker; mainLane.have.clear(); }
       await ensure(mainLane, i);
     }
@@ -177,7 +189,7 @@ export async function runBakePool(jobs, getMap, { n = 4, onDone = null, onProgre
     });
     const m = getMap(), copy = new Uint8ClampedArray(m.map.data);
     await ask({ kind: "map", mapKey: m.key, map: { w: m.map.w, h: m.map.h, data: copy } }, [copy.buffer]);
-    const l = refs.size ? lane((msg) => ask(msg)) : null;
+    const l = refs.size ? lane((msg, tr) => ask(msg, tr)) : null;
     for ( let i = take(); i >= 0; i = take() ) {
       let r;
       try {
