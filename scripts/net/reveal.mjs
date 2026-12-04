@@ -104,27 +104,43 @@ function go(why) {
 }
 
 /**
- * Upload base textures to the GPU a few at a time (about `slice` ms each, between other work), so neither the reveal nor the first
- * frames of a loop pay for them all in one frame. Mipmaps are made with the upload, once.
+ * Upload base textures to the GPU a few at a time, so neither the reveal nor the first frames of a loop pay for them all in one frame.
+ * Mipmaps are made with the upload, once. ONE QUEUE FOR THE PAGE (stall hunt 2026-12-04): every caller's textures go up in the order
+ * asked, at most `slice` ms (the smallest asked among the waiting calls) per animation frame between ALL callers. Before, each call
+ * took its own `slice` ms per task: a scene's holes (one call each) and its destruction areas sent theirs in many tasks between two
+ * frames, one 50-200 ms frame. Resolves when this call's textures are on the GPU.
  */
-export const stats = { n: 0, ms: 0, max: 0, mpx: 0 };
-export async function upload(baseTextures, slice = 16) {
+export const stats = { n: 0, ms: 0, max: 0, mpx: 0, frames: 0 };
+const upQ = [];
+let upRun = null;
+export function upload(baseTextures, slice = 16) {
   const r = canvas.app?.renderer;
-  if ( !r?.texture ) return;
+  if ( !r?.texture ) return Promise.resolve();
   const list = [...baseTextures].filter((t) => t && !t.destroyed && t.valid && !t._glTextures?.[r.CONTEXT_UID]);
-  let i = 0, busy = 0, max = 0, px = 0;
-  while ( i < list.length ) {
-    const t0 = performance.now();
-    while ( i < list.length && performance.now() - t0 < slice ) {
+  if ( !list.length ) return Promise.resolve();
+  return new Promise((done) => {
+    upQ.push({ r, list, i: 0, slice, done });
+    upRun ??= drainUploads().finally(() => { upRun = null; });
+  });
+}
+/** The next animation frame (or 50 ms: a page whose frames do not run - a hidden tab - still sends them). */
+export const nextFrame = () => new Promise((res) => { const t = setTimeout(res, 50); requestAnimationFrame(() => { clearTimeout(t); res(); }); });
+async function drainUploads() {
+  while ( upQ.length ) {
+    const t0 = performance.now(), slice = Math.min(...upQ.map((j) => j.slice));
+    while ( upQ.length && performance.now() - t0 < slice ) {
+      const j = upQ[0];
+      if ( j.i >= j.list.length ) { upQ.shift(); try { j.r.texture.unbind?.(j.list.at(-1)); } catch { /* fine */ } j.done(); continue; }
+      const t = j.list[j.i++];
+      if ( t.destroyed || !t.valid || t._glTextures?.[j.r.CONTEXT_UID] ) continue;
       const t1 = performance.now();
-      try { r.texture.bind(list[i], 0); } catch { /* a lost context: the render uploads it */ }
-      const ms = performance.now() - t1; busy += ms; max = Math.max(max, ms); px += (list[i].realWidth ?? 0) * (list[i].realHeight ?? 0);
-      i++;
+      try { j.r.texture.bind(t, 0); } catch { /* a lost context: the render uploads it */ }
+      const ms = performance.now() - t1;
+      stats.n++; stats.ms += ms; stats.max = Math.max(stats.max, ms); stats.mpx += (t.realWidth ?? 0) * (t.realHeight ?? 0) / 1e6;
     }
-    if ( i < list.length ) await new Promise((res) => setTimeout(res, 0));
+    stats.frames++;
+    if ( upQ.length ) await nextFrame();
   }
-  stats.n += list.length; stats.ms += busy; stats.max = Math.max(stats.max, max); stats.mpx += px / 1e6;
-  try { r.texture.unbind?.(list.at(-1)); } catch { /* fine */ }
 }
 
 Hooks.on("canvasInit", () => {

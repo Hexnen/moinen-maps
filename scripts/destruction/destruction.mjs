@@ -429,7 +429,8 @@ async function bakeOnce({ awaitPublish = true, force = false, idle = false, all 
           showOnce(want, allow);
           // every stroke in view is on screen (hidden): the reveal can come now; the strokes off screen follow unseen
           if ( !prepping && Reveal.holding("destruction") && want.every((w) => shownRecs.has(w.objId) || !inView(objs[w.index]) || held(S.objects[w.index])) ) prepping = prepareReveal(my);
-          if ( i + n < near.length ) { await new Promise((r) => setTimeout(r, firstLoad ? 0 : 16)); if ( my !== gen || S !== S0 ) return; }
+          // (the next batch in the next animation frame: 0 / 16 ms timers let several batches run between two frames - stall hunt 2026-12-04)
+          if ( i + n < near.length ) { await Reveal.nextFrame(); if ( my !== gen || S !== S0 ) return; }
         }
       } while ( showAgain && my === gen && S === S0 );
     })().finally(() => { showing = null; });
@@ -1057,7 +1058,9 @@ async function fill(list, why) {
     // (the next step as big as fits ~24 ms, from what this one cost)
     const per = (performance.now() - t1) / Math.max(1, part.length);
     step = Math.max(1, Math.min(8, Math.floor(24 / Math.max(1, per))));
-    if ( i + part.length < list.length ) await new Promise((r) => setTimeout(r, 16));
+    // (the next step in the next animation frame: a 16 ms timer let two steps - ~24 ms each - land between two frames, one 50 ms frame;
+    // stall hunt 2026-12-04)
+    if ( i + part.length < list.length ) await Reveal.nextFrame();
     if ( my !== gen ) return false;
   }
   Trace.event("shells-filled", { why, n: list.length, failed: oks.filter((v) => !v).length, ms: Math.round(performance.now() - t) });

@@ -289,3 +289,41 @@ export function waterAt(prep, x, y) {
   const i = y * prep.cw + x;
   return prep.water[i] ? prep.depth[i] : -1;
 }
+
+/**
+ * AN AREA from its pixels (stall hunt 2026-12-04: this loop ran on the main thread in flood.mjs readArea, up to tens of ms for a big
+ * hole, in the same task as its preparing; now it runs in the flood worker, flood-worker.mjs, and flood.mjs only gathers its inputs).
+ * `I`: { cov (the cover frame's RGBA, cw x ch), base (the area's open pixels, RGBA bw x bh), cw, ch, cx, cy (cover's top-left, absolute
+ * art px), ix, iy (the area's top-left), bw, bh, ob ({ x0, y0, w, h } of the destruction object, or null), bytes (its level bytes),
+ * K (art px per mask px), seed, ratio } -> prepareFlood's input. The same arithmetic as readArea had, in the same order.
+ */
+export function areaOf(I) {
+  const { cov, base, cw, ch, cx, cy, ix, iy, bw, bh, ob, bytes, K } = I, N = cw * ch;
+  const cover = new Uint8Array(N), open = new Uint8Array(N), level = new Uint8Array(N);
+  const lvAt = (ax, ay) => {
+    if ( !bytes ) return 2;
+    const mx = Math.floor(ax / K) - ob.x0, my = Math.floor(ay / K) - ob.y0;
+    let best = 0;
+    for ( let r = 0; r <= 2 && !best; r++ ) for ( let dy = -r; dy <= r; dy++ ) for ( let dx = -r; dx <= r; dx++ ) {
+      const X = mx + dx, Y = my + dy; if ( X < 0 || Y < 0 || X >= ob.w || Y >= ob.h ) continue;
+      best = Math.max(best, bytes[Y * ob.w + X] & 3);
+    }
+    return best || 2;
+  };
+  for ( let y = 0; y < ch; y++ ) for ( let x = 0; x < cw; x++ ) {
+    const i = y * cw + x; if ( !cov[i * 4 + 3] ) continue;
+    cover[i] = 1;
+    const bx = cx + x - ix, by = cy + y - iy;
+    if ( bx >= 0 && by >= 0 && bx < bw && by < bh && base[(by * bw + bx) * 4 + 3] ) open[i] = 1;
+    // over a deeper hole painted before it (a pit, a crater) the water is deeper there: the bake carries that level in the cover's
+    // green (substrate.mjs finishOverSubstrate: 255 - 40 x level; the cover's mask reads red and alpha only)
+    const g = cov[i * 4 + 1], deeper = g < 255 ? Math.min(3, Math.round((255 - g) / 40)) : 0;
+    level[i] = Math.max(lvAt(cx + x, cy + y), deeper);
+  }
+  return { cx, cy, cw, ch, cover, open, level, seed: I.seed, ratio: I.ratio };
+}
+
+/** Every frame of a hole painted at rest (u 2), as flood.mjs paintAll does: one RGBA buffer per frame (Uint8Array). */
+export function paintFrames(prep, frames, box, kit) {
+  return frames.map((f) => { const b = new Uint8Array(prep.cw * prep.ch * 4); paintFlood(prep, f, box, kit, 2, new Uint8ClampedArray(b.buffer)); return b; });
+}

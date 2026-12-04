@@ -23,7 +23,7 @@ let n = 0;
 {
   const A = await import("../scripts/gl-warm.mjs"), L = await import("../scripts/shared/glwarm/index.mjs"), { cfg } = await import("../scripts/shared/glwarm/config.mjs");
   for ( const k of ["warmPrograms", "warmLink", "warming", "warmingCount", "adoptStats", "afterReadyIdle"] ) assert.equal(A[k], L[k], k);
-  assert.equal(cfg.links(), Infinity); assert.equal(cfg.adopt(), true);
+  assert.equal(cfg.links(), L.LINKS); assert.equal(L.LINKS, 12);      // (moinen-glwarm 1.3.0: links capped by default, config.mjs LINKS IN FLIGHT) assert.equal(cfg.adopt(), true);
   globalThis.CONFIG = { moinenMaps: { warmLinks: 6, warmAdopt: false } };
   assert.equal(cfg.links(), 6); assert.equal(cfg.adopt(), false);
   delete globalThis.CONFIG; n++;

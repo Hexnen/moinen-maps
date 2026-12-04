@@ -192,38 +192,21 @@ function framePixels(g, frame) {
   return out;
 }
 
-/** An area's cover (torn outline), open pixels and levels, cover-local: everything the water reads, from this area alone. */
-function readArea(g) {
+/**
+ * What an area's water is read from (its cover - the torn outline -, its open pixels, the damage levels under it), cover-local, from this
+ * area alone: FC.areaOf turns it into the hole's input (in the flood worker; it was this function's own per-pixel loop on the main thread).
+ * `own`: the buffers copied here (transferable); the ruin's own pixels (a reversing entry's) and the object's bytes are cloned.
+ */
+function areaInput(g) {
   const cf = g.coverFrame; if ( !cf?.tex?.frame ) return null;
-  const fr = cf.tex.frame, cw = fr.width, ch = fr.height, cx = cf.x, cy = cf.y, N = cw * ch;
+  const fr = cf.tex.frame, cw = fr.width, ch = fr.height, cx = cf.x, cy = cf.y;
   const cov = framePixels(g, fr), baseFr = (g.anim?.rev?.frame ?? g.baseTex ?? g.baseSpr?.texture)?.frame;
-  const base = g.anim?.rev?.data ?? framePixels(g, baseFr);
+  const rev = g.anim?.rev?.data, base = rev ?? framePixels(g, baseFr);
   if ( !cov || !base ) return null;
-  const info = g.info, bw = info.w, bh = info.h;
-  const cover = new Uint8Array(N), open = new Uint8Array(N), level = new Uint8Array(N);
+  const info = g.info;
   const S = D.state(), ob = S?.objects?.[g.objIndex]?.id === g.objId ? S.objects[g.objIndex] : S?.objects?.find((o) => o.id === g.objId);
-  const bytes = ob ? Model.objBytes(ob) : null, K = Model.K;
-  const lvAt = (ax, ay) => {
-    if ( !bytes ) return 2;
-    const mx = Math.floor(ax / K) - ob.x0, my = Math.floor(ay / K) - ob.y0;
-    let best = 0;
-    for ( let r = 0; r <= 2 && !best; r++ ) for ( let dy = -r; dy <= r; dy++ ) for ( let dx = -r; dx <= r; dx++ ) {
-      const X = mx + dx, Y = my + dy; if ( X < 0 || Y < 0 || X >= ob.w || Y >= ob.h ) continue;
-      best = Math.max(best, bytes[Y * ob.w + X] & 3);
-    }
-    return best || 2;
-  };
-  for ( let y = 0; y < ch; y++ ) for ( let x = 0; x < cw; x++ ) {
-    const i = y * cw + x; if ( !cov[i * 4 + 3] ) continue;
-    cover[i] = 1;
-    const bx = cx + x - info.x, by = cy + y - info.y;
-    if ( bx >= 0 && by >= 0 && bx < bw && by < bh && base[(by * bw + bx) * 4 + 3] ) open[i] = 1;
-    // over a deeper hole painted before it (a pit, a crater) the water is deeper there: the bake carries that level in the cover's
-    // green (substrate.mjs finishOverSubstrate: 255 - 40 x level; the cover's mask reads red and alpha only)
-    const g = cov[i * 4 + 1], deeper = g < 255 ? Math.min(3, Math.round((255 - g) / 40)) : 0;
-    level[i] = Math.max(lvAt(cx + x, cy + y), deeper);
-  }
-  return { cx, cy, cw, ch, cover, open, level, seed: g.hash % 99991, ratio: gridRatio() };
+  return { cov, base, cw, ch, cx, cy, ix: info.x, iy: info.y, bw: info.w, bh: info.h, ob: ob ? { x0: ob.x0, y0: ob.y0, w: ob.w, h: ob.h } : null,
+    bytes: ob ? Model.objBytes(ob) : null, K: Model.K, seed: g.hash % 99991, ratio: gridRatio(), own: rev ? [cov.buffer] : [cov.buffer, base.buffer] };
 }
 
 /**
@@ -240,10 +223,10 @@ function makeEntry(g) {
     anim: null, fillAt: null, fillDur: 0, readyAt: 0, step: -1, state: "new", my: life };
   const t0 = performance.now();
   stats.made = (stats.made ?? 0) + 1;
-  const A = readArea(g);
+  const I = areaInput(g);
   stats.readMs = (stats.readMs ?? 0) + performance.now() - t0;
-  if ( !A ) { toDry(e, g); return e; }
-  startPrep(e, A, false);
+  if ( !I ) { toDry(e, g); return e; }
+  startPrep(e, I, false);
   return e;
 }
 
@@ -260,16 +243,47 @@ function toDry(e, g) {
  * hole; it only comes a few frames later. `recovered`: a dry hole whose pixels came (retryDry).
  */
 const PREP_MS = 8;
-function startPrep(e, A, recovered) { e.state = "prep"; e.pg = FC.prepareFloodSteps(A); e.recovered = recovered; }
+/**
+ * Since the stall hunt of 2026-12-04 a hole is read and prepared in the FLOOD WORKER (flood-worker.mjs, the same flood-core code): the
+ * steps above still left 50-90 ms frames on ZZ-ultra (several holes' and sync calls' slices in one frame, and the area's read - its
+ * per-pixel loop - in one piece). In-thread steps only without module workers or with CONFIG.moinenMaps.noFloodWorker (A/B).
+ */
+function startPrep(e, I, recovered) {
+  e.state = "prep"; e.recovered = recovered; e.pg = null;
+  forgetPrep(e);
+  const pid = e.pid = ++pidSeq;
+  if ( !fwOn() ) { e.pg = FC.prepareFloodSteps(FC.areaOf(I)); return; }
+  const t0 = performance.now();
+  fwCall({ type: "prep", pid, input: { ...I, own: undefined } }, I.own).then((m) => {
+    stats.prepMs = (stats.prepMs ?? 0) + performance.now() - t0; stats.prepOff = (stats.prepOff ?? 0) + 1;
+    if ( e.dead || e.pid !== pid || e.state !== "prep" ) return;
+    prepared(e, m.prep);
+    wetChanged();
+    if ( !tickFn && entries.size && canvas.app?.ticker ) { tickFn = () => tick(); canvas.app.ticker.add(tickFn); }
+  }, (err) => {
+    // (the worker failed - not started, stopped -: the hole is read again and prepared here, in steps)
+    if ( e.dead || e.pid !== pid || e.state !== "prep" ) return;
+    console.warn(`${MODULE_ID} | flood worker: preparing here`, err);
+    const J = areaInput(e.g);
+    if ( J ) { e.pg = FC.prepareFloodSteps(FC.areaOf(J)); scheduleSync(); } else prepared(e, null);
+  });
+}
 /** One hole's preparing steps until `until` (ms, performance.now) -> true when it is prepared (and on its way: attached, loading). */
 function stepPrep(e, until) {
+  if ( !e.pg ) return false;                     // (in the flood worker: prepared() when it answers)
   const t0 = performance.now();
   let r = null;
   try { do r = e.pg.next(); while ( !r.done && performance.now() < until ); }
   catch ( err ) { console.warn(`${MODULE_ID} | flood hole`, err); r = { done: true, value: null }; }
   stats.prepMs = (stats.prepMs ?? 0) + performance.now() - t0;
   if ( !r.done ) return false;
-  e.pg = null; e.prep = r.value;
+  e.pg = null;
+  prepared(e, r.value);
+  return true;
+}
+/** A hole prepared (`prep`, or null: no water / no pixels): on its way (attached, loading), or dry. */
+function prepared(e, prep) {
+  e.prep = prep;
   const g = e.g;
   if ( !e.prep ) {
     if ( !e.recovered ) toDry(e, g);
@@ -281,6 +295,39 @@ function stepPrep(e, until) {
   attachPrep(e, g);
   load(e);
   return true;
+}
+
+/* ================================================================ the flood worker (flood-worker.mjs: reading, preparing, painting) */
+
+let fw = null, fwId = 0, pidSeq = 0;
+const fwWait = new Map();
+const fwOn = () => fw !== false && typeof Worker !== "undefined" && !globalThis.CONFIG?.moinenMaps?.noFloodWorker;
+function fwCall(msg, transfer = []) {
+  if ( !fw ) {
+    try { fw = new Worker(new URL("./flood-worker.mjs", import.meta.url), { type: "module" }); }
+    catch ( err ) { fw = false; return Promise.reject(err); }
+    fw.onmessage = (ev) => { const q = fwWait.get(ev.data.id); if ( !q ) return; fwWait.delete(ev.data.id); if ( ev.data.error ) q.reject(new Error(ev.data.error)); else q.resolve(ev.data); };
+    // (a worker that cannot load: everything is done here for the rest of the page's life)
+    fw.onerror = (err) => { console.error(`${MODULE_ID} | flood worker`, err); fwStop(true); };
+  }
+  const id = ++fwId;
+  return new Promise((resolve, reject) => { fwWait.set(id, { resolve, reject }); fw.postMessage({ ...msg, id }, transfer); });
+}
+function fwStop(broken = false) {
+  if ( fw ) fw.terminate();
+  fw = broken ? false : null;
+  for ( const q of fwWait.values() ) q.reject(new Error("flood worker stopped"));
+  fwWait.clear();
+}
+function forgetPrep(e) { if ( e.pid && fw ) fw.postMessage({ type: "forget", pid: e.pid }); }
+/** A hole's frames painted at rest in the worker -> one RGBA buffer per frame (its prep sent again if the worker no longer has it). */
+async function paintOff(e, res, k) {
+  const msg = { type: "paint", pid: e.pid, frames: res.frames, box: res.box, kit: { lut: k.lut, cols: k.cols, master: k.master } };
+  try { return (await fwCall(msg)).bufs; }
+  catch ( err ) {
+    if ( err?.message !== "no prep" ) throw err;
+    return (await fwCall({ ...msg, prep: { ...e.prep, _static: undefined } })).bufs;
+  }
 }
 
 /** Asks the display for an area's pixels (its shell hydrated / atlas rebuilt: display.pixelsSlice). */
@@ -306,9 +353,9 @@ function retryDry(e, soft = false) {
   // call sync once a fill has put the area in, so ask for it here, or the hole stays dry for ever)
   if ( g.dead || g.cont?.destroyed ) { scheduleSync(); return; }
   e.lastTry = performance.now();
-  const A = readArea(g);
-  if ( !A ) { if ( soft ) armDry(e); else { e.tries++; askPixels(g); armDry(e); } return; }
-  startPrep(e, A, true);
+  const I = areaInput(g);
+  if ( !I ) { if ( soft ) armDry(e); else { e.tries++; askPixels(g); armDry(e); } return; }
+  startPrep(e, I, true);
   scheduleSync();          // (sync steps it; prepared, the hole goes on as before: attached, loading, wetChanged)
 }
 
@@ -426,7 +473,10 @@ async function show(e, res, my = life) {
   else { await new Promise((done) => { e.repaintDone = done; repaintLater(e); }); if ( my !== life || e.dead ) return; }
   // a scene being opened (its one reveal still held back): the frames go to the GPU now, a slice at a time, so the reveal never pays
   // for them in one frame; "ready" only then (the damage waits for its holes, destruction.mjs prepareReveal)
-  if ( Reveal.holding() ) { await Reveal.upload(e.tex.map((q) => q.t.baseTexture), 8); if ( my !== life || e.dead ) return; }
+  // (and after the reveal too: a hole's frames bound for the first time by its loop's mix, all holes at once, were one texImage2D
+  // of up to 200 ms inside a render - stall hunt 2026-12-04; Reveal.upload sends them a frame's budget at a time between all callers)
+  await Reveal.upload(e.tex.map((q) => q.t.baseTexture), 8); if ( my !== life || e.dead || e.res !== res ) return;
+  e.texReady = true;
   e.state = "ready"; e.readyAt = now();
   if ( [...entries.values()].every((q) => q.state === "ready" || q.state === "none" || q.state === "dry") ) markOnce("flood:ready", { holes: entries.size });
   // the water comes later than the break (a bake, a download): it still wells up if that is not long after
@@ -464,8 +514,31 @@ const repaintQ = new Map();
 let repaintFn = null;
 function repaintLater(e) {
   if ( !e.res ) { e.repaintDone?.(); e.repaintDone = null; return; }
+  if ( fwOn() && e.pid && e.prep ) { repaintOff(e); return; }
+  repaintInThread(e);
+}
+function repaintInThread(e) {
   repaintQ.set(e, 0);
   if ( !repaintFn && canvas.app?.ticker ) { repaintFn = () => repaintStep(); canvas.app.ticker.add(repaintFn); }
+}
+/** A hole's frames painted in the flood worker (the same pixels: flood-core paintFrames = paintAll); the newest ask wins. */
+async function repaintOff(e) {
+  const tok = e.paintTok = (e.paintTok ?? 0) + 1, res = e.res, P = e.prep;
+  let bufs = null;
+  try { bufs = await paintOff(e, res, kit()); }
+  catch ( err ) { if ( !e.dead && e.paintTok === tok && e.res === res ) console.warn(`${MODULE_ID} | flood worker: painting here`, err); }
+  if ( e.dead ) { e.repaintDone?.(); e.repaintDone = null; return; }
+  if ( e.paintTok !== tok || e.res !== res || e.prep !== P ) return;       // (asked again meanwhile: that one finishes)
+  if ( !bufs ) { repaintInThread(e); return; }
+  if ( e.tex.length === bufs.length ) {
+    // (a new look of shown frames: the new pixels in the same textures)
+    e.tex.forEach((q, i) => { q.buf = bufs[i]; q.t.baseTexture.resource.data = bufs[i]; q.t.baseTexture.update(); });
+  } else {
+    for ( const q of e.tex ) q.t.destroy(true);
+    e.tex = bufs.map((b) => ({ buf: b, t: texture(b, P.cw, P.ch) }));
+  }
+  e.step = -1; e.job = null;
+  e.repaintDone?.(); e.repaintDone = null;
 }
 function repaintStep() {
   const t0 = performance.now(), k = kit();
@@ -498,13 +571,14 @@ function fillDone(e) {
 
 function freeTextures(e) {
   for ( const q of e.tex ) q.t.destroy(true);
-  e.tex = [];
+  e.tex = []; e.texReady = false;
   fillDone(e);
 }
 
 function freeEntry(e) {
   e.dead = true;
   clearTimeout(e.waitTimer); clearTimeout(e.dryTimer);
+  forgetPrep(e);
   freeTextures(e);
   if ( e.sprite && !e.sprite.destroyed ) e.sprite.destroy();
   if ( e.mix && !e.mix.destroyed ) e.mix.destroy();
@@ -539,7 +613,7 @@ function sync() {
       e = makeEntry(g); entries.set(g.hash, e); changed = true;
     }
     // (a hole being prepared: its steps while this frame's PREP_MS lasts, the rest at the next frames)
-    if ( e.state === "prep" ) {
+    if ( e.state === "prep" && e.pg ) {          // (in the flood worker: nothing to step here)
       if ( performance.now() - t0 > PREP_MS || !stepPrep(e, t0 + PREP_MS) ) more = true;
       else changed = true;
     }
@@ -581,7 +655,8 @@ function tick() {
     if ( !g.cont.parent && D.destructionApi.display?.()?.groups.get(e.hash) !== g ) { gone = true; continue; }
     if ( g.anim && g.anim !== e.anim && e.prep ) noteAnim(e, g.anim);      // a detonation replays the break: the water too
     if ( e.mix?.visible ) { e.mix.visible = false; e.sprite.visible = true; }    // (shown again below only at rest)
-    if ( !e.tex.length || !g.cont.parent ) { if ( e.sprite ) e.sprite.texture = PIXI.Texture.EMPTY; continue; }
+    // (frames not on the GPU yet - show() sends them through Reveal.upload -: nothing drawn, so no render uploads them in one piece)
+    if ( !e.tex.length || !e.texReady || !g.cont.parent ) { if ( e.sprite ) e.sprite.texture = PIXI.Texture.EMPTY; continue; }
     const n = e.tex.length, ms = Math.max(20, e.res.ms ?? 90);
     // the loop stands still exactly when the painted water's does (the OS setting), so the two never part
     const idx = n < 2 || REDUCED_OS?.matches ? 0 : Math.floor(t0 / ms) % n;
@@ -809,6 +884,7 @@ function teardown() {
   publishBackoff = 0; look = null; mapColors = null;
   clearAll();
   disposeEngine();
+  fwStop(fw === false);
 }
 
 export const floodApi = {
