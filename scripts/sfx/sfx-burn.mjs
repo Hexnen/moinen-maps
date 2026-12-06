@@ -349,13 +349,19 @@ export function rimSpot(q, shape, { hw, hh, dir = -90, cover = COVER, reach = In
 }
 
 /* ---- the call */
-/** the block a line keeps clear on a seat, as a share of the run block of the same size (sfx-seat RUN: 15.2 x 9.1 sizes): the whole of
-    it - a word's entrance, its lean and (stepped motion) its drawn exit reach 12-17 sizes across, dev/sfx-burnscore.test.mjs LINE
-    holds its ink inside; the block is smaller than a run's was because the fire's size is */
-export const BLOCK = 1;
-/** by motion type: smooth words keep inside a smaller block (a stepped word's drawn exit reaches furthest) - a smaller block finds a
-    clean room on a crowded seat more often, so a line is left out on one seat less often */
-export const blockOf = (motion) => (motion === "stepped" ? BLOCK : 0.8);
+/** the block a line keeps clear on a seat round its place, in sizes of the fire's biggest word here (`ks`), by motion type: its ink as
+    measured on the engine (node, the map's own call, fit "world", heat 0.12 / 0.42 / 0.72, its whole life): smooth to 6.0 across each
+    side, 1.9 up and 1.6 down; stepped (the drawn exit) to 7.9 across and 2.15 up / down - dev/sfx-burnscore.test.mjs LINE holds it.
+    EFFWORDS: before, a line kept 0.8 / 1 of a RUN's block (sfx-seat RUN: 3.9 up, 5.2 down - two seats of phrases) - over twice its
+    height and lopsided down: near a scene edge or a panel that block did not fit and the word was carried far off its fire. */
+export const LINE_BOX = { smooth: { hw: 6.2, up: 2, down: 1.8 }, stepped: { hw: 8.1, up: 2.2, down: 2.2 } };
+/** a line's block round its place `q` at size `ks` (sfx-seat burnRoom / offSpot `box`) */
+export const lineBox = (q, ks, motion = "smooth") => { const b = LINE_BOX[motion] ?? LINE_BOX.stepped;
+  return { x0: q.x - b.hw * ks, x1: q.x + b.hw * ks, y0: q.y - b.up * ks, y1: q.y + b.down * ks }; };
+/** EFFWORDS: the farthest a seat moves a line from its rim spot (each axis, in sizes `ks`): off a panel, a pin, a token or a word up, yet
+    still at its fire - before up to 45 % of the view, live a fire at the map's top edge lettered its line ~9 squares below it; no clean
+    place this near (at the smaller sizes too): not lettered on this seat, rule "room" */
+export const LINE_SHIFT = 4;
 /** the half sizes of a line's word (in sizes of the fire's biggest word) the rim is found with: a usual word (five or six letters) and its caps with their rim */
 export const WORD_BOX = { hw: 3, hh: 0.9 };
 /**

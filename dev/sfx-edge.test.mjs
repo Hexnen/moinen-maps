@@ -241,7 +241,7 @@ function drawDet(S, prev) {
   ok(/const beats = SEAT\.thinBeats\(C\.streamBeats\(W\)\), rows = SEAT\.streamRows\(beats\);/.test(src), "a stream's beats are thinned to its rows before it plays");
   ok(/seat = SEAT\.streamSeat\(at\(\), \{ view: mapView\(\), unit, panels: uiBoxes\(\), dir, zoom, rows, scale: kFix \}\)/.test(src) && /at: \(\) => seatNow\(\)\.at, to, dir,/.test(src) && /logCall\(\{ \.\.\.w, text: w\.text \?\? w\.kind \}/.test(src), "a located stream plays through its seat rule and is logged");
   ok(/const up = \[\.\.\.alive\]\.filter\(\(r\) => r\.box && r\.grp !== grp\)/.test(src) && /grp: w\.group \?\? null, life: \[ts0, ts0 \+ lifeMs\(w\)\]/.test(src), "a group's layout counts this seat's other words up");
-  ok(/room: SEAT\.runBox\(q, k\), ok: SEAT\.offSpot\(q, k, v0, motion\) === "out", off: true/.test(src), "a fire spot off the view letters its run inside the block it was judged by");
+  ok(/room: box\(q, k, motion\), ok: SEAT\.offSpot\(q, k, v0, motion, box\) === "out", off: true/.test(src), "a fire spot off the view letters its run inside the block it was judged by");
   // (MAPBURN2: restated - a fire is lettered line by line, there is no run whose exit phrases could jump to the raw spot: a line is one
   // word, handed to the engine once with the place this seat gave it, and plays its own exit there)
   ok(/const q = p\.at\(i, now\), at = o \? \{ x: q\.x \+ o\.dx, y: q\.y \+ o\.dy \} : q;/.test(src) && /size, at, startAt: toPerf\(line\.t0\)/.test(src) && !/last\.at/.test(src), "a fire's word is lettered once at the place this seat gave it: nothing of it is left to move when its fire goes out or regroups");

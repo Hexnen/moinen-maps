@@ -182,7 +182,7 @@ function burnRooms(want) {
     // (MAPCOST: this seat's panels, pins and tokens are read only once a run has a spot in this view - the panel walk visits up to UI_VISIT
     // page elements, and it ran every second for a fire nobody on this seat was looking at, and with the lettering off)
     let hard = null;
-    const maxShift = Math.max(v.x1 - v.x0, v.y1 - v.y0) * 0.45;
+    const viewShift = Math.max(v.x1 - v.x0, v.y1 - v.y0) * 0.45;
     for ( const [key, w] of want ) {
       const p = w.plan, sc = L?.prefs?.scale ?? 1, arr = [], st = stepFor("fire");
       // (MAPBURN: the score's room - its roar's size x the share its heat reaches now: a smoulder keeps a smaller block clear than a blaze,
@@ -191,16 +191,20 @@ function burnRooms(want) {
       // the roar no taller than ROAR_VH of this window; the quiet mode keeps the engine's own clamp)
       const ts = w.live ? BURN.topScale(BURN.heatOf(p.level(now)).top) : 1, vh = globalThis.innerHeight || 900;
       const seatK = (kk) => (w.live ? BURN.seatSize(kk, { zoom: z, vh, capK: capK(), floorPx: SZ.floorPx(vh, 1, L.sizeModel) }) : kk);
-      // (MAPBURN2: a line is one word: its block is BLOCK of a run's - `k` the block's unit, `ks` the size of the fire's biggest word here)
-      const motion = L?.motionMode?.() === "stepped" ? "stepped" : "smooth", BK = BURN.blockOf(motion);
-      const k0 = burnSize(p, w.live) * sc * BK, ks = (seatK(k0 / BK) * ts), k = ks * BK;
+      // (MAPBURN2: a line is one word: EFFWORDS its block is a line's own - sfx-burn lineBox, its measured ink -, not a run's; `k` = `ks`
+      // the size of the fire's biggest word here)
+      const motion = L?.motionMode?.() === "stepped" ? "stepped" : "smooth", box = BURN.lineBox;
+      const k0 = burnSize(p, w.live) * sc, ks = seatK(k0) * ts, k = ks;
+      // (EFFWORDS: and a seat moves it at most LINE_SHIFT of its size from its rim - before 45 % of the view: live a fire at the map's top
+      // edge lettered ~9 squares below itself, one by a panel 4 squares off; no clean place that near: smaller, else not lettered here)
+      const maxShift = Math.min(viewShift, BURN.LINE_SHIFT * ks);
       // (MAPBURN2: and it stands at its fire's RIM, on the side its sparks go - downwind, sfx-direct plumeDeg; still air: up -, as near as
       // it can with at most COVER.fire of the fire under it - sfx-burn rimSpot: before, on the spot, on the flames. The word's box at
       // this seat's size, from the table's spot: `at0`)
       rimAt(p, ks);
       // (smaller on this seat where the table's size has no clean room - down to the legibility floor of its window, never under it -,
       // laid out from the lower steps up so a higher step never letters a run smaller: sfx-seat burnRoom; question MAPRIDE-3)
-      const kMin = Math.min(k, (w.live ? BURN.minSize({ zoom: z, capK: capK(), floorPx: SZ.floorPx(vh, 1, L.sizeModel) }) * ts : SZ.floorPx(vh, 1, L.sizeModel) / z) * BK), below = [1, 2, 3].filter((s) => s < st).map((s) => seatK(burnSize(p, w.live, s) * sc) * ts * BK);
+      const kMin = Math.min(k, w.live ? BURN.minSize({ zoom: z, capK: capK(), floorPx: SZ.floorPx(vh, 1, L.sizeModel) }) * ts : SZ.floorPx(vh, 1, L.sizeModel) / z), below = [1, 2, 3].filter((s) => s < st).map((s) => seatK(burnSize(p, w.live, s) * sc) * ts);
       // (a spot off this screen stays where it is: its words are not pulled into view, and it takes no room here)
       // (MAPBURN3: a spot with no rim within reach - deep inside a fire bigger than a view - is not lettered, on any seat)
       const deep = w.idx.filter((i) => p.at(i, now).deep);
@@ -209,9 +213,9 @@ function burnRooms(want) {
       // (MAPSAME: one whose run would still reach into this view, cut at its edge, is not lettered here - sfx-seat offSpot)
       // (MAPEDGE: its run kept to its own block - the block offSpot judged - so a run "out" of this view stays out: with no room the engine let
       // its phrases spread past the block and a fire burning just above the GM's view lettered into it, cut by the top edge - ADVM r2 item 6, A)
-      for ( const i of w.idx ) if ( !on.includes(i) && !deep.includes(i) ) { const q = p.at(i, now); arr[i] = { dx: 0, dy: 0, box: null, room: SEAT.runBox(q, k), ok: SEAT.offSpot(q, k, v0, motion) === "out", off: true }; }
+      for ( const i of w.idx ) if ( !on.includes(i) && !deep.includes(i) ) { const q = p.at(i, now); arr[i] = { dx: 0, dy: 0, box: null, room: box(q, k, motion), ok: SEAT.offSpot(q, k, v0, motion, box) === "out", off: true }; }
       if ( on.length ) hard ??= [...uiBoxes(), ...pinBoxes(v0), ...tokenBoxes(v0)];
-      const r = SEAT.burnRoom(on.map((i) => p.at(i, now)), { k, kMin, below, v, hard: hard ?? [], soft, taken, maxShift, motion });
+      const r = SEAT.burnRoom(on.map((i) => p.at(i, now)), { k, kMin, below, v, hard: hard ?? [], soft, taken, maxShift, motion, box });
       // (`f`: this seat's size for the run as a share of the table's - over 1 far out)
       // (MAPBURN3: where this seat had to move the word - off a panel, a pin, a token, a word up - it still keeps off the flames: a
       // place that puts more of the fire under it than the rim allows (sfx-burn COVER) is no room, the line is left out on this seat)

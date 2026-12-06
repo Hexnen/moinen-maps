@@ -36,7 +36,7 @@ ok(JSON.stringify(SEAT.burnRoom(spots, { ...base, hard })) === JSON.stringify(SE
 const fn = fnSrc("scripts/sfx/sfx.mjs", "burnRooms");
 ok(fn.length > 500 && (fn.match(/uiBoxes\(\)/g) ?? []).length === 1 && /if \( on\.length \) hard \?\?= \[\.\.\.uiBoxes\(\), \.\.\.pinBoxes\(v0\), \.\.\.tokenBoxes\(v0\)\];/.test(fn),
   "SOURCE burnRooms walks this seat's panels only once a run has a spot in this view");
-ok(/SEAT\.burnRoom\(on\.map\(\(i\) => p\.at\(i, now\)\), \{ k, kMin, below, v, hard: hard \?\? \[\], soft, taken, maxShift, motion \}\)/.test(fn), "SOURCE the run's layout gets the same lists as before");
+ok(/SEAT\.burnRoom\(on\.map\(\(i\) => p\.at\(i, now\)\), \{ k, kMin, below, v, hard: hard \?\? \[\], soft, taken, maxShift, motion, box \}\)/.test(fn), "SOURCE the run's layout gets the same lists as before");
 
 if ( failed.length ) { console.error(failed.join("\n")); console.error(`sfx-cost: ${failed.length} failed, ${n} passed`); process.exit(1); }
 console.log(`sfx-cost: ${n} checks passed`);

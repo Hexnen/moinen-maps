@@ -171,7 +171,7 @@ await group("RIDE", () => {
   // (MAPRIDE: burnRooms - the run's real block; pins and tokens hard, panels and the words up soft: dev/sfx-seat.test.mjs BURN)
   // (MAPCOST: the same three lists, built at the first run with a spot in this view: dev/sfx-cost.test.mjs)
   ok(sfx.includes("const soft = [...ledger.boxes(now, now + 1000), ...[...alive].map((r) => r.box).filter(Boolean)], taken = [];") && sfx.includes("if ( on.length ) hard ??= [...uiBoxes(), ...pinBoxes(v0), ...tokenBoxes(v0)];")
-    && sfx.includes("{ k, kMin, below, v, hard: hard ?? [], soft, taken, maxShift, motion }"), "a burning fire's spots keep off the pins");
+    && sfx.includes("{ k, kMin, below, v, hard: hard ?? [], soft, taken, maxShift, motion, box }"), "a burning fire's spots keep off the pins");
   ok(/PG\.waveRide\(w\.wave\.at, w\.wave\.r0, w\.wave\.reach, w\.wave\.rim, \{ avoid, /.test(sfx), "the wave's way is chosen off the pins");
   // (MAPSFXSEAT, live at step 3: the wave word crossed the map pin BETWEEN two clean points of its way - the box is checked along it)
   const pin = { x0: 1500, y0: 1370, x1: 1560, y1: 1430 };

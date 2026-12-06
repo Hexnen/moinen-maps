@@ -168,7 +168,30 @@ for ( const [id, lv] of HEATS ) {
     const sw = EV.steamWord({ points: [{ x: 1, y: 2 }], key: "k", r: 50 }, 1000, 0.5, "s");
     ok(sw.rank === 1 && sw.shrink === EV.STEAM_SHRINK, "SIZE the rain's hiss carries rank 1 and its notch");
   }
-  ok(BURN.BLOCK <= 1 && BURN.blockOf("smooth") <= BURN.blockOf("stepped") && BURN.WIDE * 0.5 <= SEAT.RUN.hw * BURN.blockOf("smooth"), `SIZE a line's block is ${BURN.BLOCK} of a run's at the fire's (smaller) size and holds its widest word`);
+  // (EFFWORDS: a line keeps its own block - its measured ink, dev/sfx-burnscore.test.mjs LINE -, not a run's: under half a run's height
+  // and about its source, so it fits by a scene edge or a panel without being carried off its fire)
+  const lb = (m) => BURN.lineBox({ x: 0, y: 0 }, 1, m), rb = SEAT.runReserve({ x: 0, y: 0 }, 1, "smooth");
+  ok(["smooth", "stepped"].every((m) => lb(m).x1 >= BURN.WIDE * 0.5 && -lb(m).y0 <= 2.5 && lb(m).y1 <= 2.5 && (lb(m).y1 - lb(m).y0) < (rb.y1 - rb.y0) * 0.5)
+    && lb("smooth").x1 <= lb("stepped").x1, "SIZE a line's block is its own (about its place, under half a run's height) and holds its widest word");
+  ok(BURN.LINE_SHIFT > 0 && BURN.LINE_SHIFT <= 6, `SIZE a seat moves a line at most ${BURN.LINE_SHIFT} of its sizes from its fire's rim`);
+  // (EFFWORDS, live 2026-12-06 on a 1536 x 1024 map of 40 px squares: a fire at the top edge lettered its line ~9.5 squares below it, one
+  // by the VRAM panel ~4 squares off - the run's block, 3.9 up / 5.2 down, moved up to 45 % of the view. Now: its own block, a tied move)
+  {
+    const v = { x0: 0, y0: 0, x1: 1536, y1: 1024 }, ks = 30, top = { x: 1336, y: 2 }, tok = [{ x0: 1180, y0: 60, x1: 1500, y1: 140 }];
+    const prev = SEAT.burnRoom([top], { k: ks * 0.8, v, hard: tok, maxShift: 1536 * 0.45 })[0];
+    const now = SEAT.burnRoom([top], { k: ks, v, hard: tok, maxShift: BURN.LINE_SHIFT * ks, box: BURN.lineBox })[0];
+    const open = SEAT.burnRoom([top], { k: ks, v, maxShift: BURN.LINE_SHIFT * ks, box: BURN.lineBox })[0];
+    ok(prev.ok && Math.hypot(prev.dx, prev.dy) > 5 * ks && !now.ok, `TIE PREV a line at the map's top edge, a token under it, moved ${Math.round(Math.hypot(prev.dx, prev.dy))} px off its fire; now no place that near: not lettered on this seat`);
+    ok(open.ok && open.dx === 0 && open.dy > 0 && open.dy <= 2.2 * ks, `TIE with nothing under it the line steps in from the top edge by its own height only (${Math.round(open.dy)} px)`);
+    let far = 0, placed = 0;
+    for ( let n = 0; n < 300; n++ ) {
+      const q = { x: (n * 211) % 1536, y: (n * 157) % 1024 }, hard = [{ x0: (n * 97) % 1400, y0: (n * 61) % 900, x1: (n * 97) % 1400 + 140, y1: (n * 61) % 900 + 120 }];
+      const o = SEAT.burnRoom([q], { k: ks, kMin: ks * 0.5, v, hard, maxShift: BURN.LINE_SHIFT * ks, box: BURN.lineBox, motion: n % 2 ? "stepped" : "smooth" })[0];
+      if ( !o.ok ) continue;
+      placed++; if ( Math.abs(o.dx) > BURN.LINE_SHIFT * ks + 1e-6 || Math.abs(o.dy) > BURN.LINE_SHIFT * ks + 1e-6 ) far++;
+    }
+    ok(placed > 150 && far === 0, `TIE every line a seat letters (${placed} of 300 random places) stays within ${BURN.LINE_SHIFT} sizes of its rim`);
+  }
 }
 
 /* STAGE (MAPBURN3) */

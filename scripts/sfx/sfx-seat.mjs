@@ -1014,8 +1014,9 @@ export const runReserve = (q, k, motion = "smooth") => { const m = RUN.margin[mo
   return { x0: b.x0 - m.x * k, x1: b.x1 + m.x * k, y0: b.y0 - m.u * k, y1: b.y1 + m.d * k }; };
 /** MAPSAME: a fire's spot whose source is off this seat's view (`view`: the whole view): "cut" when its run's block still reaches into the
     view - its phrases would rise in from the edge, cut by it (live 2026-11-15 the second of two fires lettered its run off the player's
-    view): not lettered on this seat -, "out" when the block lies wholly outside (lettered, unseen: a pan brings it in whole). */
-export const offSpot = (q, k, view, motion = "smooth") => (inter(runReserve(q, k, motion), view) > 0 ? "cut" : "out");
+    view): not lettered on this seat -, "out" when the block lies wholly outside (lettered, unseen: a pan brings it in whole). `box`: the
+    block's shape (q, k, motion) -> box - a run's (runReserve) or a line's (sfx-burn lineBox). */
+export const offSpot = (q, k, view, motion = "smooth", box = runReserve) => (inter(box(q, k, motion), view) > 0 ? "cut" : "out");
 /**
  * Where this seat letters a fire's run for each of its spots (`spots`: scene px, in the table's order; `k` the run's cap height): the
  * run's block where it is if clean - whole in this seat's view `v` (less the edge), off every pin and token (`hard`), at most SOFT_OK of it
@@ -1023,10 +1024,11 @@ export const offSpot = (q, k, view, motion = "smooth") => (inter(runReserve(q, k
  * own: another fire's run never letters into this one) -, else the least move (exact in move space, as the words; at most `maxShift`);
  * none clean at the table's size: the largest of this seat's smaller sizes down to `kMin` (x0.9 steps) that has a clean place - the
  * words' rule "small"; none at all: not lettered on this seat (`ok` false) - question MAPRIDE-3. `below` (the table's sizes of the lower
- * steps) keeps the step order: no run smaller at a higher step. -> [{ dx, dy, k (its size here), room (the engine's `room` for it), box
+ * steps) keeps the step order: no run smaller at a higher step. `box` the block's shape (q, k, motion) -> box: a run's (runReserve, its
+ * room runBox) or a line's (sfx-burn lineBox, the same box its room). -> [{ dx, dy, k (its size here), room (the engine's `room` for it), box
  * (what it keeps clear), ok }] (pure, deterministic)
  */
-export function burnRoom(spots, { k, kMin = k, below = [], v, hard = [], soft = [], taken = [], maxShift = Infinity, rays = 48, motion = "smooth" } = {}) {
+export function burnRoom(spots, { k, kMin = k, below = [], v, hard = [], soft = [], taken = [], maxShift = Infinity, rays = 48, motion = "smooth", box = runReserve } = {}) {
   // (each run from `top` down x0.9 to its floor: kMin, or the size the lower step gave it)
   const lay = (top, floors) => {
     const out = [], held = taken.slice();
@@ -1034,7 +1036,7 @@ export function burnRoom(spots, { k, kMin = k, below = [], v, hard = [], soft = 
       const lo = Math.max(kMin, floors?.[i] ?? 0);
       let got = null;
       for ( let kk = Math.max(top, lo); ; kk = Math.max(lo, kk * 0.9) ) {
-        got = placeRun(spots[i], kk, { v, hard: [...hard, ...held], S: soft, maxShift, rays, motion });
+        got = placeRun(spots[i], kk, { v, hard: [...hard, ...held], S: soft, maxShift, rays, motion, box });
         if ( got.ok || kk <= lo + 1e-9 ) break;
       }
       if ( got.ok ) held.push(got.box);
@@ -1058,9 +1060,9 @@ export function burnRoom(spots, { k, kMin = k, below = [], v, hard = [], soft = 
   }
   return prev;
 }
-function placeRun(q, k, { v, hard, S, maxShift, rays, motion }) {
+function placeRun(q, k, { v, hard, S, maxShift, rays, motion, box = runReserve }) {
   {
-    const B = runReserve(q, k, motion), R0 = runBox(q, k), bw = B.x1 - B.x0, bh = B.y1 - B.y0;
+    const B = box(q, k, motion), R0 = box === runReserve ? runBox(q, k) : B, bw = B.x1 - B.x0, bh = B.y1 - B.y0;
     if ( !v || bw > v.x1 - v.x0 || bh > v.y1 - v.y0 ) return { dx: 0, dy: 0, k, box: B, room: R0, ok: false };
     const A = { x0: Math.max(v.x0 - B.x0, -maxShift), x1: Math.min(v.x1 - B.x1, maxShift), y0: Math.max(v.y0 - B.y0, -maxShift), y1: Math.min(v.y1 - B.y1, maxShift) };
     const clean = (d) => {
