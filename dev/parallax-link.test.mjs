@@ -3,6 +3,9 @@
 // itself, forget(). WIRING: every element the owner asked for (2026-12-06 "pins, zones, districts, ...") registers itself where it is
 // made, with the kind and blend decided in moinens-map-parallax dev/maps-elements.md; the link is published as api.parallaxLink.
 // FIRE: the fire's bed lives in the display's own `beds` container (a MULTIPLY drape), every art class gives it back on destroy.
+// ZONES: a style wash with MULTIPLY layers (ink, brush) is split around them (themes.mjs washSplit): the fill and the layers before them
+// under the root, the multiply layers in a MULTIPLY drape of their own (inside a drape a MULTIPLY multiplied nothing: the brush style's
+// zone came out opaque black under the parallax, 2026-12-06), the same drawing order as one container.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -60,7 +63,7 @@ const want = [
   ["water/submerge.mjs", /follow\(sprite, id\)[\s\S]*follow\(sp, t\.id\)/],
   ["fire/display.mjs", /drape\(this\.beds, \{ id: "fire-bed", screen: true, blend: "multiply" \}\)[\s\S]*drape\(this\.root, \{ id: "fire", screen: true, glow: true \}\)[\s\S]*drape\(this\.above, \{ id: "fire-smoke", screen: true \}\)[\s\S]*drape\(this\.front, \{ id: "fire-front", screen: true, glow: true \}\)/],
   ["weather/steam.mjs", /drape\(this\.root, \{ id: "steam", screen: true \}\)/],
-  ["zones/display.mjs", /drape\(this\.root, \{ id: "zones", blend: "add" \}\)/],
+  ["zones/display.mjs", /drape\(this\.root, \{ id: "zones", blend: "add" \}\)[\s\S]*drape\(this\.under, \{ id: "zones-under" \}\)[\s\S]*drape\(this\.washMul, \{ id: "zones-multiply", blend: "multiply" \}\)/],
   ["zones/unlit.mjs", /drape\(this, \{ id: "zones-unlit", screen: true, glow: true \}\)/],
   ["zones/board-layer.mjs", /follow\(L, c\.parent\.document\.id, "board-pill"\)/],
   ["zones/orbit-ambience.mjs", /drape\(G, \{ id: "orbit-sky", glow: true \}\)/],
@@ -91,4 +94,28 @@ for (const [f] of want.slice(1)) {
   ok(/m\._render = \(renderer\) => \{ if \( !this\.worldVisible \|\| !this\.parent \) return;/.test(art), "FireArt's bed follows its area's visibility");
 }
 
-console.log(`parallax-link: ok (${checks} checks: registry, wiring of ${want.length} elements, the fire's bed)`);
+// ---------------------------------------------------------------- ZONES
+{
+  globalThis.PIXI ??= { LINE_CAP: {}, LINE_JOIN: {} };
+  const { THEMES, washSplit } = await import("../scripts/zones/themes.mjs");
+  const lay = (blend) => ({ blend, zone() {} });
+  const n = lay(null), m1 = lay("multiply"), m2 = lay("multiply"), a = lay("add"), n2 = lay(null);
+  ok(washSplit(null) === null && washSplit(n) === null && washSplit([n, a]) === null, "washSplit: no multiply layer, no split");
+  const s1 = washSplit([n, m1, m2, n2]);
+  ok(s1 && s1.pre.length === 1 && s1.pre[0] === n && s1.mul.length === 2 && s1.mul[1] === m2 && s1.post.length === 1 && s1.post[0] === n2, "washSplit: before / multiply run / after, in order");
+  ok(washSplit([m1, n, m2]) === null, "washSplit: multiply layers that are not one run stay together (no split)");
+  ok(washSplit(m1)?.mul[0] === m1, "washSplit: a single layer");
+  // every style whose wash has a MULTIPLY layer splits (else it would be laid inside the zones' drape: black / too dark)
+  for ( const [k, T] of Object.entries(THEMES) ) {
+    const L = [T.wash].flat().filter(Boolean);
+    if ( L.some((l) => l.blend === "multiply") ) ok(!!washSplit(T.wash), `style ${k}: its multiply wash is split out`);
+  }
+  ok(Object.values(THEMES).filter((T) => washSplit(T.wash)).length >= 2, "ink and brush split their wash");
+  const disp = src("zones/display.mjs");
+  ok(/sortLayer: 258, sort, _lastSortedIndex: 0/.test(disp) && /\[\[this\.under, -2\], \[this\.washMul, -1\]\]/.test(disp), "under (-2) and the multiply wash (-1) just below the zones' root (258, 0)");
+  ok(/canvas\.primary\.addChild\(this\.under, this\.washMul, this\.root\)/.test(disp), "all three in the primary group");
+  ok(/this\.under\.addChildAt\(this\.fill, 0\)/.test(disp) && /this\.root\.addChildAt\(this\.fill, 0\)/.test(disp), "the fill goes under with a split wash and back to the root without one");
+  ok(/set visible\(v\)[^\n]*#splitShow\(\)/.test(disp) && /for \( const c of \[this\.under, this\.washMul\] \) if \( !c\.destroyed \) c\.destroy/.test(disp), "the split parts follow the display's visibility and are destroyed with it");
+}
+
+console.log(`parallax-link: ok (${checks} checks: registry, wiring of ${want.length} elements, the fire's bed, the zones' multiply wash)`);

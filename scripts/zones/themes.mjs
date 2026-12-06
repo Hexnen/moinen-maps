@@ -257,6 +257,21 @@ function band(c, path, color, width, alpha, steps = 7) {
 }
 
 /**
+ * A wash's layers split around its MULTIPLY layers: { pre, mul, post } (the layers in order), or null when it has none, or when they
+ * are not one run (then the display keeps every layer in one container, as before). The display draws the multiply layers in a
+ * container of their own, between the fill with the layers before them and the zones' root with the layers after them: the same
+ * order on the map, but a depth parallax (moinens-map-parallax) draws each container into a transparent texture of its own, where a
+ * MULTIPLY multiplies nothing (the brush style's washi wash came out as an opaque black zone, the ink style's ribbons too dark);
+ * the multiply container alone is laid on the map with MULTIPLY there (parallax-link.mjs drape blend "multiply").
+ */
+export function washSplit(W) {
+  const L = [W].flat().filter(Boolean), m = L.map((l) => l.blend === "multiply");
+  const i = m.indexOf(true), j = m.lastIndexOf(true);
+  if ( i < 0 || m.slice(i, j + 1).includes(false) ) return null;
+  return { pre: L.slice(0, i), mul: L.slice(i, j + 1), post: L.slice(j + 1) };
+}
+
+/**
  * Bake a theme's wash for these zones: a canvas over the zones' bounding box. Returns { tex, x, y, scale } or null.
  * u = scene px per "unit" (a 50 px grid's pixel), so sizes follow the grid of the map.
  */

@@ -10,7 +10,7 @@
 import { cornerPoint } from "./geometry.mjs";
 import { pairKey } from "./marks.mjs";
 import { drawOf, cutSegment } from "./borders.mjs";
-import { THEMES, BADGES, BADGE_SCALE, bakeWash } from "./themes.mjs";
+import { THEMES, BADGES, BADGE_SCALE, bakeWash, washSplit } from "./themes.mjs";
 import { drawDots, drawPetals } from "./hover-pattern.mjs";
 import { markOffsets, arc, passGroup } from "./place.mjs";
 import * as Unlit from "./unlit.mjs";
@@ -214,9 +214,20 @@ export class ZoneDisplay {
     this.hi.addChild(this.hiFx, this.hiMask, this.hiSoft, this.hiLine);
     this.hiFx.mask = this.hiMask;
     this.root.addChild(this.fill, this.wash, this.states, this.hi, this.glow, this.lines, this.pass, this.badges);
+    // a style whose wash has MULTIPLY layers (ink, brush; themes.mjs washSplit): the fill and the wash layers before them go under
+    // (sort -2), the multiply layers in a container of their own (sort -1), the later layers stay in the root: the same order, but
+    // each part can lie on the map under a depth parallax (parallax-link.mjs: a MULTIPLY inside a drape multiplied nothing)
+    this.under = new PIXI.Container();
+    this.washPre = this.under.addChild(new PIXI.Container());
+    this.washMul = new PIXI.Container();
+    for ( const [c, sort] of [[this.under, -2], [this.washMul, -1]] ) {
+      Object.assign(c, { eventMode: "none", interactiveChildren: false, visible: false, elevation: 0, sortLayer: 258, sort, _lastSortedIndex: 0 });
+    }
     this.hoverId = -1;
-    canvas.primary.addChild(this.root);
+    canvas.primary.addChild(this.under, this.washMul, this.root);
     drape(this.root, { id: "zones", blend: "add" });   // (the neon glow and an "add" wash are ADD; parallax-link.mjs)
+    drape(this.under, { id: "zones-under" });
+    drape(this.washMul, { id: "zones-multiply", blend: "multiply" });
     // the passages' marks (C13): above the scene's light, under the tokens and the fog; without that place, over the badges. (Their
     // lines stay under the badges, lit: above them they ran across the zones' numbers)
     this.over = new PIXI.Container();
@@ -835,10 +846,18 @@ export class ZoneDisplay {
   #washFor(Z, look, theme, g) {
     const W = theme?.wash;
     const key = W ? `${look.lineStyle}|${look.fill}|${look.ink}|${look.color}|${look.ringColor}|${g}` : null;
-    if ( key && key === this.#washKey && this.#washZ === Z ) return this.wash.children.length > 0;
+    if ( key && key === this.#washKey && this.#washZ === Z ) return this.#washAny;
     this.#dropWash();
     if ( !key ) return false;
     this.#washKey = key; this.#washZ = Z;
+    // (the split: see the constructor; without multiply layers everything stays in the root, as before)
+    const split = washSplit(W), into = new Map();
+    if ( split ) {
+      for ( const l of split.pre ) into.set(l, this.washPre);
+      for ( const l of split.mul ) into.set(l, this.washMul);
+      this.under.addChildAt(this.fill, 0);
+    }
+    this.#split = !!split;
     let any = false;
     for ( const layer of [W].flat() ) {
       let out = null;
@@ -847,13 +866,19 @@ export class ZoneDisplay {
       const S = new PIXI.Sprite(PIXI.Texture.from(out.canvas));
       S.position.set(out.x, out.y); S.scale.set(out.scale);
       S.blendMode = layer.blend === "multiply" ? PIXI.BLEND_MODES.MULTIPLY : layer.blend === "add" ? PIXI.BLEND_MODES.ADD : PIXI.BLEND_MODES.NORMAL;
-      this.wash.addChild(S); any = true;
+      (into.get(layer) ?? this.wash).addChild(S); any = true;
     }
-    return any;
+    this.#splitShow();
+    return (this.#washAny = any);
   }
+  #washAny = false;
+  #split = false;
+  /** The split's two containers show with the root (set visible) and only while the style splits its wash. */
+  #splitShow() { this.under.visible = this.washMul.visible = this.#split && this.#shown; }
   #dropWash() {
-    this.#washKey = null; this.#washZ = null;
-    for ( const c of this.wash.removeChildren() ) c.destroy({ children: true, texture: true, baseTexture: true });
+    this.#washKey = null; this.#washZ = null; this.#washAny = false;
+    if ( this.#split ) { this.root.addChildAt(this.fill, 0); this.#split = false; this.#splitShow(); }
+    for ( const C of [this.wash, this.washPre, this.washMul] ) for ( const c of C.removeChildren() ) c.destroy({ children: true, texture: true, baseTexture: true });
   }
 
   /**
@@ -1013,11 +1038,12 @@ export class ZoneDisplay {
     return null;
   }
 
-  set visible(v) { this.#shown = !!v; this.root.visible = v; this.over.visible = !!v && this.over.children.length > 0; }
+  set visible(v) { this.#shown = !!v; this.root.visible = v; this.over.visible = !!v && this.over.children.length > 0; this.#splitShow(); }
 
   destroy() {
     canvas.app?.ticker?.remove(this.watch);
     if ( !this.root.destroyed ) { this.#softTex(); this.#dropWash(); this.root.destroy({ children: true }); }
+    for ( const c of [this.under, this.washMul] ) if ( !c.destroyed ) c.destroy({ children: true });
     if ( !this.over.destroyed ) this.over.destroy({ children: true });
     // (rows made ahead that no render showed: prebuildIcons)
     for ( const v of this.#iconCache.values() ) if ( !v.b.destroyed && !v.b.parent ) v.b.destroy({ children: true });
