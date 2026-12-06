@@ -78,7 +78,13 @@ export class CloudDisplay {
       if ( layer === 254 ) addToGround(m); else canvas.primary.addChild(m);
       this.meshes.push(m); return m; };
     this.shadow = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("shadow", CLOUD_VERT, SHADOW_FRAG), { ...common(sr, 0.35), uShade: new Float32Array(4), uPm: 0 })), 254, 0);
-    this.rays = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(sr, 1.2), uRay: new Float32Array(4) })), 997, Infinity);
+    this.rays = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(sr, 1.2), uRay: new Float32Array(4), uEmit: new Float32Array(4) })), 997, Infinity);
+    // the same shafts as light in Foundry's illumination at night (MAX_COLOR, as a light source; tick() attaches it): the scene's
+    // darkness multiplies everything drawn on the map, the moonbeams included, so they lift the darkness where they fall
+    this.raysGlow = new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(sr, 1.2), uRay: new Float32Array(4), uEmit: new Float32Array(4) }));
+    Object.assign(this.raysGlow, { eventMode: "none", blendMode: PIXI.BLEND_MODES.MAX_COLOR, visible: false });
+    this.raysGlow.state.depthTest = false; this.raysGlow.state.culling = false;
+    this.meshes.push(this.raysGlow);
     this.body = place(new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("body", CLOUD_VERT, BODY_FRAG), { ...common(R, 2.5), uCl: new Float32Array(4), uTor: this.tor, uTorN: 0, uFire: this.fire, uFireN: 0,
       uOff: this.off, uSeed: 1, uBolt: this.bolt = new Float32Array(4) })), 996, Infinity);
     // the two texture passes: one quad in texel units, drawn straight into its texture (as cells.mjs)
@@ -145,9 +151,9 @@ export class CloudDisplay {
     const w = Math.ceil((X1 - ox) * tps), h = Math.ceil((Y1 - oy) * tps);
     this.ensure(w, h);
     const thr = coverThr(this.cover), soft = 0.035;
-    // godrays: sun shafts by day, cooling to faint silver moonbeams at dusk; gone in full night (the moon is too dim to light the
-    // haze, and the scene's darkness owns the night): not computed then
-    const raysK = rays * (1 - ss((night - 0.6) / 0.35));
+    // godrays: sun shafts by day, cooling to silver moonbeams at night (owner 2026-12-06: moon shafts at night too; until then they
+    // faded out from darkness 0.6 and were gone at 0.95); at night they also light the darkness under them (raysGlow)
+    const raysK = rays;
     const raysOn = this.cp > 0.001 && raysK > 0.001;
     const nRays = Math.max(10, Math.round(24 * (0.55 + 0.45 * q)));
     // FIELD, then LIGHT
@@ -172,6 +178,7 @@ export class CloudDisplay {
     const ru = this.rays.shader.uniforms;
     ru.uRay[0] = raysOn ? this.cp * CG.rays * raysK : 0; ru.uRay[1] = this.cover; ru.uRay[2] = thr; ru.uRay[3] = Math.min(1, CG.body * ss(this.cp * 1.4) * sky);
     this.rays.visible = raysOn;
+    this.nightRays(raysOn, night);
     // (at night the bodies thin: under the dark sky they are seen mostly as the stars and map they hide, and where a light such as a
     // fire reaches them the scene's lighting would show them as flat bright shapes)
     const bu = this.body.shader.uniforms, bodyA = CG.body * ss(this.cp * 1.4) * sky * (1 - 0.25 * night);
@@ -181,6 +188,23 @@ export class CloudDisplay {
     this.body.visible = bodyA > 0.002;
     this.stats.texels = w * h; this.stats.tps = tps; this.stats.rays = raysOn ? nRays : 0; this.stats.cover = this.cover; this.stats.thr = thr;
     this.stats.tickMs = performance.now() - t0;
+  }
+
+  /**
+   * The moonbeams in Foundry's illumination: the shafts' light added to its baseline (mix(daylight, darkness, level)) where they
+   * fall, blend MAX_COLOR. Only while the baseline is darker than daylight (by day nothing is drawn).
+   */
+  nightRays(raysOn, night) {
+    const g = this.raysGlow, c = canvas.colors, box = canvas.effects?.illumination?.lights;
+    const day = c?.ambientDaylight?.rgb, dark = c?.ambientDarkness?.rgb;
+    const D = day && dark ? day.map((v, i) => v + (dark[i] - v) * night) : null;
+    const on = raysOn && !!box && !!D && D.some((v, i) => day[i] - v > 1 / 255);
+    g.visible = on;
+    if ( !on ) return;
+    // (Foundry's lighting refresh empties the container: put it back, as the fire and the storm do)
+    if ( g.parent !== box ) box.addChild(g);
+    const gu = g.shader.uniforms, ru = this.rays.shader.uniforms;
+    gu.uRay.set(ru.uRay); gu.uEmit[0] = D[0]; gu.uEmit[1] = D[1]; gu.uEmit[2] = D[2]; gu.uEmit[3] = 1;
   }
 
   /** Tornadoes thin the cloud bodies around them (their own wall cloud and deck are there). */

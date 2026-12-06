@@ -37,13 +37,24 @@ function puddleMoves(b) {
     "      float thr = puddleThr(uPuddle, W);\n      float pw = puddleEl(inf) * sst(gPd - thr, 0.025);\n");
 }
 const strip = (s) => s.split("\n").filter((l) => !/uniform float uPm;/.test(l)).join("\n").replace(/uPm > 0\.5 \? [^:]+ : /g, "");
+// NIGHTRAYS (2026-12-06): the moonbeams' night emission into Foundry's illumination (clouds.mjs raysGlow) added these lines to
+// clouds-glsl.mjs and nothing else: the current file with them taken out must equal the base
+const NIGHT_RAYS = [
+  "/** The moonbeams' light added to Foundry's illumination at night, per unit of shaft (clouds.mjs raysGlow). */",
+  "export const RAYS_EMIT = 0.35;",
+  "uniform vec4 uEmit;          // w = 1: the shafts' light into Foundry's illumination (MAX, clouds.mjs raysGlow): rgb = its baseline now",
+  "  // (at night the scene's darkness multiplies what is drawn on the map: the shafts' own light also lifts the darkness where they",
+  "  // fall, added to the baseline, so the moonbeams light the ground under them; by day the baseline is the daylight: no change)",
+  "  if ( uEmit.w > 0.5 ) { if ( a <= 0.002 ) discard; fragColor = vec4(uEmit.rgb + vec3(0.62, 0.72, 0.95) * ${RAYS_EMIT.toFixed(3)} * a, 1.0); return; }"
+];
+const noNightRays = (s) => { let c = s; for ( const l of NIGHT_RAYS ) { assert.equal(c.split(l + "\n").length, 2, `NIGHTRAYS line once: ${l.slice(0, 50)}`); c = c.replace(l + "\n", () => ""); } return c; };
 for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs"] ) {
   let base = null;
   try { base = execFileSync("git", ["show", `${BASE}:scripts/weather/${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no git here */ }
   if ( base === null ) { console.log(`(PLAIN: no git base ${BASE}, ${f} not compared)`); continue; }
   const cur = fs.readFileSync(path.join(root, "scripts/weather", f), "utf8").replace(/\r\n/g, "\n");
   const b0 = base.replace(/\r\n/g, "\n");
-  eq(strip(cur), strip(f === "glsl.mjs" ? puddleMoves(b0) : b0), `PLAIN ${f}: only the uPm switch (and the listed puddle moves) differ from ${BASE}`);
+  eq(strip(f === "clouds-glsl.mjs" ? noNightRays(cur) : cur), strip(f === "glsl.mjs" ? puddleMoves(b0) : b0), `PLAIN ${f}: only the uPm switch (and the listed puddle moves) differ from ${BASE}`);
 }
 
 // ---------------------------------------------------------------- stub PIXI / canvas

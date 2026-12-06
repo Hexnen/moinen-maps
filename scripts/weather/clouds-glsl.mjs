@@ -179,11 +179,14 @@ void main() {
 }`;
 
 // GODRAYS: light added along the shafts (sun gold by day, a cold silver under the moon at night)
+/** The moonbeams' light added to Foundry's illumination at night, per unit of shaft (clouds.mjs raysGlow). */
+export const RAYS_EMIT = 0.35;
 export const RAYS_FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 vW;
 uniform vec4 uRay;           // strength, the share of the sky covered (contrast), the bodies' threshold, their opacity
+uniform vec4 uEmit;          // w = 1: the shafts' light into Foundry's illumination (MAX, clouds.mjs raysGlow): rgb = its baseline now
 out vec4 fragColor;
 ${STAGE}
 void main() {
@@ -206,6 +209,9 @@ void main() {
   float a = uRay.x * edgeFade(p) * min(1.0, 0.45 * pow(x, 1.6) + 2.4 * hp);
   // drawn over the cloud bodies (the shafts glow up through the gaps and show through the thinner deck), dimmed where a body is
   a *= 1.0 - 0.6 * uRay.w * smoothstep(uRay.z - 0.01, uRay.z + 0.08, b.r);
+  // (at night the scene's darkness multiplies what is drawn on the map: the shafts' own light also lifts the darkness where they
+  // fall, added to the baseline, so the moonbeams light the ground under them; by day the baseline is the daylight: no change)
+  if ( uEmit.w > 0.5 ) { if ( a <= 0.002 ) discard; fragColor = vec4(uEmit.rgb + vec3(0.62, 0.72, 0.95) * ${RAYS_EMIT.toFixed(3)} * a, 1.0); return; }
   vec3 col = mix(vec3(1.0, 0.89, 0.66), vec3(0.62, 0.72, 0.95), uNight) * mix(0.40, 0.16, uNight);
   fragColor = vec4(col * a, 1.0);
 }`;
