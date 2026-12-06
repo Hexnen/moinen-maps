@@ -3,6 +3,7 @@ import { blendMode } from "./display.mjs";
 import { GLSL_WIND, gustEnv, dirVec } from "../wind.mjs";
 import { weatherQ } from "./guard.mjs";
 import { DEFAULT_LOOK, cleanLook, lensGrid, lensLight } from "./lens-look.mjs";
+import { warming, warmingCount } from "../gl-warm.mjs";
 
 /**
  * The LENS: what happens ON the glass (doc 4.2-4.4), never a second copy of the world weather.
@@ -1071,6 +1072,13 @@ export class WeatherLens {
     this.ensure();
     const ch = canvas.stage.children;
     if ( this.sprite.parent !== canvas.stage || ch.at(-1) !== this.sprite ) canvas.stage.addChild(this.sprite);   // (drawn last)
+    // NOT WHILE ITS PROGRAMS LINK (cold stall 2026-12-06, a fresh profile on a heavy scene): the arrival's hold can let the scene go while
+    // the lens's big programs are still linking in the background (no link finished for PROGRESS_MS); the lens's first pass then made
+    // PIXI wait for that link in one frame - 2.1-2.8 s of a frozen page. Until they are linked the lens neither draws nor shows (it starts
+    // a moment later, the same picture from then on); a program no warm-up links is compiled by its first draw, as before.
+    const linking = this.linking();
+    this.sprite.renderable = !linking;
+    if ( linking ) return;
     const T = ((this.now?.() ?? Date.now()) / 1000) % 3600, q = Math.floor(T * 12);
     this.q = weatherQ();
     this.copyWanted = this.bigDrops();
@@ -1145,6 +1153,13 @@ export class WeatherLens {
     this.front = 1 - this.front;
     const su = this.sprite.shader.uniforms; su.uShade = back.rt; su.uDisp = back.dispTex;
     this.pend = null; this.stats.renders++; this.stats.passMs = P.ms;
+  }
+
+  /** Is a program of the lens (pre-passes, pass, refraction, show) still linking in the background (gl-warm.mjs)? */
+  linking() {
+    if ( !warmingCount() ) return false;
+    for ( const m of [this.runMesh, this.beadMesh, this.slices?.[0], this.dslices?.[0], this.sprite] ) if ( m?.shader?.program && warming(m.shader.program) ) return true;
+    return false;
   }
 
   /** The whole pass at time t (s), at once (dev tools). */

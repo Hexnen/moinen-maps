@@ -17,6 +17,15 @@
 //   zoom the map for 10 s when asked (or let it simulate); the picture then stops for 1-3 s (the headroom measurement). Send the JSON
 //   block (already on the clipboard when possible) to the GM. Read-only: no world, scene, flag or setting is changed.
 //
+// FOR THE GM (how to hand it to a player, e.g. one on a GTX 1080): open the heaviest scene you play (weather + fire + map parallax
+//   with a depth map + edge glow), send the player this file (Discord attachment, or the raw text), ask for steps 1-5 above. Best on
+//   the player's FIRST visit to that scene after starting the browser: the "LOAD" line then shows what the cold first show cost them.
+//
+// v2 (2026-12-06): also Map Parallax (depth relief, tilt-shift, lights in relief), AI Gen token parallax and Map Edge Glow - GPU per
+//   layer ("parallax", "edge glow"), their state in `info.mods`; a LOAD line: the long frames since the page loaded (buffered Long
+//   Animation Frames: the first show of the scene, before the test started); a LONG FRAMES line: the worst frames of the whole test with
+//   who held them.
+//
 // HOW IT MEASURES (dev):
 //   REST and PAN run on the REAL ticker - what the eye gets: frame intervals (rAF), Long Animation Frames with script attribution,
 //   CPU per ticker listener, the weather guard q, the fire's adaptive level. No GPU timing there: on a paced ticker the GPU idles
@@ -73,14 +82,29 @@ window.__tableCheckP = (async () => {
       perfMode: setting(MOD, "performanceMode"), weatherDetail: setting(MOD, "weatherDetail"), weatherLens: setting(MOD, "weatherLens"),
       framePacing: setting(MOD, "framePacing"), reducedMotion: setting(MOD, "respectReducedMotion"), osReducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches },
     switches: { fireAdaptive: CONFIG.moinenMaps?.fireAdaptive !== false, fireAhead: CONFIG.moinenMaps?.fireAhead !== false, weatherGuard: CONFIG.moinenMaps?.weatherGuard !== false },
+    mods: modsInfo(),
     options: { ...OPT }
   };
+  // the other heavy layers of the table (each read guarded: a module may be missing, off or older)
+  function modsInfo() {
+    const ver = (id) => { const m = game.modules.get(id); return m?.active ? m.version : null; };
+    const out = { mapParallax: ver("moinens-map-parallax"), aiGen: ver("moinens-ai-gen"), edgeGlow: ver("moinens-map-edge-glow") };
+    try {
+      const P = game.modules.get("moinens-map-parallax")?.api, s = P?.status?.();
+      if ( s ) out.parallax = { status: s.status, lean: r2(s.parallax), light: !!s.light, depth: s.info ? [s.info.w, s.info.h] : null, tiles: s.tiles?.filtered ?? null,
+        tokens: s.tokens?.tracked ?? null, lamps: s.sceneLights?.engaged ? s.sceneLights.lights : 0, tilt: P.tiltShift?.status?.()?.attached ? P.tiltShift.status().preset : null,
+        quality: setting("moinens-map-parallax", "quality"), clientOff: setting("moinens-map-parallax", "clientOff") };
+    } catch {}
+    try { const G = game.modules.get("moinens-map-edge-glow")?.api, d = G?.debug?.(); if ( d ) out.glow = { layer: d.layer, mesh: !!d.mesh, over: !!d.over, beyond: !!d.beyond, light: !!d.light, live: !!d.ticking }; } catch {}
+    try { const t = game.modules.get("moinens-ai-gen")?.api?.parallax?.tokens?.status?.(); if ( t ) out.tokenParallax = { active: !!t.active, views: t.views?.length ?? 0, enabled: t.enabled ?? 0, disabled: t.disabled || null }; } catch {}
+    return out;
+  }
 
   // ------------------------------------------------------------------------------------------------ recorders (all undone in finally)
   const undo = [], S = { phase: "warm", frame: 0, cpu: 0, gpuOn: false, qActive: false, pend: [], dis: 0 };
   const wins = [];                   // [phase, start ms] - rAF intervals and LoAF entries are put in phases by their time
   const setPhase = (p) => { S.phase = p; wins.push([p, performance.now()]); };
-  const phaseAt = (t) => { let p = "warm"; for ( const [q, s] of wins ) { if ( s <= t ) p = q; else break; } return p; };
+  const phaseAt = (t) => { let p = t < t00 ? "load" : "warm"; for ( const [q, s] of wins ) { if ( s <= t ) p = q; else break; } return p; };
   setPhase("warm");
   const frames = [];                 // per ticker frame: { phase, cpu, gpu, gk, burn, q, lv }
   const iv = [];                     // [time, ms] rAF intervals
@@ -207,6 +231,27 @@ void main() { float v = gl_FragCoord.x * 0.013 + gl_FragCoord.y * 0.007; for ( i
     for ( const v of TD?.views?.values?.() ?? [] ) { for ( const k of ["curtain", "skirt", "back", "debB", "wallB", "column", "debF", "wallF", "front", "curtainF", "deck", "ground", "marks", "show"] ) if ( v[k] ) time("weather", v[k]); if ( v.groundCells ) time("weather", v.groundCells, "draw"); }
     // lighting (Foundry's effects layers: the fire's lights and every other light, the darkness)
     for ( const k of ["illumination", "coloration", "background", "darkness"] ) if ( canvas.effects?.[k] ) time("lighting", canvas.effects[k]);
+    // edge glow (Map Edge Glow: the layers' meshes A / B / C and the padding's light)
+    try { const g = game.modules.get("moinens-map-edge-glow")?.api?.debug?.(); for ( const k of ["mesh", "over", "beyond", "light"] ) if ( g?.[k]?.mesh ) time("edge glow", g[k].mesh); } catch {}
+    // parallax (Map Parallax's relief / tile / tilt-shift filters, AI Gen's token parallax): their filters' apply, found on the stage by
+    // class (one wrap per class prototype; a filter inside an object timed above counts to that owner - the lights' warp to lighting)
+    const PAR = /^(MapParallax|MapTiltShift|TokenDepth)/;
+    const seen = new Set(), walk = (o, d = 0) => {
+      if ( !o || d > 40 ) return;
+      for ( const f of o.filters ?? [] ) {
+        if ( !f || !PAR.test(f.constructor?.name ?? "") ) continue;
+        let p = Object.getPrototypeOf(f); while ( p && !Object.prototype.hasOwnProperty.call(p, "apply") ) p = Object.getPrototypeOf(p);
+        if ( p && !seen.has(p) ) { seen.add(p); timeIf("parallax", p, "apply", (self) => PAR.test(self.constructor?.name ?? "")); }
+      }
+      for ( const c of o.children ?? [] ) walk(c, d + 1);
+    };
+    function timeIf(owner, o, m, ok) {
+      const f = o[m]; if ( typeof f !== "function" || f.__tc ) return;
+      const has = Object.prototype.hasOwnProperty.call(o, m);
+      const w = function(...a) { if ( S.phase !== "owners" || S.qActive || !ok(this) ) return f.apply(this, a); try { R.batch?.flush?.(); } catch {} const q = qBegin(); try { return f.apply(this, a); } finally { qEnd(q, ["O", owner]); } };
+      w.__tc = 1; o[m] = w; un.push(() => { if ( has ) o[m] = f; else delete o[m]; });
+    }
+    try { walk(canvas.stage); } catch {}
     return () => un.reverse().forEach((f) => f());
   }
 
@@ -218,7 +263,8 @@ void main() { float v = gl_FragCoord.x * 0.013 + gl_FragCoord.y * 0.007; for ( i
   if ( hasLoaf ) {
     const po = new PerformanceObserver((l) => { for ( const e of l.getEntries() ) loaf.push({ start: e.startTime, t: Math.round(e.startTime - t00), d: Math.round(e.duration), block: Math.round(e.blockingDuration ?? 0),
       scripts: (e.scripts ?? []).map((s) => ({ d: Math.round(s.duration), fn: s.sourceFunctionName || "", url: s.sourceURL || "", inv: String(s.invoker ?? "").slice(0, 60) })) }); });
-    po.observe({ type: "long-animation-frame", buffered: false }); undo.push(() => po.disconnect());
+    // (buffered: the long frames since the page loaded come too - phase "load", before the test started: the scene's first show)
+    po.observe({ type: "long-animation-frame", buffered: true }); undo.push(() => po.disconnect());
   }
   const whoUrl = (u) => {
     const m = u.match(/\/modules\/moinen-maps\/scripts\/([\w.-]+)/);
@@ -337,7 +383,7 @@ void main() { float v = gl_FragCoord.x * 0.013 + gl_FragCoord.y * 0.007; for ( i
     return { count: L.length, perMin: r2(L.length / Math.max(1e-3, secs / 60)), maxMs: L.length ? Math.max(...L.map((e) => e.d)) : 0, msBy: by,
       top: Object.entries(fns).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v}ms`) }; };
   const res = {
-    tool: "moinen-maps table-check v1", info, seconds: r2((performance.now() - t00) / 1000),
+    tool: "moinen-maps table-check v2", info, seconds: r2((performance.now() - t00) / 1000),
     rest: { fps: restFps, display: { intervalMs: r2(disp), hz: r2(1000 / disp) }, frameMs: stat(restIv), frames: restIv.length,
       over25: restIv.filter((x) => x > 25).length, over34: restIv.filter((x) => x > 34).length, cpuMs: stat(ph("rest").map((f) => f.cpu).filter((x) => x > 0)),
       listenersCpu, loaf: hasLoaf ? loafBy("rest", OPT.rest) : null, guards: guards("rest") },
@@ -345,7 +391,11 @@ void main() { float v = gl_FragCoord.x * 0.013 + gl_FragCoord.y * 0.007; for ( i
     ownersGpuMs: ext ? owners : null, ownersFrames: ownFrames,
     pan: { mode: panMode, fps: panFps, frameMs: stat(panIv), frames: panIv.length, over25: panIv.filter((x) => x > 25).length, over34: panIv.filter((x) => x > 34).length,
       cpuMs: stat(ph("pan").map((f) => f.cpu).filter((x) => x > 0)), loaf: hasLoaf ? loafBy("pan", OPT.pan) : null, guards: guards("pan") },
-    gpuDisjoint: S.dis, heldBack: S.held ?? 0
+    gpuDisjoint: S.dis, heldBack: S.held ?? 0,
+    // the page load before the test (buffered long frames: the scene's first show) and the worst long frames of everything, with who held them
+    load: hasLoaf ? { pageAgeS: r2(t00 / 1000), ...loafBy("load", t00 / 1000) } : null,
+    longFrames: hasLoaf ? [...loaf].sort((a, b) => b.d - a.d).slice(0, 8).map((e) => { const by = {}; for ( const s of e.scripts ) by[whoUrl(s.url)] = (by[whoUrl(s.url)] ?? 0) + s.d;
+      const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; return { phase: phaseAt(e.start), atS: r2(e.start / 1000), ms: e.d, who: top ? `${top[0]} ${top[1]}ms` : "(render/style/paint, GPU wait)" }; }) : null
   };
 
   // ------------------------------------------------------------------------------------------------ the verdict and the advice
@@ -386,6 +436,7 @@ void main() { float v = gl_FragCoord.x * 0.013 + gl_FragCoord.y * 0.007; for ( i
     if ( !cpuSide && R.resolution > 1 && info.settings.corePixelRatioScaling ) adv.push([`Foundry: Ustawienia > Core > "Pixel Ratio Resolution Scaling" wyłącz (ekran HiDPI, DPR ${info.dpr}: karta rysuje ${r2(R.resolution * R.resolution)}x więcej pikseli).`, `Foundry: Settings > Core > "Pixel Ratio Resolution Scaling" off (HiDPI screen, DPR ${info.dpr}: the GPU draws ${r2(R.resolution * R.resolution)}x the pixels).`]);
     if ( !cpuSide && top === "weather" ) adv.push([`moinen-maps: "Szczegółowość pogody" na "Do poziomu 2", a "Pogoda na obiektywie" na "Wyłączone".`, `moinen-maps: "Weather detail" to "Up to level 2" and "Weather lens effects" to "Off".`]);
     if ( !cpuSide && (top === "fire" || top === "destruction") ) adv.push([`moinen-maps: "Tryb wydajności" na "Średni" (albo "Niski") - mniej cząstek ognia i zniszczeń.`, `moinen-maps: "Performance mode" to "Medium" (or "Low") - fewer fire and destruction particles.`]);
+    if ( !cpuSide && top === "parallax" ) adv.push([`Map Parallax: "Jakość paralaksy map" na "Lekka".`, `Map Parallax: "Map parallax quality" to "Light".`]);
     if ( !cpuSide && top === "lighting" ) adv.push([`Foundry: Ustawienia > Core > "Performance Mode" o stopień niżej (światła i cienie).`, `Foundry: Settings > Core > "Performance Mode" one step lower (lights and shadows).`]);
     if ( cpuSide ) adv.push(["Procesor nie nadąża: zamknij inne karty i programy (gry, nagrywanie, wideo); moinen-maps: \"Tryb wydajności\" na \"Średni\".", "The CPU is the limit: close other tabs and programs (games, recording, video); moinen-maps: \"Performance mode\" to \"Medium\"."]);
     if ( !adv.length ) adv.push([`moinen-maps: "Tryb wydajności" na "Średni".`, `moinen-maps: "Performance mode" to "Medium".`]);
@@ -395,7 +446,7 @@ void main() { float v = gl_FragCoord.x * 0.013 + gl_FragCoord.y * 0.007; for ( i
   // ------------------------------------------------------------------------------------------------ the summary (PL / EN) + JSON
   const VPL = { "OK": "OK - płynnie, z zapasem", "TIGHT": "NA STYK - działa, ale bez zapasu", "TOO HEAVY": "ZA CIĘŻKO - będą zacięcia" }[verdict];
   const VEN = { "OK": "OK - smooth, with headroom", "TIGHT": "TIGHT - works, little headroom", "TOO HEAVY": "TOO HEAVY - it will stutter" }[verdict];
-  const NAMES = { fire: "ogień/fire", weather: "pogoda/weather", destruction: "zniszczenia/destruction", lighting: "światło/lighting", rest: "reszta/rest", emulated: "EMULACJA/emulated" };
+  const NAMES = { fire: "ogień/fire", weather: "pogoda/weather", destruction: "zniszczenia/destruction", lighting: "światło/lighting", parallax: "paralaksa/parallax", "edge glow": "poświata/edge glow", rest: "reszta/rest", emulated: "EMULACJA/emulated" };
   const ow = res.ownersGpuMs ? Object.entries(res.ownersGpuMs).map(([k, v]) => `${NAMES[k] ?? k} ${v}`).join(" · ") : "brak pomiaru GPU w tej przeglądarce / no GPU timing in this browser";
   const sc = info.scene, cap = res.capacity;
   const lines = [
@@ -409,6 +460,8 @@ void main() { float v = gl_FragCoord.x * 0.013 + gl_FragCoord.y * 0.007; for ( i
     `CPU wg słuchacza/by listener (ms): ${Object.entries(listenersCpu).slice(0, 5).map(([k, v]) => `${k.slice(0, 30)} ${v}`).join(" · ")}`,
     `Przesuwanie/pan+zoom (${panMode === "player" ? "gracz/player" : "symulacja/simulated"}): ${panFps} fps · p95 ${res.pan.frameMs.p95} · max ${res.pan.frameMs.max} ms · >25ms ${res.pan.over25} · >34ms ${res.pan.over34}`,
     `Długie klatki/long frames (LoAF): spokój/rest ${res.rest.loaf?.count ?? "n.a."} · pan ${res.pan.loaf?.count ?? "n.a."}${res.pan.loaf?.top?.length || res.rest.loaf?.top?.length ? ` · ${[...(res.rest.loaf?.top ?? []), ...(res.pan.loaf?.top ?? [])].slice(0, 3).join(" | ")}` : ""}`,
+    ...(res.load ? [`Wczytanie/LOAD (${res.load.pageAgeS} s od otwarcia strony/since the page opened): długie klatki/long frames ${res.load.count} · max ${res.load.maxMs} ms${res.load.top.length ? ` · ${res.load.top.slice(0, 3).join(" | ")}` : ""}`] : []),
+    ...(res.longFrames?.length ? [`Najdłuższe klatki/LONG FRAMES: ${res.longFrames.slice(0, 5).map((f) => `${f.ms} ms @${f.atS}s ${f.phase} (${f.who})`).join(" · ")}`] : []),
     `Strażnicy/guards (rest/pan): pogoda/weather q min ${res.rest.guards.weatherQmin ?? "-"}/${res.pan.guards.weatherQmin ?? "-"} · ogień poziom/fire level max ${res.rest.guards.fireLevelMax ?? "-"}/${res.pan.guards.fireLevelMax ?? "-"} (1 / 0 = pełna jakość/full detail) · rysowanie z wyprzedzeniem/draw-ahead ${info.switches.fireAhead ? "on" : "off"}`,
     ...(adv.length ? ["RADY / ADVICE:", ...adv.flatMap(([pl, en]) => [` - ${pl}`, `   ${en}`])] : [])
   ];

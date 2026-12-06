@@ -36,6 +36,10 @@ const HOLD_HARD = 10000;
 const PROGRESS_MS = 3000;
 const POLL = 25;                // ms between checks while holding
 const WALK_FOR = 600;           // ms after canvasReady the stage is walked again for programs made by the first ticks (light meshes, filters)
+// ... and every WALK_EVERY ms after that while the hold lasts (cold stall 2026-12-06, fresh profile, a heavy scene: Map Edge Glow's mesh came
+// ~0.4 s after canvasReady, after its map analysis; the early walks had passed and a hold over HOLD_MAX lets go without the late walk, so
+// PIXI compiled its program in the release frame, 118-145 ms; Foundry's lighting program the same, 35-52 ms)
+const WALK_EVERY = 500;
 
 const off = () => { if ( globalThis.CONFIG?.moinenMaps?.arrivalHold === false ) return true; try { return localStorage.getItem("mm-arrival") === "off"; } catch { return false; } };
 const warmOff = () => globalThis.CONFIG?.moinenMaps?.arrivalWarm === false;
@@ -273,10 +277,11 @@ function onReady() {
   held = true; holdT0 = performance.now();
   Progress.job("arrival", { title: "MOINENMAPS.Prog.title.arrival" }).stage("MOINENMAPS.Prog.st.arrival", null, { indeterminate: true });
   // after every canvasReady handler (the layers make their displays there): the stage's programs
-  let walks = 0, seen = -1, movedAt = performance.now();
+  let walks = 0, walkAt = 0, seen = -1, movedAt = performance.now();
+  const lateTried = new Set();
   const walk = () => {
     if ( my !== life || !held ) return;
-    walks++;
+    walks++; walkAt = performance.now() - holdT0;
     const progs = stagePrograms(canvas.stage);
     last.walked = Math.max(last.walked, progs.length);
     startWarm(progs, my);
@@ -285,16 +290,21 @@ function onReady() {
   const poll = () => {
     if ( my !== life || !held ) return;
     const el = performance.now() - holdT0;
-    if ( el < WALK_FOR && walks < 4 && el > walks * 150 ) walk();
+    if ( el < WALK_FOR ? walks < 4 && el > walks * 150 : el - walkAt >= WALK_EVERY ) walk();
     const moved = warmingCount() + 1000 * adoptStats.n;
     if ( moved !== seen ) { seen = moved; movedAt = performance.now(); }
-    if ( el >= HOLD_MAX && (!own || el >= HOLD_HARD || performance.now() - movedAt > PROGRESS_MS) ) return release(own ? "cap" : "ready");
-    // (done: nothing linking, and the stage walked again after the first ticks - the light meshes come then)
-    if ( walks >= 2 && !own && !work.length ) {
+    if ( el >= HOLD_MAX && own && (el >= HOLD_HARD || performance.now() - movedAt > PROGRESS_MS) ) return release("cap");
+    // (done: nothing linking, and the stage walked again after the first ticks - the light meshes come then; past HOLD_MAX: nothing
+    // linking, whatever is still queued)
+    if ( !own && (walks >= 2 && !work.length || el >= HOLD_MAX) ) {
       // (one more walk before the release: a program the stage got after the early walks - core's vision / illumination shaders made by a
-      // later perception refresh - is linked first instead of by the first presented frame, 70 ms on a fresh profile)
-      const uid = canvas.app?.renderer?.CONTEXT_UID, late = stagePrograms(canvas.stage).filter((p) => !p.glPrograms?.[uid] && !warming(p));
-      if ( !late.length || el >= HOLD_MAX ) return release("ready");
+      // later perception refresh - is linked first instead of by the first presented frame, 70 ms on a fresh profile. Also past HOLD_MAX
+      // (cold stall 2026-12-06: a hold over HOLD_MAX let go here without this walk, and a player's release frame compiled Map Edge Glow's,
+      // a light's and a line program, ~800 ms in one task), each program once, never past HOLD_HARD)
+      const uid = canvas.app?.renderer?.CONTEXT_UID;
+      const late = el >= HOLD_HARD ? [] : stagePrograms(canvas.stage).filter((p) => !p.glPrograms?.[uid] && !warming(p) && !lateTried.has(p));
+      if ( !late.length ) return release("ready");
+      for ( const p of late ) lateTried.add(p);
       last.late = (last.late ?? 0) + late.length;
       startWarm(late, my);
     }
