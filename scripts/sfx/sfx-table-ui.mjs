@@ -15,7 +15,7 @@
 import { MODULE_ID } from "../config.mjs";
 import * as PF from "./sfx-prefs.mjs";
 import * as LR from "./sfx-letr.mjs";
-import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING } from "./sfx-size.mjs";
+import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, choicesOf as sizeChoices, posOf, codeAt, shareOf } from "./sfx-size.mjs";
 import { esc } from "../util/html.mjs";
 import { T as T0 } from "../util/i18n.mjs";
 
@@ -25,12 +25,14 @@ const get = (k) => { try { return PF.clean(k, game.settings.get(MODULE_ID, k)); 
 const isGM = () => !!game.user?.isGM;
 const GROUPS = [["letters", ["sfxLetters", "sfxWordsWorld", "sfxLayer"]], ["size", SIZE_GROUPS.map((g) => SIZE_SETTING[g])]];
 const SIZE_OF = Object.fromEntries(SIZE_GROUPS.map((g) => [SIZE_SETTING[g], g]));
-// (MAPSWITCH: a size row holds its group's switch too - the same pair as the group's tab shows: on / off and the size 1..3)
+// (MAPSWITCH: a size row holds its group's switch too - the same pair as the group's tab shows: on / off and the size; SIZE025: the slider's
+// positions 1..n are the group's size codes, sfx-size SIZE_CHOICES, named by their share of today's size in percent)
 const ON_OF = (k) => ON_SETTING[SIZE_OF[k]];
 const choiceLabel = (k, c) => (k === "sfxLetters" ? T(c) : k === "sfxLayer" ? T(`layers.${c}`) : T(`words${c === "en" ? "En" : "Pl"}`));
 const choicesOf = (k) => (k === "sfxWordsWorld" ? PF.WORD_SETS : PF.TABLE[k].choices);
 const F = (k, data) => T(k).replace(/\{(\w+)\}/g, (m, n) => (n in data ? data[n] : m));
-const stepText = (v) => T(`size.step${v}`);
+/** a group's size code as the sliders name it (here and in the tabs, sfx-tabs): its share of today's size in percent; 0 none */
+export const stepText = (v) => (v > 0 ? T("size.pct").replace("{n}", String(Math.round(shareOf(v) * 100))) : T("size.step0"));
 const valueText = (k, v, all = null) => (SIZE_OF[k] ? (all && all[ON_OF(k)] === false ? T("size.step0") : stepText(v)) : choiceLabel(k, v));
 
 let deps = { table: () => null, guiLang: () => "en", perf: () => "high", reduced: () => false, engineMenu: async () => false, letr: async () => null };
@@ -74,7 +76,7 @@ class TableWindow extends ApplicationV2 {
       let input;
       if ( !gm ) input = `<output class="mm-sfxt-ro" id="${id(k)}">${esc(valueText(k, v[k], v))}</output>`;
       else if ( SIZE_OF[k] ) input = `<label class="mm-sfxt-on" data-tooltip="${esc(T(`on.${SIZE_OF[k]}Hint`))}"><input type="checkbox" name="${ON_OF(k)}"${v[ON_OF(k)] ? " checked" : ""}> <span>${esc(T("table.on"))}</span></label>`
-        + `<span class="mm-sfxt-slide"><input type="range" id="${id(k)}" name="${k}" min="1" max="3" step="1" value="${v[k]}" data-dtype="Number">`
+        + `<span class="mm-sfxt-slide"><input type="range" id="${id(k)}" name="${k}" min="1" max="${sizeChoices(SIZE_OF[k]).length}" step="1" value="${posOf(SIZE_OF[k], v[k])}" data-dtype="Number">`
         + `<output for="${id(k)}">${esc(stepText(v[k]))}</output></span>`;
       else { const s = f.createSelectInput({ name: k, value: v[k], options: choicesOf(k).map((c) => ({ value: c, label: choiceLabel(k, c) })) }); s.id = id(k); input = s.outerHTML; }
       const hint = SIZE_OF[k] ? "" : `<p class="hint">${esc(T(`table.hint.${k}`))}</p>`;
@@ -126,7 +128,7 @@ class TableWindow extends ApplicationV2 {
       const t = e.target;
       if ( t?.type === "range" ) {
         const o = t.parentElement?.querySelector("output"), k = t.dataset.letr;
-        if ( o ) o.textContent = k && this.letr ? LR.valueText(this.letr.P, tL, k, Number(t.value)) : stepText(Number(t.value));
+        if ( o ) o.textContent = k && this.letr ? LR.valueText(this.letr.P, tL, k, Number(t.value)) : SIZE_OF[t.name] ? stepText(codeAt(SIZE_OF[t.name], t.value)) : stepText(Number(t.value));
       }
       this.refreshDirty();
     });
@@ -186,7 +188,7 @@ class TableWindow extends ApplicationV2 {
   }
   values() {
     const fd = new foundry.applications.ux.FormDataExtended(this.element).object, o = {};
-    for ( const k of PF.TABLE_KEYS ) if ( k in fd ) o[k] = PF.clean(k, SIZE_OF[k] ? Number(fd[k]) : fd[k]);
+    for ( const k of PF.TABLE_KEYS ) if ( k in fd ) o[k] = PF.clean(k, SIZE_OF[k] ? codeAt(SIZE_OF[k], fd[k]) : fd[k]);
     return o;
   }
   static async #save() {

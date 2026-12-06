@@ -23,7 +23,9 @@ export const mode = () => PF.clean("sfxLetters", get("sfxLetters", "all"));
 const lang = () => PF.wordsOf(get("sfxWordsWorld", "auto"));
 // SFXSIZE: the size step of a group's lettering (sfx-size.mjs; world settings, the GM's for the table: every seat letters the same)
 // (MAPSWITCH: 0 also while the group's switch is off - sfx-size stepWith; the switch is a world setting like the size)
-export const stepFor = (g) => SZ.stepWith(get(SZ.ON_SETTING[g], true), get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT));
+export const stepFor = (g) => SZ.stepWith(get(SZ.ON_SETTING[g], true), get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT), g);
+// SIZE025: the draw factor of a group's words on top of its layout step (1; 0.25 / 0.5 at the small sizes: laid out as today's, drawn smaller)
+export const drawFor = (g) => SZ.drawWith(get(SZ.ON_SETTING[g], true), get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT), g);
 const grpOf = T.grpOf;
 
 function registerSettings() {
@@ -34,9 +36,10 @@ function registerSettings() {
   const live = (fn) => () => { fn?.(); UI.follow(); };
   game.settings.register(MODULE_ID, "sfxLetters", { name: T("set"), hint: T("setHint"), scope: "world", config: false, restricted: true, type: String, default: "all",
     choices: { all: T("all"), big: T("big"), off: T("off") }, onChange: live(() => refresh()) });
-  // SFXSIZE: the lettering's size per group, chosen by the GM for the table (0 none, 1 smaller, 2 today's size, 3 bigger); live
+  // SFXSIZE: the lettering's size per group, chosen by the GM for the table (0 none, 1 = 0.7, 2 today's size, 3 = 1.4; SIZE025 also the
+  // codes 0.25 and 0.5 - sfx-size SIZE_CODES; `range` only describes it, Foundry does not check it for a setting kept out of its list); live
   for ( const g of SZ.SIZE_GROUPS ) game.settings.register(MODULE_ID, SZ.SIZE_SETTING[g], { name: T(`size.${g}`), hint: T(`size.${g}Hint`), scope: "world", config: false,
-    restricted: true, type: Number, default: SZ.SIZE_DEFAULT, range: { min: 0, max: 3, step: 1 }, onChange: live(() => sizeChanged(g)) });
+    restricted: true, type: Number, default: SZ.SIZE_DEFAULT, range: { min: 0, max: 3, step: 0.25 }, onChange: live(() => sizeChanged(g)) });
   // MAPSWITCH: the on / off switch per group, shown with the size in the group's own tab (sfx-tabs.mjs) and in the table window; live
   for ( const g of SZ.SIZE_GROUPS ) game.settings.register(MODULE_ID, SZ.ON_SETTING[g], { name: T(`on.${g}`), hint: T(`on.${g}Hint`), scope: "world", config: false,
     restricted: true, type: Boolean, default: true, onChange: live(() => sizeChanged(g)) });
@@ -132,10 +135,10 @@ async function letrTable() {
 /* MAPSWITCH: a group's switch and size as the world holds them, and the one write path of the tabs' controls (sfx-tabs.mjs) and the
    macro api: only a GM, only what differs (sfx-size pairWrites). */
 const pairOf = (g) => ({ on: get(SZ.ON_SETTING[g], true), size: get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT) });
-export const groupShown = (g) => SZ.shownPair(pairOf(g).on, pairOf(g).size);
+export const groupShown = (g) => SZ.shownPair(pairOf(g).on, pairOf(g).size, g);
 export async function setGroup(g, want) {
   if ( !game.user?.isGM || !SZ.SIZE_GROUPS.includes(g) ) return false;
-  const w = SZ.pairWrites(pairOf(g), want ?? {});
+  const w = SZ.pairWrites(pairOf(g), want ?? {}, g);
   // (the size first: a group switched on shows at its new size from its first word)
   if ( w.size !== undefined ) await game.settings.set(MODULE_ID, SZ.SIZE_SETTING[g], w.size);
   if ( w.on !== undefined ) await game.settings.set(MODULE_ID, SZ.ON_SETTING[g], w.on);

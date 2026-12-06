@@ -226,7 +226,7 @@ group("SEATS", () => {
 
 group("WIRING", () => {
   const s = src("sfx/sfx.mjs"), t = src("sfx/sfx-table.mjs");
-  ok(/DIR\.knockFit\(f\.box, f\.cap, w\.way/.test(s) && /DIR\.knockAt\(w\.way, performance\.now\(\) - w\.t/.test(s), "the seat knocks a word along its way on the word's own start clock");
+  ok(/DIR\.knockFit\(s\.box, cap, w\.way/.test(s) && /DIR\.knockAt\(w\.way, performance\.now\(\) - w\.t/.test(s), "the seat knocks a word along its way on the word's own start clock");
   ok(/at\.x = base\.x; at\.y = base\.y/.test(s), "a moving place still reads as a point (the seat log)");
   ok(/T\.knocked\(w\) && !oo\.reduced && !oo\.path/.test(s), "no knock on a reduced-motion seat or a rider");
   ok(/shooter\.seen \? DIR\.streamDir/.test(s), "the impacts' stream takes the aim only on a seat that may see the shooter");

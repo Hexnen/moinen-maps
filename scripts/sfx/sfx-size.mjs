@@ -34,24 +34,69 @@ export const SIZE_DEFAULT = 2;
     the biggest words held by the engine's own ceiling (question SFXSIZE-1) */
 export const STEP_K = [0, 0.7, 1, 1.4];
 
-/** a setting's value -> its step 0..3 (anything unreadable: today's size) */
+/** a LAYOUT step's value -> its step 0..3 (anything unreadable: today's size). The stored setting is a size CODE (codeOf, SIZE025); the
+    layout and every size rule here work in these whole steps (layoutStep). */
 export const stepOf = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && v !== null && v !== "" ? clamp(n, 0, 3) : SIZE_DEFAULT; };
 
-/** MAPSWITCH: the step a group letters at: 0 while it is switched off (or its stored size is 0, the older way to say "none"),
-    else its size step. `on` anything but false = on (a world that never stored the switch). */
-export const stepWith = (on, v) => (on === false ? 0 : stepOf(v));
-/** what a tab's controls show for a stored pair: the switch (off also for a stored size 0) and the slider 1..3 (a stored 0 shows
+/* SIZE025 (owner, 2026-12-06, after the lettering's own Size slider got 0.25 and 0.5 - LETR 1.9.41: «a te suwaki dla ognia i zniszczeń te
+   w menu zniszczeń»): the group sliders reach 0.25 and 0.5 x today's size too, beside 0.7, 1 and 1.4. The STORED value of a group's size
+   is a size CODE: 0 none, 1 = 0.7, 2 = today's, 3 = 1.4 as before (no stored value changes its meaning, so there is no migration: a
+   world keeps every choice it had), and the two new codes are their own factors, 0.25 and 0.5. The codes sort in size order (0 < 0.25 <
+   0.5 < 1 < 2 < 3), so "smaller / bigger than today" still reads as `< 2` / `> 2`.
+   A small code is DRAWN, not planned (moinen-letters CRITFREEZE / SIZE025): the table picture and every seat lay the word out exactly as
+   at today's size (layoutStep 2: the same places, sides and room as today), then the word is drawn at drawK x the size that layout gave
+   it on this seat (sfx.mjs seatCall / playScreen, a stream's syllable unit, a fire line), shrunk toward its subject so its ink stays
+   inside the clean box the layout found. No legibility floor under that factor (as LETR 1.9.41's Size: a floor would make 0.25 draw
+   what 0.5 draws), and the order holds on every seat: step 1 draws at least 0.7 x what step 2 draws there (sfx-seat stepShares), 0.5
+   and 0.25 exactly their share of it.
+   The Tokens group keeps 0.7 / 1 / 1.4 only: its slider is held equal to invincible-plus-ultra's token reactions' size (sfx-react:
+   "small" | "normal" | "large"), which has no smaller names. */
+/** the size codes a stored group size may hold, in size order */
+export const SIZE_CODES = [0, 0.25, 0.5, 1, 2, 3];
+/** each code's share of today's size */
+export const CODE_K = { 0: 0, 0.25: 0.25, 0.5: 0.5, 1: STEP_K[1], 2: STEP_K[2], 3: STEP_K[3] };
+/** the codes a group's slider offers, in slider order (its positions 1..n) */
+export const SIZE_CHOICES = { destruction: [0.25, 0.5, 1, 2, 3], fire: [0.25, 0.5, 1, 2, 3], weather: [0.25, 0.5, 1, 2, 3], tokens: [1, 2, 3] };
+/** a group's slider codes (an unknown group: 1..3) */
+export const choicesOf = (g) => SIZE_CHOICES[g] ?? [1, 2, 3];
+/** a stored value -> its size code: 0, or the nearest of the group's codes (ties to the bigger; without a group every code); a positive
+    value never reads as "none" (that is the switch's job, or a stored 0's); anything unreadable: today's size */
+export function codeOf(v, g = null) {
+  const n = Number(v);
+  if ( v === null || v === undefined || v === "" || !Number.isFinite(n) ) return SIZE_DEFAULT;
+  if ( n <= 0 ) return 0;
+  const list = g ? choicesOf(g) : SIZE_CODES.slice(1);
+  let best = list[0];
+  for ( const c of list ) if ( Math.abs(c - n) <= Math.abs(best - n) + 1e-9 ) best = c;
+  return best;
+}
+/** a code's whole layout step: a small code (0.25, 0.5) is laid out as today's size (2) and drawn smaller (drawK) */
+export const layoutStep = (code) => (code > 0 && code < 1 ? SIZE_DEFAULT : stepOf(code));
+/** a code's draw factor on top of its layout step: 0.25 / 0.5 for the small codes, else 1 */
+export const drawK = (code) => (code > 0 && code < 1 ? code : 1);
+/** a code's share of today's size (the label next to the slider, in percent) */
+export const shareOf = (code) => CODE_K[code] ?? 1;
+/** a code's slider position (1..n) in its group's slider, and the code at a position */
+export const posOf = (g, code) => { const l = choicesOf(g), i = l.indexOf(codeOf(code, g)); return i >= 0 ? i + 1 : l.indexOf(SIZE_DEFAULT) + 1; };
+export const codeAt = (g, pos) => { const l = choicesOf(g), i = Math.round(Number(pos)) - 1; return Number.isFinite(i) ? l[clamp(i, 0, l.length - 1)] : SIZE_DEFAULT; };
+
+/** MAPSWITCH: the LAYOUT step a group letters at: 0 while it is switched off (or its stored size is 0, the older way to say "none"),
+    else its size code's layout step. `on` anything but false = on (a world that never stored the switch). */
+export const stepWith = (on, v, g = null) => (on === false ? 0 : layoutStep(codeOf(v, g)));
+/** SIZE025: the draw factor a group's words take on top of their layout step (1, but 0.25 / 0.5 at the small codes) */
+export const drawWith = (on, v, g = null) => (on === false ? 1 : drawK(codeOf(v, g)));
+/** what a tab's controls show for a stored pair: the switch (off also for a stored size 0) and the size code (a stored 0 shows
     today's size: the size it gets when it is switched on) */
-export const shownPair = (on, v) => { const s = stepOf(v); return { on: on !== false && s > 0, size: s > 0 ? s : SIZE_DEFAULT }; };
+export const shownPair = (on, v, g = null) => { const s = codeOf(v, g); return { on: on !== false && s > 0, size: s > 0 ? s : SIZE_DEFAULT }; };
 /** the writes that make a group's stored pair ({ on, size } as the world holds them) show `want` ({ on?, size? } of the tab's
-    controls): only what differs. A stored size 0 (the older "none") becomes the shown size with the first write, so the switch alone
-    says on or off from then on. -> { on?: boolean, size?: 1..3 } */
-export function pairWrites(stored, want) {
-  const cur = shownPair(stored?.on, stored?.size), out = {};
+    controls, size a code): only what differs. A stored size 0 (the older "none") becomes the shown size with the first write, so the
+    switch alone says on or off from then on. `g` the group (its slider's codes; none: 1..3 as before). -> { on?: boolean, size?: code } */
+export function pairWrites(stored, want, g = null) {
+  const cur = shownPair(stored?.on, stored?.size, g), out = {};
   const on = want?.on === undefined ? cur.on : !!want.on;
-  const size = want?.size === undefined ? cur.size : Math.min(3, Math.max(1, stepOf(want.size)));
+  const size = want?.size === undefined ? cur.size : g ? (codeOf(want.size, g) || choicesOf(g)[0]) : Math.min(3, Math.max(1, stepOf(want.size)));
   if ( on !== (stored?.on !== false) ) out.on = on;
-  if ( size !== stepOf(stored?.size) ) out.size = size;
+  if ( size !== codeOf(stored?.size, g) ) out.size = size;
   return out;
 }
 
@@ -85,6 +130,9 @@ export function streamOpts(natural, step) {
   if ( s === SIZE_DEFAULT || s === 0 || !(natural > 0) ) return {};
   return { size: natural * STREAM_UNIT * STEP_K[s] };
 }
+/** SIZE025: a stream's options at a small size: `today` = its syllable unit as the engine draws it today (scene units, this seat's own
+    size setting out), `k` the share (0.25 / 0.5); played exact (fit "world"), so no legibility floor holds it up. {} for anything else */
+export const streamSmall = (today, k) => (today > 0 && k > 0 && k < 1 ? { size: today * k, fit: "world" } : {});
 /** an explicit size (a stream's syllable unit, a burning fire's phrase size) at a step (the engine still clamps it) */
 export const sizeAt = (size, step) => { const s = stepOf(step); return s === SIZE_DEFAULT ? size : size * (STEP_K[s] ?? 1); };
 /** the magnitude whose ceiling a bigger ranked word may reach: the engine's loudest (its height ceiling stops growing at 1.5) */

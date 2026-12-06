@@ -25,15 +25,15 @@ export const pairOfReact = (r) => ({ on: r?.on !== false, size: STEP_OF[r?.size]
 /** The reactions' values to write so they say what the map's stored pair shows. `map` = { on, size } as the world holds them,
     `react` = { on, size } as that module holds them. -> { on?: boolean, size?: "small" | "normal" | "large" } (only what differs) */
 export function toReact(map, react) {
-  const m = shownPair(map?.on, map?.size), r = pairOfReact(react), out = {};
+  const m = shownPair(map?.on, map?.size, "tokens"), r = pairOfReact(react), out = {};
   if ( m.on !== r.on ) out.on = m.on;
   if ( m.size !== r.size ) out.size = REACT_SIZE[m.size];
   return out;
 }
 /** The map's values to write so its pair shows what the reactions hold (sfx-size pairWrites). -> { on?: boolean, size?: 1..3 } */
 export function fromReact(react, map) {
-  const r = pairOfReact(react), m = shownPair(map?.on, map?.size);
+  const r = pairOfReact(react), m = shownPair(map?.on, map?.size, "tokens");
   // (a map pair that already SHOWS the same is left alone: a stored size 0 under an "on" switch shows off at today's size)
   if ( r.on === m.on && r.size === m.size ) return {};
-  return pairWrites(map, r);
+  return pairWrites(map, r, "tokens");
 }

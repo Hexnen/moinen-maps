@@ -8,21 +8,29 @@
    once like every other control of these tabs, and every seat letters by it from its next word (a group switched off: the words up
    leave). The same values stand in the table window ("Comic sound effects on the map"), which a player can read. */
 import { extendSection, sectionById } from "../workspace/registry.mjs";
-import { esc, T, optCheck, optRange, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
-import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, GROUP_TAB } from "./sfx-size.mjs";
+import { esc, T, optCheck, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
+import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, GROUP_TAB, choicesOf, posOf, codeAt } from "./sfx-size.mjs";
 import { groupShown, setGroup, reactLinked, mode } from "./sfx.mjs";
-import { open as openTable } from "./sfx-table-ui.mjs";
+import { open as openTable, stepText as pctText } from "./sfx-table-ui.mjs";
 
 /** the panel's place in each tab's dock: after this panel (the thing it letters), or last */
 const AFTER = { destruction: null, weather: "lightning", tokens: "combat" };
 const groupsOf = (tab) => SIZE_GROUPS.filter((g) => GROUP_TAB[g] === tab);
+/** the size slider of a group: its positions 1..n are the group's size codes (sfx-size SIZE_CHOICES: uneven steps, so a plain range over
+    positions with the percent beside it, not a number field) */
+const sizeRow = (g, code) => {
+  const id = `mm-sfx-size-${g}`;
+  return `<div class="mm-ws-opt mm-ws-range mm-sfx-size"><label for="${id}" data-tooltip="${esc(T("Sfx.tab.sizeHint"))}">${esc(T("Sfx.tab.size"))}</label>`
+    + `<span class="mm-sfx-slide"><input type="range" id="${id}" name="size.${g}" min="1" max="${choicesOf(g).length}" step="1" value="${posOf(g, code)}">`
+    + `<output for="${id}">${esc(pctText(code))}</output></span></div>`;
+};
 
 function html(tab) {
   const rows = groupsOf(tab).map((g) => {
     const p = groupShown(g), linked = g === "tokens" && reactLinked();
     return `<div class="mm-sfx-tab-group${p.on ? "" : " is-off"}" data-group="${g}">
       ${optCheck({ name: `on.${g}`, label: T(`Sfx.on.${g}`), checked: p.on, hint: T(`Sfx.on.${g}Hint`) + (linked ? ` ${T("Sfx.tab.linkedHint")}` : "") })}
-      ${optRange({ name: `size.${g}`, label: T("Sfx.tab.size"), value: p.size, min: 1, max: 3, step: 1, hint: T("Sfx.tab.sizeHint") })}
+      ${sizeRow(g, p.size)}
       ${linked ? `<p class="mm-ws-hint">${esc(T("Sfx.tab.linked"))}</p>` : ""}
     </div>`;
   }).join("");
@@ -39,7 +47,10 @@ function sync(host) {
     el.classList.toggle("is-off", !p.on);
     const c = el.querySelector(`[name="on.${g}"]`), r = el.querySelector(`[name="size.${g}"]`);
     if ( c ) writeControl(c, p.on);
-    if ( r ) { if ( !r.contains(document.activeElement) ) writeControl(r, p.size); r.disabled = !p.on; }
+    if ( r ) {
+      if ( !r.contains(document.activeElement) ) { writeControl(r, posOf(g, p.size)); const o = r.parentElement?.querySelector("output"); if ( o ) o.textContent = pctText(p.size); }
+      r.disabled = !p.on;
+    }
   }
   const off = host.querySelector(".mm-sfx-tab-off"); if ( off ) off.hidden = mode() !== "off";
 }
@@ -53,13 +64,20 @@ function mount(host, tab) {
     const [what, g] = String(c.name).split(".");
     if ( !SIZE_GROUPS.includes(g) ) return;
     if ( what === "on" ) setGroup(g, { on: c.checked });
-    else if ( what === "size" ) setGroup(g, { size: Number(c.value) });
+    else if ( what === "size" ) setGroup(g, { size: codeAt(g, c.value) });
+  };
+  // (the percent beside the slider follows it while it is dragged)
+  const onInput = (ev) => {
+    const c = ev.target; if ( c?.type !== "range" || !host.contains(c) ) return;
+    const g = String(c.name).split(".")[1], o = c.parentElement?.querySelector("output");
+    if ( SIZE_GROUPS.includes(g) && o ) o.textContent = pctText(codeAt(g, c.value));
   };
   const onClick = (ev) => { if ( ev.target.closest?.('[data-act="sfx-table"]') ) openTable(); };
   host.addEventListener("change", onChange);
+  host.addEventListener("input", onInput);
   host.addEventListener("click", onClick);
   const off = onWorldSetting([...SIZE_GROUPS.flatMap((g) => [SIZE_SETTING[g], ON_SETTING[g]]), "sfxLetters"], () => sync(host));
-  return () => { host.removeEventListener("change", onChange); host.removeEventListener("click", onClick); off(); };
+  return () => { host.removeEventListener("change", onChange); host.removeEventListener("input", onInput); host.removeEventListener("click", onClick); off(); };
 }
 
 for ( const tab of ["destruction", "weather", "tokens"] ) {

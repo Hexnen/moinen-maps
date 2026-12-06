@@ -824,6 +824,10 @@ body.mm-aiming-preset.mm-picking-src #board { cursor: cell; }
 .mm-ws .mm-ws-form .mm-sfx-tab-off { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; margin-top: 0.4rem; color: inherit; }
 .mm-ws .mm-ws-form .mm-sfx-tab-off > span { flex: 1 1 9rem; min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .mm-ws .mm-sfx-tab .mm-ws-range { transition: none; } }
+/* SIZE025: the group size slider - its positions are the sizes 25 %..140 % (uneven steps), the percent beside it */
+.mm-ws .mm-sfx-tab .mm-sfx-slide { display: inline-flex; align-items: center; gap: 0.45rem; }
+.mm-ws .mm-sfx-tab .mm-sfx-slide input[type="range"] { width: 8rem; margin: 0; }
+.mm-ws .mm-sfx-tab .mm-sfx-slide output { min-width: 2.8rem; text-align: right; font-variant-numeric: tabular-nums; }
 /* folding groups (also the zones panel's) */
 .mm-ws :is(.mm-ws-group, .mm-z-fold) > summary { display: flex; align-items: center; gap: 0.45rem; list-style: none; }
 .mm-ws :is(.mm-ws-group, .mm-z-fold) > summary::-webkit-details-marker { display: none; }

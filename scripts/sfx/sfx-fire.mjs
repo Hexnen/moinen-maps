@@ -9,8 +9,9 @@ import * as SEAT from "./sfx-seat.mjs";
 import * as BURN from "./sfx-burn.mjs";
 import * as DIR from "./sfx-direct.mjs";
 import { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, alive, burnLog, burns, capSeatLog, fireStage, gen, grid, known, ledger, seatLog, spoken, stats, toPerf } from "./sfx.mjs";
-import { grpOf, lang, layerOpts, mode, stepFor } from "./sfx-settings.mjs";
+import { drawFor, grpOf, lang, layerOpts, mode, stepFor } from "./sfx-settings.mjs";
 import { mapView, pinBoxes, sharedPins, sharedTokens, tokenBoxes, uiBoxes } from "./sfx-ui.mjs";
+import { letrGround } from "../letters-ride.mjs";
 
 /*
  * Split from sfx.mjs (cleanup C7, MM-24): the fire's lettering: MAPBURN3's one stage of every fire word and the burning fire's lines
@@ -195,7 +196,8 @@ function burnRooms(want) {
       // (MAPBURN2: a line is one word: EFFWORDS its block is a line's own - sfx-burn lineBox, its measured ink -, not a run's; `k` = `ks`
       // the size of the fire's biggest word here)
       const motion = L?.motionMode?.() === "stepped" ? "stepped" : "smooth", box = BURN.lineBox;
-      const k0 = burnSize(p, w.live) * sc, ks = seatK(k0) * ts, k = ks;
+      // (SIZE025: at a small fire size - 0.25 / 0.5 - the line is today's line on this seat drawn that share, no floor under it: `kd`)
+      const kd = drawFor("fire"), k0 = burnSize(p, w.live) * sc, ks = seatK(k0) * ts * kd, k = ks;
       // (EFFWORDS: and a seat moves it at most LINE_SHIFT of its size from its rim - before 45 % of the view: live a fire at the map's top
       // edge lettered ~9 squares below itself, one by a panel 4 squares off; no clean place that near: smaller, else not lettered here)
       const maxShift = Math.min(viewShift, BURN.LINE_SHIFT * ks);
@@ -205,7 +207,7 @@ function burnRooms(want) {
       rimAt(p, ks);
       // (smaller on this seat where the table's size has no clean room - down to the legibility floor of its window, never under it -,
       // laid out from the lower steps up so a higher step never letters a run smaller: sfx-seat burnRoom; question MAPRIDE-3)
-      const kMin = Math.min(k, w.live ? BURN.minSize({ zoom: z, capK: capK(), floorPx: SZ.floorPx(vh, 1, L.sizeModel) }) * ts : SZ.floorPx(vh, 1, L.sizeModel) / z), below = [1, 2, 3].filter((s) => s < st).map((s) => seatK(burnSize(p, w.live, s) * sc) * ts);
+      const kMin = Math.min(k, (w.live ? BURN.minSize({ zoom: z, capK: capK(), floorPx: SZ.floorPx(vh, 1, L.sizeModel) }) * ts : SZ.floorPx(vh, 1, L.sizeModel) / z) * kd), below = [1, 2, 3].filter((s) => s < st).map((s) => seatK(burnSize(p, w.live, s) * sc) * ts * kd);
       // (a spot off this screen stays where it is: its words are not pulled into view, and it takes no room here)
       // (MAPBURN3: a spot with no rim within reach - deep inside a fire bigger than a view - is not lettered, on any seat)
       const deep = w.idx.filter((i) => p.at(i, now).deep);
@@ -346,8 +348,9 @@ function letterLine(line, now) {
     if ( now >= line.t0 + ph.ms * BURN.LINE.join ) return note({ out: "late", text: ph.text });
     // (this seat's size for the fire's words: the table's, or smaller where its room was short - burnRooms; a word's own size is its
     // rung's share of it, floored at this window's legibility floor - far out the ladder flattens, the words and instants stay the table's)
-    const f = o?.f ?? 1, size = burnSize(p, true) * f, k = size * (L?.prefs?.scale ?? 1);
-    const fl = BURN.floorScale(k, { zoom: canvas.stage?.scale?.x || 1, capK: capK(), floorPx: SZ.floorPx(globalThis.innerHeight || 900, 1, L.sizeModel) });
+    // (SIZE025: `f` holds a small size's share `kd` - burnRooms -; the rungs' floor is today's, then the share draws under it)
+    const kd = drawFor("fire"), f = o?.f ?? kd, size = burnSize(p, true) * f, k = size * (L?.prefs?.scale ?? 1);
+    const fl = BURN.floorScale(k / kd, { zoom: canvas.stage?.scale?.x || 1, capK: capK(), floorPx: SZ.floorPx(globalThis.innerHeight || 900, 1, L.sizeModel) });
     ph.scale = Math.max(ph.scale, Math.min(fl, BURN.fitScale(ph.text.length, ph.top)));
     // (its place: the fire's rim - burnRooms -, moved off this seat's panels, pins, tokens and the words up)
     const q = p.at(i, now), at = o ? { x: q.x + o.dx, y: q.y + o.dy } : q;
@@ -356,6 +359,7 @@ function letterLine(line, now) {
     const call = BURN.lineCall(ph, { kind, seed: `${seed}|${i}|${no}`, size, at, startAt: toPerf(line.t0), reduced: red,
       glow: BURN.glowFor(layerOpts().layer, "auto"), extra: { lang: lang(), ...layerOpts() } });
     const h = L.play(call.text, call.opts);
+    letrGround(h, q.x, q.y);   // (a depth parallax: the line stands at its rim spot of the fire - letters-ride.mjs)
     if ( h ) {
       b.subs.push(h);
       // (MAPBURN3: its whole life inside its own slot - sent off LINE.exit before the slot ends -, and known to the stage while it is up)

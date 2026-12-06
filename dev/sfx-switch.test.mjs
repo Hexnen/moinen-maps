@@ -258,11 +258,13 @@ await group("TABS", async () => {
   ok(/import "\.\.\/sfx\/sfx-tabs\.mjs";/.test(sections) && sections.indexOf("sfx-tabs.mjs") > sections.indexOf("./tokens.mjs") && sections.indexOf("sfx-tabs.mjs") > sections.indexOf("../destruction/section.mjs") && sections.indexOf("sfx-tabs.mjs") > sections.indexOf("../weather/section.mjs"),
     "the panels are added after the three sections exist");
   ok(/for \( const tab of \["destruction", "weather", "tokens"\] \)/.test(tabs) && /extendSection\(tab, \{ panels: \[\{ id: "lettering", title: "MOINENMAPS\.Sfx\.tab\.title"/.test(tabs), "one panel in each of the three tabs");
-  ok(/if \( what === "on" \) setGroup\(g, \{ on: c\.checked \}\);\n\s*else if \( what === "size" \) setGroup\(g, \{ size: Number\(c\.value\) \}\);/.test(tabs), "a control writes at once, through the one write path (a GM only)");
+  // (SIZE025: the slider's positions are the group's size codes - codeAt; dev/sfx-size025.test.mjs)
+  ok(/if \( what === "on" \) setGroup\(g, \{ on: c\.checked \}\);\n\s*else if \( what === "size" \) setGroup\(g, \{ size: codeAt\(g, c\.value\) \}\);/.test(tabs), "a control writes at once, through the one write path (a GM only)");
   ok(/onWorldSetting\(\[\.\.\.SIZE_GROUPS\.flatMap\(\(g\) => \[SIZE_SETTING\[g\], ON_SETTING\[g\]\]\), "sfxLetters"\], \(\) => sync\(host\)\)/.test(tabs), "the panel follows the world (another GM, the table window, a macro, a reset)");
-  ok(/min: 1, max: 3, step: 1/.test(tabs) && /r\.disabled = !p\.on/.test(tabs), "the slider is 1..3 and rests while its group is off");
+  // (SIZE025: positions 1..n over the group's sizes - 25 % .. 140 %, Tokens 70 % .. 140 %)
+  ok(/min="1" max="\$\{choicesOf\(g\)\.length\}" step="1"/.test(tabs) && /r\.disabled = !p\.on/.test(tabs), "the slider runs over its group's sizes and rests while its group is off");
   ok(/scope: "world", config: false,\s*restricted: true, type: Boolean, default: true, onChange: live\(\(\) => sizeChanged\(g\)\) \}\);/.test(sfx) && !/sfxOn\w*", \{[^}]*scope: "client"/.test(sfx), "the switches are world settings of the GM's, live; no client setting");
-  ok(/name="\$\{ON_OF\(k\)\}"/.test(ui) && /min="1" max="3"/.test(ui), "the table window's size rows hold the same switch and slider");
+  ok(/name="\$\{ON_OF\(k\)\}"/.test(ui) && /min="1" max="\$\{sizeChoices\(SIZE_OF\[k\]\)\.length\}"/.test(ui), "the table window's size rows hold the same switch and slider");
   const lang = (l) => JSON.parse(fs.readFileSync(path.join(root, "lang", `${l}.json`), "utf8"));
   const keys = [...SZ.SIZE_GROUPS.flatMap((g) => [`on.${g}`, `on.${g}Hint`, `size.${g}`, `size.${g}Hint`, `table.short.${SZ.SIZE_SETTING[g]}`]), "tab.title", "tab.size", "tab.sizeHint", "tab.linked", "tab.linkedHint", "tab.allOff", "table.on"];
   const en = lang("en"), pl = lang("pl");

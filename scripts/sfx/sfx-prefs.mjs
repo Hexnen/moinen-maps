@@ -12,7 +12,7 @@
    MIGRATION once per world, by the first GM seat after the update (marker sfxTableMigrated): a value the world does not hold yet is taken
    from that GM's own old client value (localStorage "moinen-maps.<key>"); the old world switch "for everyone" off wins (lettering off);
    a GM's own word set (not "game language") becomes the table's. Players' old values are not taken (each is told once if his differed). */
-import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, SIZE_DEFAULT, stepOf, stepWith, shownPair } from "./sfx-size.mjs";
+import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, SIZE_DEFAULT, stepOf, stepWith, drawWith, shownPair, codeOf } from "./sfx-size.mjs";
 
 /** The engine's world layers (LETR contract v3), bottom to top. */
 export const LAYER_IDS = ["ground", "tokens", "weather", "overlay", "top"];
@@ -33,8 +33,8 @@ export const defaultsFor = (guiLang) => Object.fromEntries(Object.keys(TABLE).ma
 /** What a window shows and edits of the stored values: each made legal, the word set as every seat letters it (wordsOf). */
 export const shownOf = (get) => {
   const o = Object.fromEntries(Object.keys(TABLE).map((k) => [k, k === "sfxWordsWorld" ? wordsOf(get(k)) : clean(k, get(k))]));
-  // (MAPSWITCH: a group's switch and its slider 1..3 as the tabs show them - a stored size 0 reads as switched off)
-  for ( const g of SIZE_GROUPS ) { const p = shownPair(o[ON_SETTING[g]], o[SIZE_SETTING[g]]); o[ON_SETTING[g]] = p.on; o[SIZE_SETTING[g]] = p.size; }
+  // (MAPSWITCH: a group's switch and its size code as the tabs show them - a stored size 0 reads as switched off)
+  for ( const g of SIZE_GROUPS ) { const p = shownPair(o[ON_SETTING[g]], o[SIZE_SETTING[g]], g); o[ON_SETTING[g]] = p.on; o[SIZE_SETTING[g]] = p.size; }
   return o;
 };
 /** The keys whose edited value differs from what the table holds (the window's "unsaved" list; both as shownOf gives them). */
@@ -52,7 +52,8 @@ export const TABLE = {
   sfxLetters: { def: "all", choices: LETTERS },
   sfxWordsWorld: { def: "auto", choices: WORDS },
   sfxLayer: { def: "overlay", choices: LAYER_IDS },
-  ...Object.fromEntries(SIZE_GROUPS.map((g) => [SIZE_SETTING[g], { def: SIZE_DEFAULT, range: [0, 3] }])),
+  // (SIZE025: a size is a code of its group's slider - sfx-size codeOf: 0, 0.25, 0.5, 1, 2, 3; the Tokens group 0..3)
+  ...Object.fromEntries(SIZE_GROUPS.map((g) => [SIZE_SETTING[g], { def: SIZE_DEFAULT, range: [0, 3], group: g }])),
   ...Object.fromEntries(SIZE_GROUPS.map((g) => [ON_SETTING[g], { def: true, bool: true }]))
 };
 export const TABLE_KEYS = Object.keys(TABLE);
@@ -64,7 +65,7 @@ export const NOTICE_LS = "moinen-maps.sfxTableNotice";
 /** a value made legal for its key (anything else: the default) */
 export function clean(key, v) {
   const d = TABLE[key]; if ( !d ) return v;
-  if ( d.range ) return stepOf(v ?? d.def);
+  if ( d.range ) return d.group ? codeOf(v ?? d.def, d.group) : stepOf(v ?? d.def);
   if ( d.bool ) return v !== false && v !== "false" && v !== 0;
   return d.choices.includes(v) ? v : d.def;
 }
@@ -79,8 +80,10 @@ export function tableOf(get) {
     lang: wordsOf(get("sfxWordsWorld")),
     layer: v("sfxLayer"),
     // (MAPSWITCH: the step a group letters at - 0 while its switch is off; `on` = the switch as the tabs show it)
-    steps: Object.fromEntries(SIZE_GROUPS.map((g) => [g, stepWith(v(ON_SETTING[g]), v(SIZE_SETTING[g]))])),
-    on: Object.fromEntries(SIZE_GROUPS.map((g) => [g, shownPair(v(ON_SETTING[g]), v(SIZE_SETTING[g])).on]))
+    steps: Object.fromEntries(SIZE_GROUPS.map((g) => [g, stepWith(v(ON_SETTING[g]), v(SIZE_SETTING[g]), g)])),
+    // (SIZE025: the draw factor on top of the step: 0.25 / 0.5 at the small sizes, else 1)
+    draw: Object.fromEntries(SIZE_GROUPS.map((g) => [g, drawWith(v(ON_SETTING[g]), v(SIZE_SETTING[g]), g)])),
+    on: Object.fromEntries(SIZE_GROUPS.map((g) => [g, shownPair(v(ON_SETTING[g]), v(SIZE_SETTING[g]), g).on]))
   };
 }
 

@@ -55,9 +55,10 @@ import * as RX from "./sfx-react.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { buildTimeline } from "../tokens/carry-core.mjs";
 import { hitsOf } from "../tokens/plough-core.mjs";
-import { bridge, engineMenu, letrTable, servingModule, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
+import { bridge, engineMenu, letrTable, servingModule, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, drawFor, tableNow } from "./sfx-settings.mjs";
 import { FIRE_EVENT, clearBurnOrder, clearLinesUp, fireTypeOf, offFlames, pageFireWords, rimEvent, rimMemo, scheduleBurn, shapeMemo, stageAsk, stageSkip, stopAt, stopBurn } from "./sfx-fire.mjs";
 import { clearUi, mapView, pinBoxes, pinRects, sharedPins, sharedTokens, uiBoxes, uiCache, view } from "./sfx-ui.mjs";
+import { letrGround } from "../letters-ride.mjs";
 
 const MAX_AHEAD = 120000;      // events further ahead than this (a preset timed minutes ahead) are not scheduled
 const CLOCK_OK = 30, CLOCK_WAIT = 20000;  // ms: a seat's shared clock error a run joins on; how long after load a run waits for it
@@ -782,9 +783,11 @@ function playScreen(spec, fixed = null) {
     const f = SEAT.seatLayout([item], { view: { x0: 0, y0: 0, x1: W, y1: H }, panels: uiCache.rects ?? [], up: screenUp.filter((q) => q.life[0] < life[1]).map((q) => ({ box: q.box, life: q.life })), pins: pinRects(), zoom: 1 }).get("s");
     const at = SEAT.layoutAt({ x: ref.x + off.x, y: ref.y + off.y }, f);
     const oo = { ...o, at, size: f.cap / ((plan?.sizeK ?? 1) * sc), startAt: spec.t, reduced: reducedMotion() };
+    // (SIZE025: a small size of its group - 0.25 / 0.5 -: laid out as today's size, drawn that share of it about the box's centre)
+    const s = T.drawSmall(oo, f.box, drawFor(grp), null);
     try {
       const h = L.play(spec.text, oo);
-      if ( h ) { keepStorm(spec, h); stats.words++; stats.unlocated = (stats.unlocated ?? 0) + 1; screenUp.push({ box: f.box, life }); logCall(spec, { o: oo, fit: { ...f, k: oo.size / o.size }, box: f.box, table: { size: o.size, at: { x: ref.x, y: ref.y } }, space: "screen" }); }
+      if ( h ) { keepStorm(spec, h); stats.words++; stats.unlocated = (stats.unlocated ?? 0) + 1; screenUp.push({ box: s.box, life }); logCall(spec, { o: oo, fit: { ...f, cap: f.cap * s.k, k: oo.size / o.size }, box: s.box, table: { size: o.size, at: { x: ref.x, y: ref.y } }, space: "screen" }); }
     } catch ( err ) { console.warn(`${MODULE_ID} | sfx: a word did not play`, err); }
   };
   const wait = spec.t - performance.now();
@@ -954,7 +957,7 @@ function seatCall(w) {
   const vw = mapView(), zoom = canvas.stage?.scale?.x || 1, sc = L.prefs?.scale ?? 1;
   w.group ??= { words: [w] };
   const lay = groupLayout(w.group, vw, zoom, sc), f = lay?.get(w.key ?? `${w.seed}|${w.role}`);
-  if ( !f ) return { o: { ...o, startAt: w.t, reduced: reducedMotion() }, fit: { rule: "ok", rules: [], k: 1 }, box: w.box, table: { size: o.size, at } };
+  if ( !f ) { const o1 = { ...o, startAt: w.t, reduced: reducedMotion() }, s1 = T.drawSmall(o1, w.box, drawFor(grpOf(w)), w.subject ?? null); return { o: o1, fit: { rule: "ok", rules: [], k: s1.k }, box: s1.box, table: { size: o.size, at } }; }
   if ( f.rule === "off" || f.rule === "noroom" ) return { o: null, fit: f, box: f.box };
   const sh = (q) => SEAT.layoutAt(q, f);
   const oo = { ...o, at: sh(at), startAt: w.t, reduced: reducedMotion() };
@@ -976,18 +979,21 @@ function seatCall(w) {
   oo.pushable = false;
   // (reduced motion on this seat: a drifting or travelling word stands where the table's starts - as before, now as this seat's need)
   if ( oo.reduced && oo.path ) delete oo.path;
+  // (SIZE025: a small size of its group - 0.25 / 0.5 -: laid out above exactly as at today's size, drawn that share of what this seat's
+  // layout gave it, shrunk toward its subject inside the box it found clean; a rider keeps its way)
+  const s = T.drawSmall(oo, f.box, drawFor(grpOf(w)), w.subject ?? null), cap = f.cap * s.k;
   // MAPDIRECT: a word with a way is KNOCKED along it after its contact (sfx-direct): a moving place on the word's own start clock - the
   // table's instant, in cap heights as this seat draws it, so every seat shows one pose at one instant; this seat only shortens it where
   // its view, its panels, the pins, the words up or the thing it letters are in the way. Reduced motion: none.
   let knock = null;
-  if ( T.knocked(w) && !oo.reduced && !oo.path && f.box && f.cap > 0 && Number.isFinite(oo.at?.x) ) {
+  if ( T.knocked(w) && !oo.reduced && !oo.path && s.box && cap > 0 && Number.isFinite(oo.at?.x) ) {
     const K = T.knockOf(w), ui = uiBoxes();
     // (the tokens are no block: a word in a fight stands among them - the seat layout weighs them - and half a cap of slide covers no
     // more of one than a neighbouring place would; live 2026-11-16: with them a blast's word had no room on either seat)
     const edge = [...ui, ...sharedPins(vw), ...pinBoxes(vw)];
     const blocks = [...edge, ...[...alive].filter((r) => r.box).map((r) => r.box)];
-    const fit = DIR.knockFit(f.box, f.cap, w.way, K, { view: vw, blocks, edge, wall: w.subject ?? null });
-    const base = oo.at, cap = f.cap;
+    const fit = DIR.knockFit(s.box, cap, w.way, K, { view: vw, blocks, edge, wall: w.subject ?? null });
+    const base = oo.at;
     knock = { K, fit, way: w.way, h: null };
     const at = () => {
       const h = knock.h, c = h && Number.isFinite(h.contactAt) ? h.contactAt - w.t : KNOCK_CONTACT;
@@ -999,7 +1005,7 @@ function seatCall(w) {
     at.x = base.x; at.y = base.y;
     oo.at = at;
   }
-  return { o: oo, knock, fit: { ...f, k: oo.size && o.size ? oo.size / o.size : 1 }, box: f.box, table: { size: o.size, at } };
+  return { o: oo, knock, fit: { ...f, cap, k: oo.size && o.size ? oo.size / o.size : 1 }, box: s.box, table: { size: o.size, at } };
 }
 /** this seat's window for the size model (the engine's own: the usable width leaves an open sidebar out) */
 function seatView(zoom, sc) {
@@ -1066,7 +1072,7 @@ function play(w) {
         call = seatCall(w); if ( !call.o ) { seatSkip(w, call.fit?.rule === "noroom" ? "noroom" : "off"); return; }
         // (MAPBURN3: a fire event word this seat had to move stands on the flames now: left out here)
         if ( fireTypeOf(w) && call.o.at && Math.hypot(call.o.at.x - w.x, call.o.at.y - w.y) > 1 && !offFlames(w, call.o.at) ) { seatSkip(w, "flames", { at: { x: Math.round(w.x), y: Math.round(w.y) }, seatAt: { x: Math.round(call.o.at.x), y: Math.round(call.o.at.y) } }); return; }
-        h = L.play(w.text, call.o);
+        h = letrGround(L.play(w.text, call.o), w.x, w.y);   // (a depth parallax: the word stands at the effect it letters - letters-ride.mjs)
       }
     } catch ( err ) { console.warn(`${MODULE_ID} | sfx: a word did not play`, err); return; }
     if ( !h ) return;
@@ -1209,8 +1215,14 @@ function playStream(w) {
 /** SFXSIZE: a stream's options at its group's size step ({} at today's size): the engine's stream takes no `scale`, so its syllable
     unit is passed stepped (sfx-size.mjs streamOpts) */
 function streamStep(grp, base) {
-  const st = stepFor(grp);
-  if ( st === SZ.SIZE_DEFAULT || st === 0 || !L?.sizeOf ) return {};
+  const st = stepFor(grp), kd = drawFor(grp);
+  if ( st === 0 || !L?.sizeOf ) return {};
+  // (SIZE025: a small size - 0.25 / 0.5 -: that share of today's syllable as the engine draws it here, played exact (fit "world": no
+  // legibility floor under the share - sfx-size streamSmall); the engine's size already holds this seat's own size setting: taken out once)
+  if ( kd < 1 ) {
+    try { const unit = L.streamUnit?.(base)?.unit, z = unit > 0 ? L.sizeOf("A", { ...base, size: unit, fit: "legible" }) : null; return SZ.streamSmall((z?.size ?? 0) / (L.prefs?.scale || 1), kd); } catch { return {}; }
+  }
+  if ( st === SZ.SIZE_DEFAULT ) return {};
   try { return SZ.streamOpts(L.sizeOf("A", { ...base, fit: "world" })?.natural, st); } catch { return {}; }
 }
 
@@ -1286,7 +1298,7 @@ function sizeChanged(g) {
 
 export const sfxApi = {
   /** How it stands: events seen, clusters, words played / dropped / late / stale, planning ms, interface ms, burning sounds, words alive. */
-  status: () => ({ mode: mode(), lang: lang(), layer: layerOpts().layer, sizes: Object.fromEntries(SZ.SIZE_GROUPS.map((g) => [g, stepFor(g)])), engine: L?.version ?? null, alive: alive.size, waiting: sched.size, gated: gated.size, pages: pages.size, ...stats }),
+  status: () => ({ mode: mode(), lang: lang(), layer: layerOpts().layer, sizes: Object.fromEntries(SZ.SIZE_GROUPS.map((g) => [g, stepFor(g)])), draw: Object.fromEntries(SZ.SIZE_GROUPS.map((g) => [g, drawFor(g)])), engine: L?.version ?? null, alive: alive.size, waiting: sched.size, gated: gated.size, pages: pages.size, ...stats }),
   /** The pages of the scene's preset firings (EFFECTS1): their words (role, kind, moment, rank) and what they keep silent. */
   pages: () => [...pages.values()].map((p) => ({ fid: p.rec.id, preset: p.rec.preset, main: p.pg.main, ground: p.ground, words: p.pg.words.map((w) => ({ key: w.key, role: w.role, kind: w.kind, t: w.t, rank: w.rank })),
     owned: { d: p.pg.owned.d.size, f: p.pg.owned.f.size, catch: p.pg.owned.catch.size, out: p.pg.owned.out.size } })),

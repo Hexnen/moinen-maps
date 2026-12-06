@@ -185,7 +185,7 @@ group("PLACEMENT", () => {
 // ZERO and LIVE (wiring in sfx.mjs): a group at 0 letters nothing and schedules nothing; every size is a WORLD setting of the GM's (the
 // window's slider 0..3, default 2), applied live (onChange) on every seat; the step reaches every way a word is drawn
 group("WIRING", () => {
-  ok(/for \( const g of SZ\.SIZE_GROUPS \) game\.settings\.register\(MODULE_ID, SZ\.SIZE_SETTING\[g\], \{[\s\S]{0,120}?scope: "world", config: false,\s*restricted: true, type: Number, default: SZ\.SIZE_DEFAULT, range: \{ min: 0, max: 3, step: 1 \}, onChange: live\(\(\) => sizeChanged\(g\)\) \}\);/.test(sfx),
+  ok(/for \( const g of SZ\.SIZE_GROUPS \) game\.settings\.register\(MODULE_ID, SZ\.SIZE_SETTING\[g\], \{[\s\S]{0,120}?scope: "world", config: false,\s*restricted: true, type: Number, default: SZ\.SIZE_DEFAULT, range: \{ min: 0, max: 3, step: 0\.25 \}, onChange: live\(\(\) => sizeChanged\(g\)\) \}\);/.test(sfx),
     "three world settings, the GM's, slider 0..3, default 2, live (GMALLMAPS: config false - shown in the table window, sfx-table-ui.mjs)");
   ok(!/scope: "client"[^\n]*sfxSize/.test(sfx) && !/sfxSize\w*", \{[^}]*scope: "client"/.test(sfx), "no client setting for the sizes");
   ok(/if \( stepFor\(SZ\.groupOfVoice\(e\.voice\)\) === 0 \) return;/.test(sfx), "an event of a group at 0 is not even scheduled");
@@ -222,7 +222,7 @@ group("WIRING", () => {
   for ( const f of ["sfx/sfx-core.mjs", "sfx/sfx-page.mjs", "sfx/sfx-events.mjs"] ) ok(!/sfxSize|sfx-size|STEP_K/.test(src(f)), `${f} plans the same page at every step`);
   const lang = (l) => JSON.parse(fs.readFileSync(new URL(`../lang/${l}.json`, import.meta.url), "utf8"));
   for ( const l of ["en", "pl"] ) { const J = lang(l);
-    for ( const k of [...SZ.SIZE_GROUPS.flatMap((g) => [`size.${g}`, `size.${g}Hint`]), "size.step0", "size.step1", "size.step2", "size.step3", "size.gmOnly"] ) ok(typeof J[`MOINENMAPS.Sfx.${k}`] === "string" && J[`MOINENMAPS.Sfx.${k}`].length > 2, `${l} ${k}`); }
+    for ( const k of [...SZ.SIZE_GROUPS.flatMap((g) => [`size.${g}`, `size.${g}Hint`]), "size.step0", "size.pct", "size.gmOnly"] ) ok(typeof J[`MOINENMAPS.Sfx.${k}`] === "string" && J[`MOINENMAPS.Sfx.${k}`].length > 2, `${l} ${k}`); }
 });
 
 if ( failed.length ) { console.error(failed.join("\n")); console.error(`sfx-size: ${failed.length} group(s) failed, ${n} checks passed`); process.exit(1); }

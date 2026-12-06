@@ -174,6 +174,18 @@ export function screenCaps(sizeFor, model, o, plan, { rank = null, shrink = 1, s
     return { ...capLadder(px2, step, SZ.floorPx(vh, sk, model), (px) => px * sc), px2, sk, sc };
   } catch { return null; }
 }
+/** SIZE025: a word of a group at a small size (draw factor `k` < 1: 0.25 / 0.5 x today's) drawn that share of the size its layout gave
+    it (play options `oo`, changed in place): its size (or, without one, its scale) times `k`, its box shrunk toward its subject `sub`
+    (sfx-seat shrinkOnSide: the same side, inside the box the layout found clean; no subject: about the box's centre) and its place moved
+    with the box; a word on a way (`path`) keeps the way. No floor under `k`: 0.25 draws half of what 0.5 draws. -> { k, box } */
+export function drawSmall(oo, box, k, sub) {
+  if ( !(k > 0 && k < 1) ) return { k: 1, box };
+  if ( Number.isFinite(oo.size) ) oo.size *= k; else oo.scale = (Number.isFinite(oo.scale) ? oo.scale : 1) * k;
+  if ( !box ) return { k, box };
+  const nb = SEAT.shrinkOnSide(box, k, oo.path ? null : sub), mx = (box.x0 + box.x1) / 2, my = (box.y0 + box.y1) / 2;
+  if ( !oo.path && Number.isFinite(oo.at?.x) && Number.isFinite(oo.at?.y) ) oo.at = { x: (nb.x0 + nb.x1) / 2 + (oo.at.x - mx) * k, y: (nb.y0 + nb.y1) / 2 + (oo.at.y - my) * k };
+  return { k, box: nb };
+}
 /** MAPSFXSEAT2: the items of the seat layout (sfx-seat seatLayout) for the table words of one page / moment on THIS seat: each word's
     table box and cap, its subject, its sizes on this seat (seatCaps), its life on the table, whether it rides its way */
 export function seatItems(ws, d, seat) {
