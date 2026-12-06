@@ -11,7 +11,7 @@ import { makeSustain, AMBIENT_MAX } from "./sustain.mjs";
 import { createVocab } from "./words.mjs";
 import { MOTION_MODES, DEFAULT_MOTION, playOpts, trackPose, trackReach, holdEnergy, gridQ, gridAge, gridCeil, exitReach, trackSpan, LIFE_REACH } from "./motion.mjs";
 
-export const VERSION = "1.9.39";   // what each version changed: CHANGELOG.md (this folder)
+export const VERSION = "1.9.40";   // what each version changed: CHANGELOG.md (this folder)
 /* Where a word is drawn. World layers live in the canvas (scene coordinates); screen layers are HTML over the page.
    primary = the scene's own sorted group (lit and darkened by the scene's lighting like tokens are); sortLayer: Foundry's tiles 500,
    drawings 600, tokens 700, core weather 1000; moinen-maps: water 240, roads 245, destruction 247-248, districts 250, fire ground 256,
@@ -370,7 +370,11 @@ export function createEngine(base) {
       alive: world ? (v ? v.alive : h.worldAlive ?? 0) : 0, pixel: h.pixel ? artPx(h) : 0,
       /* ENGREG (1.9.11): the caller's share of the ceiling, by its own name `ceil`. The older name `ceilK` never reached the model
          (callers pass it today and their pictures must not change), so it stays unread here */
-      ceilK: h.opts.ceil
+      ceilK: h.opts.ceil,
+      /* ZOOMFOLLOW (1.9.40): the table's switch (tools: opts._zf) - a map word keeps one size in the scene (size.mjs followSize); a caller
+         opts out per call with zoomFollow: false. base = the zoom the call was sized at (taken once), live = the zoom it is drawn at now
+         (a playing word: this seat's canvas; sizeOf / measure: the asked view's zoom) */
+      follow: world && h.opts._zf && h.opts.zoomFollow !== false ? { base: (h.zoom0 ??= zoomOf(h.opts)), live: h.cache ? (globalThis.canvas?.stage?.scale?.x || 1) : zoomOf(h.opts) } : null
     };
   }
   /* sizes follow zoom and viewport live (pixel words keep the size they started with: whole art pixels) */

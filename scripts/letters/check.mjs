@@ -298,5 +298,14 @@ await (await import("./impact/check-impact.mjs")).run(ok);
   ok(r.status === 0, `pink engine: ${(r.stdout ?? "").trim().split("\n").at(-1)} ${r.stderr ? r.stderr.slice(0, 300) : ""}`);
 }
 
+/* 17. ZOOMFOLLOW: the table's switch - words on the map keep one size in the scene (small from far away, bigger zoomed in, between a
+   readable floor and a cap), screen / exact / pixel words untouched, off = as before (pure part here; the engine part in its own
+   process: words zoomed mid-play, sizeOf = play, the per-call opt-out; `--engine <older letters>` shows the follow checks failing) */
+{
+  const Z = await import("./check-zoom.mjs");
+  await Z.run(ok);
+  await Z.runEngine(ok);
+}
+
 console.log(`letters: ${n} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

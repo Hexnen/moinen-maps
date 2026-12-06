@@ -35,7 +35,9 @@ export async function run(ok, ctx = {}) {
   {
     /* the preferences of 1.9.14 (its client settings, plus movement and face), frozen here since ENGDROP removed their description */
     const legacy = ["enabled", "scale", "motion", "flashes", "photosafe", "impact", "palette", "announce", "limitScreen", "limitWorld", "movement", "face"];
-    ok(legacy.filter((k) => k !== "photosafe").every((k) => P.TABLE_KEYS.includes(k)) && P.TABLE_KEYS.length === legacy.length - 1, `table: every preference of 1.9.14 is a table key (${P.TABLE_KEYS.join(", ")})`);
+    /* keys born later, each a table key from the start (never a client setting): ZOOMFOLLOW 1.9.40 zoomFollow */
+    const added = ["zoomFollow"];
+    ok(legacy.filter((k) => k !== "photosafe").every((k) => P.TABLE_KEYS.includes(k)) && added.every((k) => P.TABLE_KEYS.includes(k)) && P.TABLE_KEYS.length === legacy.length - 1 + added.length, `table: every preference of 1.9.14 and every later one is a table key (${P.TABLE_KEYS.join(", ")})`);
     ok(["SETTINGS", "WORLD_KEYS", "scopeOf", "DEFAULTS", "clean", "cleanAll"].every((n) => !(n in P)), "table: the legacy description of the old client settings is gone (ENGDROP)");
     ok(!("photosafe" in P.TABLE), "table: the photosensitivity guard is no setting at all");
     const tsrc = fs.readFileSync(new URL("tools.mjs", HERE), "utf8"), isrc = fs.readFileSync(new URL("impact/index.mjs", HERE), "utf8");

@@ -577,6 +577,21 @@ pass `ceil`"), and `L.measure` lists it: `m.unread = ["ceilK"]`. A stream still 
 (`ceilK: o.ceilK ?? 0.55`, never read; kept because the map's dev/sfx-size.test.mjs pins that source text) and those syllables do
 not warn; a caller's own `ceilK` on `L.stream` warns once. [V node]
 
+**ZOOMFOLLOW (1.9.40): words that follow the map's zoom.** The owner, 2026-12-06: «napisy efektów w moinen maps powinny dostać
+przełącznik gdzie nie zależą od przybliżenia. czyli jeśli patrzymy z daleka to powinny być małe». Table switch `zoomFollow` (section
+15; default off = every picture as before, provisional ZOOMFOLLOW-1). On, a WORLD word keeps one size in the scene: its screen size
+at the reference zoom (6 grid squares in the view's height: the map's `REF_SQ`) is today's, at any other zoom that size x zoom /
+reference (`size.mjs` `followSize`, `FOLLOW`), recomputed every frame, so a word already up shrinks and grows with the zoom. A word a
+caller sized in scene units (`fit: "world"`) keeps its call's screen size as its size at the reference zoom. Limits (provisional
+ZOOMFOLLOW-2 / -3): at least 10 CSS px of cap height (a word already smaller keeps its size; no hiding), at most 20 % of the view
+height. Which callers follow (ZOOMFOLLOW-4): every world word that the engine sizes (legible, `fit: "screen"`, `fit: "world"`): the
+map's destruction, fire, weather and blast words, streams and sustained runs, plus-ultra's token reactions; NOT screen words (UI
+splashes, the roll splash on the screen), NOT `fit: "exact"` (the roll splash's map block: a scene size already), NOT pixel
+lettering. A caller keeps a word's screen size with `zoomFollow: false`. [V node: check-zoom.mjs, check.mjs section 17]
+Caller follow-up: the map's seat layout (`sfx-seat` `seatCaps` / `tableSized`) still plans with the size before the switch, so with
+it on a word zoomed out is smaller than its planned box (room to spare) and a word zoomed in can be bigger than the box it was laid
+out with (capped at 20 % of the view); words at map points do not ride Map Parallax's shift (`api.surface.shiftAt`) yet.
+
 ## 6a. One table picture from the public API (ENGVIEW 1.9.18)
 Status: pending merge (`tactics-zones-engview`). [V node: `check-engview.mjs`, check.mjs section 15; headless two-seat demos]
 
@@ -1260,6 +1275,7 @@ Status: stable list, append-only. Every new ruling is added here with its date i
 | 2026-11-15 | No pink lettering: «Haymaker, to chyba opis z fighting? Jest różowy. Nie chcę żeby najczęstsze napisy były różowe» (I do not want the most common lettering to be pink); the caller side (PALETTE-1, provisional) then took pink out everywhere | keep your own colours out of the band (plus-ultra `letter-colors.mjs` `isPink`, `sweep-checks/palette.mjs`) and ship your own colour-blind variants | no engine table colour or computed shade in the band (`PINK`, `isPink`, `unpinkHsl`, `check-pink.mjs`; ENGPINK 1.9.22) |
 | 2026-11-15 | The map's destruction lettering gets a size slider: 0 = none, 1, 2 = today's size (default), 3 («aktualna wielkość to 2. dodaj też 1 i 3», «0 to brak»); fire and weather lettering the same, as separate sliders («też z pogody i ognia. mogą być osobne») | step the size through the engine's own options (section 6, "A caller's size step"); at the default pass the options untouched | nothing (callers step the drawn size: `L.sizeOf` + `fit: "world"`, section 6); done in moinen-maps SFXSIZE (`scripts/sfx/sfx-size.mjs`, settings `sfxSizeDestruction` / `sfxSizeFire` / `sfxSizeWeather`) |
 | 2026-11-16 | Impact frames at full strength (the cut-in the table calls "sakuga mad"): token effects belong on the token and its close surroundings, never over the whole screen; the flash and the screen effects may take the screen, the stickers may not («na cały ekran błysk i efekty ale nie naklejki», «na żetonie i bliskich okolicach»); stickers are fine with taste, morphing preferred («raczej wolałbym morfowanie niż naklejki», «naklejki spoko ale ze smakiem»); the token must not get bigger («i token nie powinien się powiększać») | do not enlarge a token in your own effects; read `limits.figScale` for the struck figure's box | stickers inside `nearR` (3 token radii, at least 5 % of the short side), the figure at its token's size (`figScale` 1), the morph in the outline; full-field frames, lines, split, tear and punch stay the screen's (SAKUGATOKEN 1.9.27, check-figures 3b) |
+| 2026-12-06 | Map effect words get a switch so their size depends on the zoom: «napisy efektów w moinen maps powinny dostać przełącznik gdzie nie zależą od przybliżenia. czyli jeśli patrzymy z daleka to powinny być małe» | nothing to do: the table's switch acts on every world word; pass `zoomFollow: false` only for a word that must keep its screen size | table switch `zoomFollow` (ZOOMFOLLOW 1.9.40, `followSize`, check-zoom.mjs); default off, floor 10 px, cap 20 % of the view: provisional |
 | 2026-11-16 | On 1.9.27's film: «gwiazda za duża» (the star is too big): the black frame's star and the star window belong to the token too | nothing: the flash frames' star is the engine's | the star and the star window inside `nearR` (`flashStar`, `windowStar`), the black field and its focus lines stay the screen's flash (SAKUGASTAR 1.9.28, check-figures 3c) |
 
 ## 15. Tools: settings, authoring, designer, accessibility
@@ -1281,6 +1297,7 @@ screen's own signals, `L.prefs` / `L.settings()` = what THIS seat draws with; `L
 | `impact` | `table` | full (default) / local / off | impact frames (`L.impact`, section 21a); a photosensitive seat gets them inside a panel only |
 | `palette` | `table` | mood / contrast / cvd | contrast: white-yellow letters, black ink; cvd: colours remapped to the Okabe-Ito set without its reddish purple (1.9.22: no pink) |
 | `announce` | `table` | on / off | screen readers read each word (or `alt`) through one polite live region |
+| `zoomFollow` | `table` | off (default) / on | 1.9.40: words on the map keep one size in the scene (small from far away, bigger zoomed in; 10 px floor, 20 % of the view cap); screen, `fit: "exact"` and pixel words untouched; a call opts out with `zoomFollow: false` (section 6) |
 | `limitScreen`, `limitWorld` | `table` | 1-32, 4-96 | `L.limits` |
 | `movement` | own key | smooth (default) / stepped | the invincible style's motion type (`L.motionMode`) |
 | `face` | own key | league (default) / anton | the invincible style's face (`L.invFace`); a call's `look.face` wins |
@@ -1691,6 +1708,8 @@ Status: planned (the owner ordered all of it on 2026-11-13). Sections that will 
 - 2026-11-29 (BUGFIX5, 1.9.36): no drawing, plan or timing change. World style saves and deletes (`L.saveStyle` / `L.deleteStyle`, the Designer) go to ONE writer, the active GM's seat (letr socket op `style`, answer `styleDone`, GM senders only), which applies them one after another onto the stored `styles` object: two GMs saving close together no longer lose a style, and a delete racing a save no longer brings the style back. With no answer within 4 s (an older engine on the writer's seat) the asking seat writes by itself, as before. `[V node]` (check-tools: two stale requests at once, a player's and a built-in name refused, a non-writer GM asking and waiting); two live GM seats not tried.
 - 2026-11-30 (TESTFLUSH, 1.9.37): no runtime change. The node checks' fake browser (`testenv.mjs`) flushes between simulated frames on `setImmediate` instead of a real `setTimeout(0)` (Windows 15.6 ms timer: suites ~50x slower, own-process checks past their spawn timeouts with empty output); `check-pink.mjs --engine` sets the same flush for older engines (section 16).
 - 2026-12-02 (MM-26, 1.9.38): no runtime change. The change log left the `VERSION` comment of `engine.mjs` (three comment lines, about 18 000 characters) for `scripts/letters/CHANGELOG.md`, unchanged text, one bullet per version; section 17 step 3 names the file.
+- 2026-12-06 (ZOOMFOLLOW, 1.9.40): section 6 - the table switch `zoomFollow` (words on the map keep one size in the scene; owner's
+  wish); section 15 table row; section 14 ruling row. Default off: every picture of a default table as before.
 ## 21a. Impact frames: `L.impact`
 Status: IMPACT 1.7.2 on `tactics-zones` (inside 1.8.1); FXI-ENGINE 1.8.2 and FIN-ENGINE 1.9.1 `pending merge` (`tactics-zones-fin-engine` holds both). The reference is
 `scripts/letters/impact/README.md`; this section is the short guide. `[V]` = node (`check-impact.mjs`), `[V live]` = lane 5.

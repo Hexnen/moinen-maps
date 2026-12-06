@@ -73,6 +73,7 @@ export function soft(px, lo, hi) {
 /* the whole model. c = { space, size?, scale?, magnitude?, area?, tokenSpan?, grid, zoom, vw, vh, sizeK, aspect, fit?, alive?, pixel? (art px) }
    returns { size (to draw with, before sizeK), px (cap height on screen, CSS px), natural, clamp: null|"floor"|"ceil"|"width", fit } */
 export function sizeFor(c) {
+  if ( c.follow && c.space === "world" && (c.fit ?? "legible") !== "exact" && !(c.pixel > 0) ) return followSize(c);
   const fit = c.fit ?? "legible";
   const natural = naturalSize(c);
   const k = c.sizeK ?? 1, zoom = c.space === "world" ? Math.max(1e-3, c.zoom ?? 1) : 1;
@@ -92,4 +93,27 @@ export function sizeFor(c) {
     px = size * k * zoom;
   }
   return { size, px, natural, clamp: clampWhy, fit };
+}
+
+/* ZOOMFOLLOW (1.9.40; the owner: «napisy efektów w moinen maps powinny dostać przełącznik gdzie nie zależą od przybliżenia. czyli jeśli
+   patrzymy z daleka to powinny być małe»): with the table's switch `zoomFollow` on, a word on the MAP keeps one size in the scene, like
+   the map itself: seen from far away it is small, zoomed in it is bigger. The word gets the screen size it has today at the REFERENCE
+   zoom (FOLLOW.refSq grid squares in the view's height: the map's own reference table view, sfx-seat REF_SQ) and is drawn at
+   that size x (zoom / reference zoom). A word a caller sized itself in scene units (fit "world") was sized for the zoom of its call
+   (`follow.base`): its screen size at that zoom is the one kept at the reference zoom. Limits (provisional ZOOMFOLLOW-2/3): never
+   under FOLLOW.minPx CSS px of cap height (a word already smaller keeps its own size), never over FOLLOW.maxVh of the view height
+   (a word already bigger keeps its own). fit "exact" and pixel lettering are scene sizes already: untouched. c.follow = { base, live }
+   (the zoom the call was sized at; the zoom it is drawn at now). */
+export const FOLLOW = { refSq: 6, minPx: 10, maxVh: 0.2 };
+export const followRef = (c) => Math.max(200, c.vh ?? 768) / (FOLLOW.refSq * (c.grid > 0 ? c.grid : 100));
+export function followSize(c) {
+  const f = c.follow, fit = c.fit ?? "legible", k = c.sizeK ?? 1;
+  const ref = followRef(c), live = Math.max(1e-3, f.live ?? c.zoom ?? 1);
+  const pin = fit === "world" ? Math.max(1e-3, f.base ?? c.zoom ?? 1) : ref;
+  const r0 = sizeFor({ ...c, follow: null, zoom: pin });
+  const basePx = r0.px, vh = Math.max(200, c.vh ?? 768);
+  const lo = Math.min(basePx, FOLLOW.minPx), hi = Math.max(basePx, vh * FOLLOW.maxVh);
+  const want = (basePx * live) / ref;
+  const px = clamp(want, lo, hi);
+  return { size: px / (k * live), px, natural: r0.natural, clamp: want < lo ? "floor" : want > hi ? "ceil" : null, fit, follow: { ref, base: pin, px: basePx } };
 }

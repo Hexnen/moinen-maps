@@ -162,6 +162,18 @@ new size / drawn size. As soon as the wanted texel size drifts up by more than 1
 new size (the next pictures are drawn ahead within the frame budget): a small bitmap is never stretched into a big one, big lettering
 is drawn big. Screen words follow window resizes the same way.
 
+### Words that follow the map's zoom (1.9.40 ZOOMFOLLOW, table switch `zoomFollow`)
+The owner: words on the map should not keep their screen size whatever the zoom; seen from far away they are small. With the table's
+switch `zoomFollow` on (default off: the picture before), a WORLD word keeps one size in the scene, like the map (`size.mjs`
+`followSize`): it gets the screen size it has today at the REFERENCE zoom (`FOLLOW.refSq` 6 grid squares in the view's height, the
+map's own reference table view) and is drawn at that size x zoom / reference zoom, live every frame (a word already up shrinks and grows
+while the user zooms). A word a caller sized in scene units (`fit: "world"`, the map's words) was sized for the zoom of its call: its
+screen size at that zoom is the one kept at the reference zoom. Limits (provisional): never under `FOLLOW.minPx` 10 CSS px of cap
+height, never over `FOLLOW.maxVh` 20 % of the view height (a word already smaller or bigger keeps its own). Untouched: screen words,
+`fit: "exact"` (already a scene size: the roll splash's map block), pixel lettering. A call opts out with `zoomFollow: false` (a
+label that must stay readable). `L.sizeOf` / `L.measure` tell the followed size. The map's own seat layout still plans with the size
+before the switch (a caller follow-up: moinen-maps sfx-seat).
+
 ### The table's view instead of this seat's (1.9.18 ENGVIEW)
 `view: { vw, vh, zoom, alive, dpr }` (on `sizeOf`, `measure`, `play` / `sfx`, `stream`, `sustain`) replaces the seat's own usable width,
 window height, canvas zoom, count of world words up and device pixel ratio in the model above (a field left out: the seat's own, but

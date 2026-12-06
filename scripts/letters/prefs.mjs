@@ -15,6 +15,8 @@
      impact       impact frames (L.impact, impact/README.md): full | local (only inside a panel round the subject) | off
      announce     the lettered word is read to screen readers (a polite live region; the layers stay aria-hidden)
      limitScreen, limitWorld   words alive at once per space
+     zoomFollow   (1.9.40) words on the map follow the map's zoom: one size in the scene, small from far away (size.mjs followSize);
+                  screen words never; a call opts out with zoomFollow: false
    One WORLD setting (MODE 1.9.2; the owner: "the GM sets it for the table"):
      movement     how the "invincible" style moves on every seat: smooth (default) | stepped (drawings on the shared 24 Hz grid,
                   translation and alpha smooth). One value for the table so every seat sees a hit on the same instant. The legacy
@@ -41,6 +43,9 @@ import { INV_FACES, DEFAULT_FACE } from "./design.mjs";
 export const TABLE = {
   enabled:     { type: "bool", default: true },
   scale:       { type: "num", default: 1, min: 0.5, max: 2.5, step: 0.05 },
+  /* ZOOMFOLLOW (1.9.40): words on the map keep one size in the scene (small from far away, bigger zoomed in; size.mjs followSize).
+     Default off = the picture before this switch (provisional ZOOMFOLLOW-1) */
+  zoomFollow:  { type: "bool", default: false },
   motion:      { type: "pick", default: "auto", choices: ["auto", "gentle", "reduced"] },
   flashes:     { type: "bool", default: true },
   impact:      { type: "pick", default: "full", choices: ["full", "local", "off"] },
@@ -178,6 +183,7 @@ export function resolveOpts(opts, prefs, styles = {}, env = {}) {
   }
   o.reduced = reducedFor(prefs.motion, opts?.reduced, env.osReduced);
   o._k = prefs.scale;
+  if ( prefs.zoomFollow ) o._zf = true;   // ZOOMFOLLOW: the table's switch (only set when on: the options of a default table are as before)
   return o;
 }
 

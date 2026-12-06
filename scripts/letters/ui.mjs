@@ -423,7 +423,7 @@ export function openDesigner(state, o = {}) {
    once: Over the interface / On the map; a group no longer repeats its own name in a row); sizes as percent on both seats (a slider
    with a readable value, no tiny number box); the two limits share one hint; with lettering off the rest of the window steps back. */
 const GROUPS = [
-  ["Look", ["enabled", "face", "palette", "scale", "announce"]],
+  ["Look", ["enabled", "face", "palette", "scale", "zoomFollow", "announce"]],
   ["Motion", ["movement", "motion"]],
   ["Flash", ["flashes", "impact", "photosafe"]],
   ["Limits", ["limitScreen", "limitWorld"]]
