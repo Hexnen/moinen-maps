@@ -10,8 +10,11 @@
    The runtime (sfx.mjs armBlast) adds this seat's own needs, which can only LOWER: its view (a seat that does not have the blast in
    view, or may not see the place, gets none), its opt-outs (no flash -> the gentle variant, no shake -> no shove, reduced motion).
    The engine's own limits stay in charge of everything drawn (two flashes an impact and a second, the photosensitive and reduced seats,
-   one impact at a time). The table's switches: the engine's impact frames ("off": none) and the map's lettering (off / destruction at
-   size 0: none). */
+   one impact at a time). The table's switches: the engine's impact frames ("off": none) and the map's own switch "Impact frames"
+   (IMPACTSW, world sfxImpact: off = none, the words keep their own flash). The map's words do not switch the frames: with the lettering
+   off, or destruction at size 0, a blast still gets its frame (sfx.mjs framesMoment / pageFrame: no word, the blow at CONTACT_MS). */
+
+import { cluster, isEcho, sidOf, VOICES, ECHO_MS, OUT_GAP_MS } from "./sfx-core.mjs";
 
 /** blasts that follow a lead within this long are its volley (ms, shared clock) */
 export const VOLLEY_MS = 2500;
@@ -71,8 +74,13 @@ export function blastOfPage(pg, rec, grid = 100) {
  * (the moment's main voice), x, y, r (scene px), t (shared ms), way? }. Only the explosion voices; sized by its radius in squares; the
  * top step is the meteor's alone. -> as blastOfPage | null
  */
+/** the voices of a moment's main event that make an explosion with a frame (blastOfMoment) */
+export const MOMENT_VOICE = /^(boom|blast)$/;
+/** IMPACTSW: the events gathered for the frames alone: the whole destruction group (clustered as with its words, so a moment's main
+    blast, its place and radius are the ones its word would have), never another group's */
+export const FRAME_GROUP = "destruction";
 export function blastOfMoment(e, grid = 100) {
-  if ( !e || !/^(boom|blast)$/.test(e.voice ?? "") || !Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(Number(e.t)) || !(e.r > 0) ) return null;
+  if ( !e || !MOMENT_VOICE.test(e.voice ?? "") || !Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(Number(e.t)) || !(e.r > 0) ) return null;
   const rG = e.r / (grid || 100);
   if ( rG < MIN_SQ ) return null;
   const magnitude = rG >= 2.2 ? within(1.42, 0.25, rG - 1.7) : rG >= 1.2 ? within(1.0, 0.3, rG - 0.7) : within(0.66, 0.15, rG);
@@ -124,4 +132,30 @@ export function specOf(b, { lead = true, sceneId = "", blowAt = null, keep = nul
   return { kind: b.kind, magnitude: drawnMag(b, lead), subject: { x: b.x, y: b.y }, space: "world", area: b.r, seed: `mapblast|${sceneId}|${b.id}`,
     ...(Number.isFinite(blowAt) ? { blowAt } : {}), ...(keep ? { keep } : {}), ...(Number.isFinite(b.dir) ? { dir: b.dir } : {}),
     ...(b.shake || seat.noShake ? { punch: false } : {}), ...(seat.noFlash ? { gentle: true } : {}), ...(seat.reduced ? { reduced: true } : {}) };
+}
+
+/* ---------------------------------------------------------------- IMPACTSW: the frames alone */
+
+/** Do the blasts' frames come ALONE (no word)? The map's switch on (`impact`) while the words that would carry them are off: the
+    lettering off (`mode` "off") or destruction switched off / at size 0 (`step` 0). From the table's switches only: every seat agrees. */
+export const alone = ({ impact, mode, step }) => !!impact && (mode === "off" || step === 0);
+/**
+ * The frames of one moment's explosions gathered with no word (`due`: events at the performance clock, the FRAME_GROUP's): clustered
+ * as the table clusters a moment (sfx-core cluster), an echo of a moment framed lately skipped (isEcho over `recent`), each blast named
+ * and sized as with its word - the main word's seed (`${sceneId}|${sidOf(main)}`, sfx-core planCluster) and blastOfMoment over the same
+ * place, radius, shared moment and way as sfx.mjs flushMoment. -> { frames: [{ key, t (performance clock: the word's moment), b }],
+ * recent (the list kept, this moment's clusters added) }
+ */
+export function framesOfMoment(due, { grid = 100, sceneId = "", toShared = (t) => t, recent = [], now = 0 } = {}) {
+  const G = grid || 100, frames = [];
+  const kept = (recent ?? []).filter((r) => now - r.t < Math.max(ECHO_MS, OUT_GAP_MS));
+  for ( const g of cluster(due ?? [], G) ) {
+    if ( !g.main.det && isEcho(g, kept, G) ) continue;
+    kept.push({ x: g.x, y: g.y, reach: g.span, t: g.t, prio: VOICES[g.main.voice]?.prio ?? 0, voice: g.main.voice });
+    const m = g.main, one = g.members.length === 1, seed = `${sceneId}|${sidOf(m)}`;
+    const b = blastOfMoment({ id: seed, voice: m.voice, ...(one ? { x: m.x, y: m.y } : { x: g.x, y: g.y }), r: one ? m.r : Math.max(m.r, g.span * 0.75),
+      t: toShared(m.t), way: m.way ?? null }, G);
+    if ( b ) frames.push({ key: `fo|m|${seed}`, t: m.t, b });
+  }
+  return { frames, recent: kept };
 }

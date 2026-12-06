@@ -5,6 +5,8 @@
      sfxLayer          where the words are drawn among the canvas layers           (was a CLIENT setting)
      sfxSize*          the size step per group, 0..3 (SFXSIZE; already world)
      sfxOn*            MAPSWITCH: the on / off switch per group (destruction, fire, weather, tokens); off letters nothing of the group
+     sfxImpact         IMPACTSW: the impact frames of map blasts (the engine's L.impact) on / off, apart from the words: off = no frame
+                       (the blast's word keeps its own flash); on = a frame also while the destruction words are off
    Every one is a WORLD setting, written by a GM only (a player's write is cancelled on its own seat: guardWrite), applied live on every
    seat (onChange on create / update, deleteSetting back to the default), shown read-only to players in the same window.
    What stays each seat's own (not a table option): its performance mode (fewer side words up on a slow machine), its system's reduced
@@ -54,7 +56,9 @@ export const TABLE = {
   sfxLayer: { def: "overlay", choices: LAYER_IDS },
   // (SIZE025: a size is a code of its group's slider - sfx-size codeOf: 0, 0.25, 0.5, 1, 2, 3; the Tokens group 0..3)
   ...Object.fromEntries(SIZE_GROUPS.map((g) => [SIZE_SETTING[g], { def: SIZE_DEFAULT, range: [0, 3], group: g }])),
-  ...Object.fromEntries(SIZE_GROUPS.map((g) => [ON_SETTING[g], { def: true, bool: true }]))
+  ...Object.fromEntries(SIZE_GROUPS.map((g) => [ON_SETTING[g], { def: true, bool: true }])),
+  // (IMPACTSW, owner 2026-12-06: «osobny włącznik impact frames dla zniszczeń» - on by default: today's frames)
+  sfxImpact: { def: true, bool: true }
 };
 export const TABLE_KEYS = Object.keys(TABLE);
 export const MIGRATED_KEY = "sfxTableMigrated", MIGRATION = 1;
@@ -83,7 +87,9 @@ export function tableOf(get) {
     steps: Object.fromEntries(SIZE_GROUPS.map((g) => [g, stepWith(v(ON_SETTING[g]), v(SIZE_SETTING[g]), g)])),
     // (SIZE025: the draw factor on top of the step: 0.25 / 0.5 at the small sizes, else 1)
     draw: Object.fromEntries(SIZE_GROUPS.map((g) => [g, drawWith(v(ON_SETTING[g]), v(SIZE_SETTING[g]), g)])),
-    on: Object.fromEntries(SIZE_GROUPS.map((g) => [g, shownPair(v(ON_SETTING[g]), v(SIZE_SETTING[g]), g).on]))
+    on: Object.fromEntries(SIZE_GROUPS.map((g) => [g, shownPair(v(ON_SETTING[g]), v(SIZE_SETTING[g]), g).on])),
+    // (IMPACTSW: the blasts' impact frames, apart from the words)
+    impact: v("sfxImpact")
   };
 }
 

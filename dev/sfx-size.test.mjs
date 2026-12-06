@@ -188,14 +188,17 @@ group("WIRING", () => {
   ok(/for \( const g of SZ\.SIZE_GROUPS \) game\.settings\.register\(MODULE_ID, SZ\.SIZE_SETTING\[g\], \{[\s\S]{0,120}?scope: "world", config: false,\s*restricted: true, type: Number, default: SZ\.SIZE_DEFAULT, range: \{ min: 0, max: 3, step: 0\.25 \}, onChange: live\(\(\) => sizeChanged\(g\)\) \}\);/.test(sfx),
     "three world settings, the GM's, slider 0..3, default 2, live (GMALLMAPS: config false - shown in the table window, sfx-table-ui.mjs)");
   ok(!/scope: "client"[^\n]*sfxSize/.test(sfx) && !/sfxSize\w*", \{[^}]*scope: "client"/.test(sfx), "no client setting for the sizes");
-  ok(/if \( stepFor\(SZ\.groupOfVoice\(e\.voice\)\) === 0 \) return;/.test(sfx), "an event of a group at 0 is not even scheduled");
+  // (IMPACTSW: except the destruction group's while the impact frames come alone - gathered for the frames only, never lettered;
+  // dev/sfx-impact.test.mjs)
+  ok(/if \( mode\(\) === "off" \|\| stepFor\(SZ\.groupOfVoice\(e\.voice\)\) === 0 \) \{\s*\n(?:\s*\/\/[^\n]*\n)*\s*if \( !framesAlone\(\) \|\| SZ\.groupOfVoice\(e\.voice\) !== BL\.FRAME_GROUP \) return;/.test(sfx), "an event of a group at 0 is not even scheduled");
   ok(/if \( stepFor\(SZ\.groupOfPageWord\(w\)\) === 0 \) continue;/.test(sfx) && /const grp = SZ\.groupOfPageWord\(w, p\.grp\);\n\s*if \( stepFor\(grp\) === 0 \) return;/.test(sfx), "a page word of a group at 0 is not scheduled, nor played if the GM switched it off meanwhile");
   ok(/stepFor\("weather"\) === 0 \) return again\(2000\)/.test(sfx), "weather at 0: the storm is not even read");
   // (MAPSWITCH: a plough enters through the same hook and is lettered by the tokens group, so the entry hook comes off only when both
   // groups letter nothing; with it on for the tokens alone, a destruction entry returns before anything is computed. Was: the entry
   // hook off with destruction alone.)
-  ok(/const noDestr = mode\(\) === "off" \|\| stepFor\("destruction"\) === 0;/.test(sfx) && /sfxBus\.entry = noDestr && \(mode\(\) === "off" \|\| stepFor\("tokens"\) === 0\) \? null : onEntry;/.test(sfx)
-    && /if \( g\.objId && onPlough\(d, g, start\) \) return;\n[^\n]*\n\s*if \( stepFor\("destruction"\) === 0 \) return;/.test(sfx) && /sfxBus\.detonate = noDestr \? null : onDetonate;/.test(sfx),
+  // (IMPACTSW: the hooks also stay on while the blasts' impact frames come alone - `frames`; dev/sfx-impact.test.mjs)
+  ok(/const noDestr = mode\(\) === "off" \|\| stepFor\("destruction"\) === 0;/.test(sfx) && /sfxBus\.entry = noDestr && \(mode\(\) === "off" \|\| stepFor\("tokens"\) === 0\) && !frames \? null : onEntry;/.test(sfx)
+    && /if \( g\.objId && onPlough\(d, g, start\) \) return;\n(?:[^\n]*\n){1,2}\s*if \( \(mode\(\) === "off" \|\| stepFor\("destruction"\) === 0\) && !framesAlone\(\) \) return;/.test(sfx) && /sfxBus\.detonate = noDestr && !frames \? null : onDetonate;/.test(sfx),
     "destruction at 0: off the display's hooks (the entry hook stays on only for the tokens group's ploughs)");
   // (MAPRIDE: burnSize takes the step - the fire group's by default; the lower steps for a seat's run layout)
   ok(/canvas\?\.ready && stepFor\("fire"\) > 0;/.test(sfx) && /function burnSize\(p, live, step = stepFor\("fire"\)\)/.test(sfx) && /return SZ\.sizeAt\(Math\.max\(4, px \/ zoom\), step\);/.test(sfx), "fire at 0: no burning sound; else its size steps");

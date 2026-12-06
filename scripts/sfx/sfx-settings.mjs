@@ -5,7 +5,7 @@ import * as PF from "./sfx-prefs.mjs";
 import * as UI from "./sfx-table-ui.mjs";
 import * as T from "./sfx-table.mjs";
 import * as RX from "./sfx-react.mjs";
-import { L, refresh, sizeChanged } from "./sfx.mjs";
+import { L, refresh, sizeChanged, impactChanged } from "./sfx.mjs";
 
 /*
  * Split from sfx.mjs (cleanup C7, MM-24): the lettering's settings (registration, reads), the guard of the table's world values, their
@@ -26,6 +26,14 @@ const lang = () => PF.wordsOf(get("sfxWordsWorld", "auto"));
 export const stepFor = (g) => SZ.stepWith(get(SZ.ON_SETTING[g], true), get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT), g);
 // SIZE025: the draw factor of a group's words on top of its layout step (1; 0.25 / 0.5 at the small sizes: laid out as today's, drawn smaller)
 export const drawFor = (g) => SZ.drawWith(get(SZ.ON_SETTING[g], true), get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT), g);
+// IMPACTSW: the impact frames of map blasts, the table's switch apart from the words (world sfxImpact, on by default)
+export const impactOn = () => PF.clean("sfxImpact", get("sfxImpact", true));
+/** IMPACTSW: the one write path of the switch (the Destruction tab, the macro api): only a GM, only when it differs */
+export async function setImpact(on) {
+  if ( !game.user?.isGM || !!on === impactOn() ) return false;
+  await game.settings.set(MODULE_ID, "sfxImpact", !!on);
+  return true;
+}
 const grpOf = T.grpOf;
 
 function registerSettings() {
@@ -43,6 +51,10 @@ function registerSettings() {
   // MAPSWITCH: the on / off switch per group, shown with the size in the group's own tab (sfx-tabs.mjs) and in the table window; live
   for ( const g of SZ.SIZE_GROUPS ) game.settings.register(MODULE_ID, SZ.ON_SETTING[g], { name: T(`on.${g}`), hint: T(`on.${g}Hint`), scope: "world", config: false,
     restricted: true, type: Boolean, default: true, onChange: live(() => sizeChanged(g)) });
+  // IMPACTSW (owner, 2026-12-06: «osobny włącznik impact frames dla zniszczeń bo teraz wchodzą razem z napisami»): the impact frames
+  // of map blasts on / off apart from the words, the table's; live (off: the frames up or asked stop, the next blast's word flashes itself)
+  game.settings.register(MODULE_ID, "sfxImpact", { name: T("impact"), hint: T("impactHint"), scope: "world", config: false, restricted: true, type: Boolean, default: true,
+    onChange: live(() => impactChanged()) });
   // (the lettering engine's world layers, LETR contract v3; the next word takes the new layer)
   game.settings.register(MODULE_ID, "sfxLayer", { name: T("layer"), hint: T("layerHint"), scope: "world", config: false, restricted: true, type: String, default: "overlay",
     choices: Object.fromEntries(LAYER_IDS.map((k) => [k, T(`layers.${k}`)])), onChange: live() });
@@ -70,6 +82,7 @@ function onDeleted(doc) {
   const key = String(doc?.key ?? "");
   if ( !key.startsWith(`${MODULE_ID}.`) || !PF.TABLE_KEYS.includes(key.slice(MODULE_ID.length + 1)) ) return;
   for ( const g of SZ.SIZE_GROUPS ) if ( key.endsWith(`.${SZ.SIZE_SETTING[g]}`) || key.endsWith(`.${SZ.ON_SETTING[g]}`) ) { sizeChanged(g); UI.follow(); return; }
+  if ( key.endsWith(".sfxImpact") ) { impactChanged(); UI.follow(); return; }
   refresh(); UI.follow(); fixWords();
 }
 /* MAPWIN: the table's word set is NAMED ("en" / "pl") by the active GM's seat, from its interface language, whenever the world holds

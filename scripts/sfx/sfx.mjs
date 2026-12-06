@@ -55,7 +55,7 @@ import * as RX from "./sfx-react.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { buildTimeline } from "../tokens/carry-core.mjs";
 import { hitsOf } from "../tokens/plough-core.mjs";
-import { bridge, engineMenu, letrTable, servingModule, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, drawFor, tableNow } from "./sfx-settings.mjs";
+import { bridge, engineMenu, letrTable, servingModule, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, drawFor, tableNow, impactOn, setImpact } from "./sfx-settings.mjs";
 import { FIRE_EVENT, clearBurnOrder, clearLinesUp, fireTypeOf, offFlames, pageFireWords, rimEvent, rimMemo, scheduleBurn, shapeMemo, stageAsk, stageSkip, stopAt, stopBurn } from "./sfx-fire.mjs";
 import { clearUi, mapView, pinBoxes, pinRects, sharedPins, sharedTokens, uiBoxes, uiCache, view } from "./sfx-ui.mjs";
 import { letrGround } from "../letters-ride.mjs";
@@ -88,6 +88,7 @@ let fireSeen = new Map();      // fire stroke id -> the stroke as last seen
 const fireStage = new Map();   // MAPBURN3: fire event key -> its stage entry (sfx-burn stageEntry + spoke / why / by): the one stage of every fire word
 let lastPlaced = [];          // the last words placed here (for checks: text, role, scene box, penalties)
 let recent = [];               // main words played lately (an echo of one is not lettered again)
+let frameRecent = [];          // IMPACTSW: the moments framed lately with no word (an echo of one gets no second frame)
 let shooters = [];             // gun firings from a token here: { pts (where its rounds land, scene px), t1 (perf ms) }
 // EFFECTS1: preset firings told as one page each (sfx-page.mjs): fid -> { rec, pg, ground }; what their strokes letter by
 // themselves is silent (owned): the page speaks for them
@@ -185,9 +186,14 @@ function cancelObj(obj) {
 
 /** An event at performance-clock time `t` (sfx-core EVENT): scheduled, gathered with its moment's other events, then played. */
 export function add(e) {
-  if ( mode() === "off" || !canvas?.ready ) return;
+  if ( !canvas?.ready ) return;
   // (SFXSIZE: a group at size 0 letters nothing: its events are not even scheduled)
-  if ( stepFor(SZ.groupOfVoice(e.voice)) === 0 ) return;
+  // (IMPACTSW: except the destruction group's while the impact frames are on: gathered for its explosions' frames alone, no word -
+  // framesMoment)
+  if ( mode() === "off" || stepFor(SZ.groupOfVoice(e.voice)) === 0 ) {
+    if ( !framesAlone() || SZ.groupOfVoice(e.voice) !== BL.FRAME_GROUP ) return;
+    e = { ...e, frameOnly: true };
+  }
   if ( isOwned(e) ) { stats.owned = (stats.owned ?? 0) + 1; return; }
   if ( seenEvent.has(e.key) ) return;
   seenEvent.add(e.key);
@@ -198,7 +204,7 @@ export function add(e) {
   // a seat still applying a blast dropped it as too late: the player got no catch word in the GM's window. Question MAPSFXSEAT-2)
   if ( e.gate ) e = { ...e, t: e.t + CATCH_SHOW_MS };
   // (MAPTHUNDER: a loud event of the fight - a blast, a crash, a gun, a fire catching, a brush stroke's zap - takes the stage from the storm)
-  if ( (C.VOICES[e.voice]?.prio ?? 0) >= FIGHT_PRIO ) noteFight(`e|${e.key}`, toShared(e.t));
+  if ( !e.frameOnly && (C.VOICES[e.voice]?.prio ?? 0) >= FIGHT_PRIO ) noteFight(`e|${e.key}`, toShared(e.t));
   const due = C.dueAt(e) - performance.now();
   if ( e.t - performance.now() > MAX_AHEAD ) return;
   if ( due > 30 ) { later(e.key, due, () => queue(e), { obj: e.obj, voice: e.voice, ev: e }); return; }
@@ -226,7 +232,7 @@ function warmMoment() {
     try {
       if ( !ui ) { ui = true; if ( t0 + C.GATHER_MS + 30 - uiCache.t >= UI_MS ) { uiBoxes(true); idleRun(run); return; } }
       // (the events as copies, a memo and a `recent` of its own, the ledger only read - and not settled: a page in flight is not hurried)
-      it ??= T.warmMoment(T.moments(pending.map((e) => ({ ...e })))[0] ?? [], { ...tdeps(), ledger: { count: (...a) => tableLedger.count(...a), boxes: (...a) => tableLedger.boxes(...a), add: () => null }, memo: new Map(), warn: () => {} }, recent.map((r) => ({ ...r })));
+      it ??= T.warmMoment(T.moments(pending.filter((e) => !e.frameOnly).map((e) => ({ ...e })))[0] ?? [], { ...tdeps(), ledger: { count: (...a) => tableLedger.count(...a), boxes: (...a) => tableLedger.boxes(...a), add: () => null }, memo: new Map(), warn: () => {} }, recent.map((r) => ({ ...r })));
       while ( !it.next().done ) if ( performance.now() - t0 > 4 ) { idleRun(run); return; }
     } catch { /* the flush plans it */ }
   };
@@ -255,7 +261,8 @@ function onEntry(d, g, opts, start) {
   // (a Superhero plough: its own story - bite, grind, stop - instead of the stroke's word riding the front; EFFECTS2)
   if ( g.objId && onPlough(d, g, start) ) return;
   // (MAPSWITCH: the hook also stays on for the tokens group's ploughs; destruction itself switched off letters nothing here)
-  if ( stepFor("destruction") === 0 ) return;
+  // (IMPACTSW: but its explosions still get their frames - add() keeps only those)
+  if ( (mode() === "off" || stepFor("destruction") === 0) && !framesAlone() ) return;
   // (a damage area of a preset firing told as a page: silent - its ground tells the page what the debris lands on)
   // (MAPSFXSEAT: its ground is read from the map when the page is planned, the same on every seat - not from the first area to enter here)
   if ( g.objId && owned.d.has(g.objId) ) return;
@@ -302,9 +309,9 @@ function hasShooter(walk, now) {
 /** Presets: a gun firing from a token on the map (accent "muzzle" with its shooter): its REPORT at the barrel, a syllable per round as
     it leaves (hit time minus flight, presets/accents-core.mjs), and its rounds' pocks letter the IMPACT instead of the rattle. */
 function onFiring(rec) {
-  if ( mode() === "off" || !canvas?.ready || !rec ) return;
+  if ( (mode() === "off" && !framesAlone()) || !canvas?.ready || !rec ) return;
   planPage(rec);
-  if ( stepFor("destruction") === 0 ) return;
+  if ( mode() === "off" || stepFor("destruction") === 0 ) return;
   const G = grid(), flight = (L) => Math.min(A.BULLET_MAX, Math.max(A.BULLET_MIN, (L / G) / A.BULLET_SQ * 1000));
   const t0 = toPerf(Number(rec.t0) || sharedNow());
   let reported = false;
@@ -372,7 +379,7 @@ function onPlough(d, g, start) {
 }
 /** A Detonate (display.detonate, through the bus): every area goes off again from `start` - one composed set of words. */
 function onDetonate(d, start) {
-  if ( mode() === "off" || !canvas?.ready || !d?.order?.length || stepFor("destruction") === 0 ) return;
+  if ( ((mode() === "off" || stepFor("destruction") === 0) && !framesAlone()) || !canvas?.ready || !d?.order?.length ) return;
   scanFirings();
   detonating = { start, until: performance.now() + Math.max(0, start - performance.now()) + 6000 };
   const evs = [];
@@ -609,7 +616,8 @@ function planPage(rec, tries = 0) {
   // (what the fire layer already queued for these strokes before the page came: dropped)
   pending = pending.filter((e) => !isOwned(e));
   for ( const [k, s] of sched ) if ( s.ev && isOwned(s.ev) ) { clearTimeout(s.id); sched.delete(k); }
-  if ( mode() === "off" ) return;
+  // (IMPACTSW: the lettering off - the page's impact frame alone, when the frames are on)
+  if ( mode() === "off" ) { pageFrameLater(p); return; }
   let first = Infinity;
   for ( const w of pg.words ) {
     if ( stepFor(SZ.groupOfPageWord(w)) === 0 ) continue;                                // (SFXSIZE: its group letters nothing)
@@ -625,6 +633,42 @@ function planPage(rec, tries = 0) {
   // (MAPBLAST: the firing's impact frame is asked AHEAD_MS before its main word - sfx-blast AHEAD_MS says why)
   const mw = p.bl ? pg.words.find((w) => w.role === "main") : null;
   if ( mw && stepFor(SZ.groupOfPageWord(mw)) !== 0 && performance.now() < toPerf(mw.t) + 200 ) later(`pg|${rec.id}|blast`, toPerf(mw.t) - BL.AHEAD_MS - performance.now(), () => pageBlast(p, mw));
+  else pageFrameLater(p);
+}
+/* IMPACTSW (owner, 2026-12-06: «osobny włącznik impact frames dla zniszczeń bo teraz wchodzą razem z napisami»): the impact frames have
+   their own table switch (world sfxImpact). Off: blastLead gives none (the word keeps its own flash). On while the blast's words are off
+   (the lettering off, or destruction switched off / at size 0): the frame comes alone - the same blast, seed, strength and volley rule as
+   with its word (sfx-blast; the moment's seed is the one its main word would have), no word kept, the blow CONTACT_MS after the moment
+   the word would start (BL.CONTACT_MS: no word to measure). Every seat decides it from the table's switches alone. */
+function framesAlone() { return BL.alone({ impact: impactOn(), mode: mode(), step: stepFor("destruction") }); }
+/** a firing's frame without its word: asked AHEAD_MS before the main word's moment (as pageBlast) */
+function pageFrameLater(p) {
+  const mw = p.bl ? p.pg.words.find((w) => w.role === "main") : null;
+  if ( !mw || !framesAlone() || performance.now() >= toPerf(mw.t) + 200 ) return;
+  engine();
+  later(`pg|${p.rec.id}|frame`, toPerf(mw.t) - BL.AHEAD_MS - performance.now(), () => {
+    if ( !framesAlone() || !canvas?.ready || !L || !pages.has(p.rec.id) ) return;
+    frameAlone({ key: `fo|pg|${p.rec.id}`, text: null, t: toPerf(mw.t) }, p.bl);
+  });
+}
+/** the frames of a moment's explosions gathered with no word (add: frameOnly) - cluster and seed as planMoment's main word's (sfx-blast) */
+function framesMoment(due) {
+  const r = BL.framesOfMoment(due, { grid: grid(), sceneId: canvas.scene?.id ?? "", toShared, recent: frameRecent, now: performance.now() });
+  frameRecent = r.recent;
+  for ( const f of r.frames ) frameAlone({ key: f.key, text: null, t: f.t }, f.b);
+}
+/** one frame with no word: the table's lead / quiet rule, this seat's part (armBlast), and asked again at the word's moment when this
+    seat's view moved meanwhile (reBlast: what a word's start does) */
+function frameAlone(w, b) {
+  const bl = blastLead(w, b); if ( !bl ) return;
+  armBlast(w, bl);
+  const ms = w.t - 140 - performance.now();
+  if ( ms > 0 ) later(`${w.key}|re`, ms, () => { if ( framesAlone() ) reBlast(w); });
+}
+/** IMPACTSW: the switch changed: off - the frames up or asked here stop; either way the hooks follow (refresh) */
+function impactChanged() {
+  if ( !impactOn() ) { for ( const h of impacts ) { try { h.stop(); } catch {} } impacts.clear(); }
+  refresh();
 }
 /** MAPBLAST: a firing's impact frame, asked ahead: as soon as the table's main word is planned (its text and options give the blow's instant) */
 function pageBlast(p, w) {
@@ -890,12 +934,15 @@ function flush() {
   const due = pending.filter((e) => C.dueAt(e) <= now + 20), rest = pending.filter((e) => C.dueAt(e) > now + 20);
   pending = rest;
   if ( rest.length ) gatherTimer = setTimeout(flush, Math.max(10, Math.min(...rest.map((e) => C.dueAt(e))) - now));
-  if ( !due.length || mode() === "off" || !canvas?.ready ) return;
-  if ( !L ) { pending.push(...due); engine(); return; }      // (engine() flushes again once it is loaded, this scene only)
+  // (IMPACTSW: the events gathered for a frame alone - no word - apart from the words' events)
+  const words = mode() === "off" ? [] : due.filter((e) => !e.frameOnly), frames = framesAlone() ? due.filter((e) => e.frameOnly) : [];
+  if ( (!words.length && !frames.length) || !canvas?.ready ) return;
+  if ( !L ) { pending.push(...words, ...frames); engine(); return; }      // (engine() flushes again once it is loaded, this scene only)
   const t0 = performance.now();
   // MAPSFXSEAT: the events of a moment in the chunks a seat on time gathers them in (its first event's moment + the gathering): a seat
   // whose events came late (busy applying the destruction) used to gather two moments into one cluster - other words than its neighbour
-  for ( const m of T.moments(due) ) flushMoment(m);
+  for ( const m of T.moments(words) ) flushMoment(m);
+  for ( const m of T.moments(frames) ) framesMoment(m);
   stats.ms += performance.now() - t0;
 }
 /** The words of one moment: planned on the TABLE (shared: the reference view, the shared obstacles, the table's words up), then shown on
@@ -1127,7 +1174,8 @@ function noteBlast(b) {
 /** The table's part: does this blast get a frame, and is it the lead of its volley? -> { b, lead } | null. Marks a lead's word. */
 function blastLead(w, b) {
   try {
-    if ( !b || !L?.impact?.play || L.impact.mode?.() === "off" ) return null;
+    // (IMPACTSW: the map's own switch off: no frame, the word keeps its flash - on every seat, the table's)
+    if ( !b || !impactOn() || !L?.impact?.play || L.impact.mode?.() === "off" ) return null;
     const key = noteBlast(b), lead = BL.volley(blasts).get(key) === "lead";      // (noted first: the rule reads the list with it in)
     if ( lead ) w.noFlash = true;
     return { b, lead };
@@ -1142,13 +1190,14 @@ const camNow = () => { try { const v = view(); return { x: (v.x0 + v.x1) / 2, y:
 function armBlast(w, { b, lead }, re = false) {
   const vw = mapView(), at = camNow();
   w.blast = { b, lead, at, keep: null, h: null, blowAt: null, ent: null };
-  const ent = w.blast.ent = { ...(re ? { re: true } : {}), seat: game.user?.id ?? "", id: b.id, kind: b.kind, magnitude: BL.drawnMag(b, lead), lead, ts: Math.round(b.t), text: w.text, rule: "ok" };
+  const ent = w.blast.ent = { ...(re ? { re: true } : {}), ...(w.text ? {} : { alone: true }), seat: game.user?.id ?? "", id: b.id, kind: b.kind, magnitude: BL.drawnMag(b, lead), lead, ts: Math.round(b.t), text: w.text, rule: "ok" };
   try {
     if ( !BL.inView(b, vw) ) ent.rule = "view";
     else if ( !hereVisible(b.x, b.y) ) ent.rule = "fog";
     else {
       let blowAt = null;
-      try { blowAt = L.contactAt(L.measure(w.text, { ...optsOf(w), reduced: false })?.plan, w.t); } catch { blowAt = null; }
+      // (IMPACTSW: a frame with no word - text null - has no contact to measure: the blow CONTACT_MS after the word's moment)
+      if ( w.text ) { try { blowAt = L.contactAt(L.measure(w.text, { ...optsOf(w), reduced: false })?.plan, w.t); } catch { blowAt = null; } }
       if ( !Number.isFinite(blowAt) ) blowAt = w.t + BL.CONTACT_MS;
       const keep = [], t0 = performance.now();
       const h = L.impact.play(BL.specOf(b, { lead, sceneId: canvas.scene?.id ?? "", blowAt, keep, seat: seatNeeds() }));
@@ -1236,7 +1285,7 @@ function teardown(full = true) {
   for ( const e of pending ) if ( e?.key ) seenEvent.delete(e.key);
   clearTimeout(gatherTimer); gatherTimer = 0; pending = [];
   for ( const s of sched.values() ) clearTimeout(s.id);
-  sched.clear(); gated.clear(); if ( full ) shownAt.clear(); alive.clear(); seenEntry.clear(); fireSeen = new Map(); recent = []; shooters = [];
+  sched.clear(); gated.clear(); if ( full ) shownAt.clear(); alive.clear(); seenEntry.clear(); fireSeen = new Map(); recent = []; frameRecent = []; shooters = [];
   pages.clear(); owned = { d: new Set(), f: new Set(), catch: new Set(), out: new Map() }; firingsSeen = null;
   detonating = null; ploughs.clear(); soon = []; flashSeen.clear(); clearTimeout(stormTimer); stormTimer = 0;
   stopBurn();
@@ -1251,9 +1300,11 @@ function refresh() {
   // (SFXSIZE: destruction at size 0 takes its hooks off the display - nothing is computed per entry)
   const noDestr = mode() === "off" || stepFor("destruction") === 0;
   // (MAPSWITCH: a damage area entering may be a plough, lettered by the tokens group: the hook is off only when both letter nothing)
-  sfxBus.entry = noDestr && (mode() === "off" || stepFor("tokens") === 0) ? null : onEntry;
+  // (IMPACTSW: and on while the blasts' frames come alone)
+  const frames = framesAlone();
+  sfxBus.entry = noDestr && (mode() === "off" || stepFor("tokens") === 0) && !frames ? null : onEntry;
   sfxBus.fireShown = mode() === "off" ? null : onFireShown;
-  sfxBus.detonate = noDestr ? null : onDetonate;
+  sfxBus.detonate = noDestr && !frames ? null : onDetonate;
   if ( mode() === "off" ) {
     // (BUGFIX4: as teardown - the words this cancels were never played: their keys leave seenEvent and the firings' pages go, so
     // switching the lettering back on schedules the moments still to come again instead of taking them as played)
@@ -1264,6 +1315,8 @@ function refresh() {
     sched.clear(); gated.clear(); pending = [];
     for ( const b of burns.values() ) for ( const s of b.subs ) { try { s.stop({ quick: true }); } catch {} }
     burns.clear(); clearBurnOrder(); spoken.clear();
+    // (IMPACTSW: the frames alone need the engine too)
+    if ( frames && canvas?.ready && !L ) { const g0 = gen; setTimeout(() => { if ( g0 === gen ) engine(); }, 2500); }
   } else if ( canvas?.ready ) {
     fireSeen = new Map(Fire.allStrokes?.() ?? new Map()); onFire(true);
     // the engine (and its fonts) loaded once the scene is up, off the load path: the first crash of a session is lettered on time
@@ -1298,7 +1351,7 @@ function sizeChanged(g) {
 
 export const sfxApi = {
   /** How it stands: events seen, clusters, words played / dropped / late / stale, planning ms, interface ms, burning sounds, words alive. */
-  status: () => ({ mode: mode(), lang: lang(), layer: layerOpts().layer, sizes: Object.fromEntries(SZ.SIZE_GROUPS.map((g) => [g, stepFor(g)])), draw: Object.fromEntries(SZ.SIZE_GROUPS.map((g) => [g, drawFor(g)])), engine: L?.version ?? null, alive: alive.size, waiting: sched.size, gated: gated.size, pages: pages.size, ...stats }),
+  status: () => ({ mode: mode(), lang: lang(), layer: layerOpts().layer, impact: impactOn(), sizes: Object.fromEntries(SZ.SIZE_GROUPS.map((g) => [g, stepFor(g)])), draw: Object.fromEntries(SZ.SIZE_GROUPS.map((g) => [g, drawFor(g)])), engine: L?.version ?? null, alive: alive.size, waiting: sched.size, gated: gated.size, pages: pages.size, ...stats }),
   /** The pages of the scene's preset firings (EFFECTS1): their words (role, kind, moment, rank) and what they keep silent. */
   pages: () => [...pages.values()].map((p) => ({ fid: p.rec.id, preset: p.rec.preset, main: p.pg.main, ground: p.ground, words: p.pg.words.map((w) => ({ key: w.key, role: w.role, kind: w.kind, t: w.t, rank: w.rank })),
     owned: { d: p.pg.owned.d.size, f: p.pg.owned.f.size, catch: p.pg.owned.catch.size, out: p.pg.owned.out.size } })),
@@ -1322,6 +1375,8 @@ export const sfxApi = {
   /** MAPSWITCH: a group's switch and size as the tabs show them ({ on, size 1..3 }); `set(group, { on?, size? })` writes them for the
       table (a GM only); `linked()`: do the token reactions' words of another module follow the tokens group here? */
   group: (g) => groupShown(g), set: (g, want) => setGroup(g, want), linked: () => reactLinked(),
+  /** IMPACTSW: the impact frames of map blasts, the table's switch apart from the words: `impact()` reads it, `impact(on)` writes it (a GM) */
+  impact: (on) => (on === undefined ? impactOn() : setImpact(on)),
   core: C
 };
 
@@ -1368,6 +1423,6 @@ export function registerSfx() {
   });
 }
 
-export { LAYER_IDS, groupShown, mode, reactLinked, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
+export { LAYER_IDS, groupShown, mode, reactLinked, setGroup, stepFor, tableNow, impactOn, setImpact } from "./sfx-settings.mjs";
 // (for the parts split from this file: sfx-settings.mjs, sfx-fire.mjs, sfx-ui.mjs)
-export { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, UI_MS, UI_VISIT, alive, burnLog, burns, capSeatLog, fireStage, gen, grid, known, ledger, refresh, seatLog, sizeChanged, spoken, stats, toPerf };
+export { BURN_AFTER, CATCH_SHOW_MS, CLOCK_OK, CLOCK_WAIT, L, UI_MS, UI_VISIT, alive, burnLog, burns, capSeatLog, fireStage, gen, grid, known, ledger, refresh, seatLog, sizeChanged, impactChanged, spoken, stats, toPerf };

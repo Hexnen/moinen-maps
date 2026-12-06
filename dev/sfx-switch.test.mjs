@@ -260,7 +260,8 @@ await group("TABS", async () => {
   ok(/for \( const tab of \["destruction", "weather", "tokens"\] \)/.test(tabs) && /extendSection\(tab, \{ panels: \[\{ id: "lettering", title: "MOINENMAPS\.Sfx\.tab\.title"/.test(tabs), "one panel in each of the three tabs");
   // (SIZE025: the slider's positions are the group's size codes - codeAt; dev/sfx-size025.test.mjs)
   ok(/if \( what === "on" \) setGroup\(g, \{ on: c\.checked \}\);\n\s*else if \( what === "size" \) setGroup\(g, \{ size: codeAt\(g, c\.value\) \}\);/.test(tabs), "a control writes at once, through the one write path (a GM only)");
-  ok(/onWorldSetting\(\[\.\.\.SIZE_GROUPS\.flatMap\(\(g\) => \[SIZE_SETTING\[g\], ON_SETTING\[g\]\]\), "sfxLetters"\], \(\) => sync\(host\)\)/.test(tabs), "the panel follows the world (another GM, the table window, a macro, a reset)");
+  // (IMPACTSW: the Destruction panel also follows the impact frames' switch - dev/sfx-impact.test.mjs)
+  ok(/onWorldSetting\(\[\.\.\.SIZE_GROUPS\.flatMap\(\(g\) => \[SIZE_SETTING\[g\], ON_SETTING\[g\]\]\), "sfxLetters", "sfxImpact"\], \(\) => sync\(host\)\)/.test(tabs), "the panel follows the world (another GM, the table window, a macro, a reset)");
   // (SIZE025: positions 1..n over the group's sizes - 25 % .. 140 %, Tokens 70 % .. 140 %)
   ok(/min="1" max="\$\{choicesOf\(g\)\.length\}" step="1"/.test(tabs) && /r\.disabled = !p\.on/.test(tabs), "the slider runs over its group's sizes and rests while its group is off");
   ok(/scope: "world", config: false,\s*restricted: true, type: Boolean, default: true, onChange: live\(\(\) => sizeChanged\(g\)\) \}\);/.test(sfx) && !/sfxOn\w*", \{[^}]*scope: "client"/.test(sfx), "the switches are world settings of the GM's, live; no client setting");

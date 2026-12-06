@@ -11,7 +11,9 @@
    MAPLETR (owner, 2026-12-06): two tabs. "Map" = the rows above; "Lettering" = the lettering engine's table settings that change the
    map's words (sfx-letr.mjs: which and why), read from L.table, written with L.setTable on the same Save (only the keys the GM changed),
    followed live through the engine's hook "moinenLettersTable". Also opened from the map's left menu (bar-toggles.mjs, everyone; a
-   player reads). The status line, the changed rows and "Defaults" / "Discard" cover both tabs. */
+   player reads). The status line, the changed rows and "Defaults" / "Discard" cover both tabs.
+   IMPACTSW (owner, 2026-12-06): a third fieldset on the Map tab, "Impact frames": the blasts' frames on / off apart from the words
+   (sfxImpact; the same switch as the Destruction tab's panel, sfx-tabs.mjs). */
 import { MODULE_ID } from "../config.mjs";
 import * as PF from "./sfx-prefs.mjs";
 import * as LR from "./sfx-letr.mjs";
@@ -23,8 +25,11 @@ const { ApplicationV2 } = foundry.applications.api;
 const T = (k) => T0(`Sfx.${k}`);
 const get = (k) => { try { return PF.clean(k, game.settings.get(MODULE_ID, k)); } catch { return PF.TABLE[k]?.def; } };
 const isGM = () => !!game.user?.isGM;
-const GROUPS = [["letters", ["sfxLetters", "sfxWordsWorld", "sfxLayer"]], ["size", SIZE_GROUPS.map((g) => SIZE_SETTING[g])]];
+const GROUPS = [["letters", ["sfxLetters", "sfxWordsWorld", "sfxLayer"]], ["size", SIZE_GROUPS.map((g) => SIZE_SETTING[g])], ["impact", ["sfxImpact"]]];
+/** IMPACTSW: a plain on / off row (a table key with no size beside it) */
+const BOOL = (k) => !!PF.TABLE[k]?.bool && !SIZE_OF_ON(k);
 const SIZE_OF = Object.fromEntries(SIZE_GROUPS.map((g) => [SIZE_SETTING[g], g]));
+const SIZE_OF_ON = (k) => SIZE_GROUPS.some((g) => ON_SETTING[g] === k);
 // (MAPSWITCH: a size row holds its group's switch too - the same pair as the group's tab shows: on / off and the size; SIZE025: the slider's
 // positions 1..n are the group's size codes, sfx-size SIZE_CHOICES, named by their share of today's size in percent)
 const ON_OF = (k) => ON_SETTING[SIZE_OF[k]];
@@ -33,7 +38,7 @@ const choicesOf = (k) => (k === "sfxWordsWorld" ? PF.WORD_SETS : PF.TABLE[k].cho
 const F = (k, data) => T(k).replace(/\{(\w+)\}/g, (m, n) => (n in data ? data[n] : m));
 /** a group's size code as the sliders name it (here and in the tabs, sfx-tabs): its share of today's size in percent; 0 none */
 export const stepText = (v) => (v > 0 ? T("size.pct").replace("{n}", String(Math.round(shareOf(v) * 100))) : T("size.step0"));
-const valueText = (k, v, all = null) => (SIZE_OF[k] ? (all && all[ON_OF(k)] === false ? T("size.step0") : stepText(v)) : choiceLabel(k, v));
+const valueText = (k, v, all = null) => (SIZE_OF[k] ? (all && all[ON_OF(k)] === false ? T("size.step0") : stepText(v)) : BOOL(k) ? T(v ? "table.on" : "off") : choiceLabel(k, v));
 
 let deps = { table: () => null, guiLang: () => "en", perf: () => "high", reduced: () => false, engineMenu: async () => false, letr: async () => null };
 /* MAPLETR: the engine's own strings (LETR.*, merged into game.i18n by the engine in the seat's language) */
@@ -78,6 +83,7 @@ class TableWindow extends ApplicationV2 {
       else if ( SIZE_OF[k] ) input = `<label class="mm-sfxt-on" data-tooltip="${esc(T(`on.${SIZE_OF[k]}Hint`))}"><input type="checkbox" name="${ON_OF(k)}"${v[ON_OF(k)] ? " checked" : ""}> <span>${esc(T("table.on"))}</span></label>`
         + `<span class="mm-sfxt-slide"><input type="range" id="${id(k)}" name="${k}" min="1" max="${sizeChoices(SIZE_OF[k]).length}" step="1" value="${posOf(SIZE_OF[k], v[k])}" data-dtype="Number">`
         + `<output for="${id(k)}">${esc(stepText(v[k]))}</output></span>`;
+      else if ( BOOL(k) ) input = `<label class="mm-sfxt-on"><input type="checkbox" id="${id(k)}" name="${k}"${v[k] ? " checked" : ""}> <span>${esc(T("table.on"))}</span></label>`;
       else { const s = f.createSelectInput({ name: k, value: v[k], options: choicesOf(k).map((c) => ({ value: c, label: choiceLabel(k, c) })) }); s.id = id(k); input = s.outerHTML; }
       const hint = SIZE_OF[k] ? "" : `<p class="hint">${esc(T(`table.hint.${k}`))}</p>`;
       // (a GM's row: the table's value, shown only while the form holds another one - refreshDirty)

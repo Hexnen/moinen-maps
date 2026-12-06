@@ -6,11 +6,14 @@
      Tokens        token lettering (a carried token ploughing through others; with invincible-plus-ultra also its token reactions' words)
    The values are the TABLE's (world settings, sfx-size ON_SETTING / SIZE_SETTING): the workspace is the GM's, a change is written at
    once like every other control of these tabs, and every seat letters by it from its next word (a group switched off: the words up
-   leave). The same values stand in the table window ("Comic sound effects on the map"), which a player can read. */
+   leave). The same values stand in the table window ("Comic sound effects on the map"), which a player can read.
+   IMPACTSW (owner, 2026-12-06: «osobny włącznik impact frames dla zniszczeń bo teraz wchodzą razem z napisami»): the Destruction tab's
+   panel also holds the switch of the blasts' impact frames (world sfxImpact), apart from the words: words off with frames on, or the
+   other way round. */
 import { extendSection, sectionById } from "../workspace/registry.mjs";
 import { esc, T, optCheck, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
 import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, GROUP_TAB, choicesOf, posOf, codeAt } from "./sfx-size.mjs";
-import { groupShown, setGroup, reactLinked, mode } from "./sfx.mjs";
+import { groupShown, setGroup, reactLinked, mode, impactOn, setImpact } from "./sfx.mjs";
 import { open as openTable, stepText as pctText } from "./sfx-table-ui.mjs";
 
 /** the panel's place in each tab's dock: after this panel (the thing it letters), or last */
@@ -34,16 +37,21 @@ function html(tab) {
       ${linked ? `<p class="mm-ws-hint">${esc(T("Sfx.tab.linked"))}</p>` : ""}
     </div>`;
   }).join("");
+  // (IMPACTSW: the blasts' impact frames, on their own switch - the Destruction tab only: it paints the blasts)
+  const frames = tab === "destruction" ? `<div class="mm-sfx-tab-group mm-sfx-impact" data-group="impact">
+      ${optCheck({ name: "impact", label: T("Sfx.impact"), checked: impactOn(), hint: T("Sfx.impactHint") })}
+    </div>` : "";
   // (the table's "which sounds" set to Off silences every group: say so here, with the way to that choice)
   const off = `<p class="mm-ws-hint mm-sfx-tab-off" role="status"${mode() === "off" ? "" : " hidden"}><i class="fa-solid fa-triangle-exclamation" inert></i> <span>${esc(T("Sfx.tab.allOff"))}</span>
     <button type="button" class="mm-ws-btn" data-act="sfx-table"><i class="fa-solid fa-burst" inert></i> ${esc(T("Sfx.table.open"))}</button></p>`;
-  return `<div class="mm-ws-form mm-sfx-tab">${rows}${off}</div>`;
+  return `<div class="mm-ws-form mm-sfx-tab">${rows}${frames}${off}</div>`;
 }
 
 /** what the world holds, written into the controls (never looking like an edit: ui.mjs writeControl) */
 function sync(host) {
   for ( const el of host.querySelectorAll(".mm-sfx-tab-group") ) {
-    const g = el.dataset.group, p = groupShown(g);
+    const g = el.dataset.group; if ( !SIZE_GROUPS.includes(g) ) continue;      // (IMPACTSW: the frames' row - below)
+    const p = groupShown(g);
     el.classList.toggle("is-off", !p.on);
     const c = el.querySelector(`[name="on.${g}"]`), r = el.querySelector(`[name="size.${g}"]`);
     if ( c ) writeControl(c, p.on);
@@ -52,6 +60,7 @@ function sync(host) {
       r.disabled = !p.on;
     }
   }
+  const im = host.querySelector('[name="impact"]'); if ( im ) writeControl(im, impactOn());
   const off = host.querySelector(".mm-sfx-tab-off"); if ( off ) off.hidden = mode() !== "off";
 }
 
@@ -61,6 +70,7 @@ function mount(host, tab) {
   const onChange = (ev) => {
     if ( isEcho() ) return;
     const c = ev.target.closest?.("[name]"); if ( !c || !host.contains(c) ) return;
+    if ( c.name === "impact" ) { setImpact(c.checked); return; }
     const [what, g] = String(c.name).split(".");
     if ( !SIZE_GROUPS.includes(g) ) return;
     if ( what === "on" ) setGroup(g, { on: c.checked });
@@ -76,7 +86,7 @@ function mount(host, tab) {
   host.addEventListener("change", onChange);
   host.addEventListener("input", onInput);
   host.addEventListener("click", onClick);
-  const off = onWorldSetting([...SIZE_GROUPS.flatMap((g) => [SIZE_SETTING[g], ON_SETTING[g]]), "sfxLetters"], () => sync(host));
+  const off = onWorldSetting([...SIZE_GROUPS.flatMap((g) => [SIZE_SETTING[g], ON_SETTING[g]]), "sfxLetters", "sfxImpact"], () => sync(host));
   return () => { host.removeEventListener("change", onChange); host.removeEventListener("input", onInput); host.removeEventListener("click", onClick); off(); };
 }
 

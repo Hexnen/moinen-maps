@@ -373,7 +373,8 @@ function rig(W, { cost = 0, S = SEATS[0] } = {}) {
 {
   const src = srcOf("scripts/sfx/sfx.mjs");
   const wm = fnSrc("scripts/sfx/sfx.mjs", "warmMoment");
-  ok(/pending\.push\(e\);[\s\S]{0,260}warmMoment\(\);\n\}/.test(src) && /gatherTimer = 0; warmGen\+\+;/.test(src) && wm.includes("pending.map((e) => ({ ...e }))") && wm.includes("add: () => null") && wm.includes("memo: new Map()") && wm.includes("recent.map((r) => ({ ...r }))"),
+  // (IMPACTSW: the events gathered for an impact frame alone - no word - are not warmed: dev/sfx-impact.test.mjs)
+  ok(/pending\.push\(e\);[\s\S]{0,260}warmMoment\(\);\n\}/.test(src) && /gatherTimer = 0; warmGen\+\+;/.test(src) && wm.includes("pending.filter((e) => !e.frameOnly).map((e) => ({ ...e }))") && wm.includes("add: () => null") && wm.includes("memo: new Map()") && wm.includes("recent.map((r) => ({ ...r }))"),
     "SOURCE a moment is warmed while its events are gathered - on copies, a memo of its own, the ledger only read - and the flush ends it");
 }
 
