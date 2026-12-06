@@ -750,6 +750,11 @@ at most 16 px, past the keyline) adapts to the ground by itself: on a dark floor
 or fire-lit ground it is the black edge that separates the word. `"paper"`: a paper band (0.05 cap, 2-12 px) with an ink line
 (0.022 cap, 1.25-4 px) round it, the knock-out of the impact frames' kept word, for a word that must also stand off a dark ground.
 Not on a MOVE echo; legacy styles ignore it. Tables `INV_RIM` / `invRim` (design.mjs), `rimPx` / `paintRim` (paint.mjs); check-rim.mjs.
+The pixel floors and caps above hold for a picture painted at 80 px per cap height or more. **Small and far words (OUTLINESCALE
+1.9.42)**: under `INV_LINE.ref` (80 px, design.mjs) an invincible picture is a scaled-down copy of its 80 px picture in every line (rim,
+keyline, inner hairline, the duplicate block's edge and sweep, smear, an open face's rim: paint.mjs `lineS`), so a far word (zoomFollow)
+or a word at Size 0.25 is not held at full ink (before, a 10 px word kept 3.5 px of rim + keyline each side). The letters keep the
+face's optical sizes and the marks MARK.px (legibility); legacy styles keep their floors; check-outline.mjs.
 **Legibility.** legibility.mjs reads every treated letter against the font's plain letters (Polish marks and digits included:
 Ł keeps its bar, Ę its ogonek, a covered 1 is caught, $ is not S, lower-case look-alikes are caught); the settle step turns,
 pushes or opens letters until each reads. check-look.mjs L1-L17 hold this (ADVT and dice-review cases among them); check-look2.mjs

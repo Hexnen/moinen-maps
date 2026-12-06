@@ -91,7 +91,8 @@ export async function run(ok, { bank, fontsApi, dir = null, verbose = !!process.
       n++;
       const r = draw(p, pic, S), ops = r.ops.filter((o) => o.k === "fill" || o.k === "stroke");
       const s0 = r.out.S;   // the painted scale (MAX_SIDE may lower it)
-      const R = rimPx(S < 80 ? { ...H, inkW: Math.max(H.inkW * Math.max(0.38, S / 80), Math.min(H.inkW, 1.6 / Math.max(1, S))) } : H, s0);
+      /* OUTLINESCALE (1.9.42): an invincible picture under INV_LINE.ref no longer thins its hand (its lines are the ref picture's, scaled) */
+      const R = rimPx(S < 80 && !D.INV_LINE ? { ...H, inkW: Math.max(H.inkW * Math.max(0.38, S / 80), Math.min(H.inkW, 1.6 / Math.max(1, S))) } : H, s0);
       /* the rim strokes: ink (and paper) strokes wider than any keyline, before anything else of the word */
       const isRim = (o) => o.k === "stroke" && ((o.ss === H.ink && Math.abs(o.lw / 2 - R.outer) < 0.01) || (o.ss === INV_RIM.paperColor && Math.abs(o.lw / 2 - R.key - R.paper) < 0.01));
       const rims = ops.filter(isRim);
@@ -104,7 +105,11 @@ export async function run(ok, { bank, fontsApi, dir = null, verbose = !!process.
       if ( !inkS ) { floors.push(`${face} ${t} ${rim} S${S}: no ink rim of reach ${R.outer.toFixed(2)} px (S ${s0}; ink strokes ${ops.filter((o) => o.k === "stroke" && o.ss === H.ink).slice(0, 3).map((o) => (o.lw / 2).toFixed(2)).join(" ")})`); continue; }
       const band = rim === "ink" ? R.ink : R.paper;
       const spec = rim === "ink" ? INV_RIM.ink : INV_RIM.paper;
-      if ( band < spec.min - 1e-9 || band > spec.max + 1e-9 ) floors.push(`${face} ${t} ${rim} S${S}: band ${band.toFixed(2)} outside [${spec.min}, ${spec.max}]`);
+      /* the floors and caps hold at the line scale: S itself, or (OUTLINESCALE) INV_LINE.ref for a smaller picture, whose band is then
+         the ref band x S / ref (a scaled-down copy, no pixel floor at the small size) */
+      const ref = D.INV_LINE?.ref ?? 0, Sl = s0 < ref ? ref : s0, lf = s0 / Sl;
+      if ( band < spec.min * lf - 1e-9 || band > spec.max * lf + 1e-9 ) floors.push(`${face} ${t} ${rim} S${S}: band ${band.toFixed(2)} outside [${(spec.min * lf).toFixed(2)}, ${(spec.max * lf).toFixed(2)}]`);
+      if ( Math.abs(band - Math.min(spec.max, Math.max(spec.min, spec.w * Sl)) * lf) > 1e-6 ) floors.push(`${face} ${t} ${rim} S${S}: band ${band.toFixed(3)} is not the line-scale band`);
       if ( rim === "paper" && (!papS || papS.lw >= inkS.lw || ops.indexOf(papS) < ops.indexOf(inkS)) ) paperBad.push(`${face} ${t} S${S}`);
       if ( rim === "ink" && papS ) paperBad.push(`${face} ${t} ink rim has paper S${S}`);
       /* reach: the rim's path covers the letters AND the block (the duplicate's offset), and nothing farther */

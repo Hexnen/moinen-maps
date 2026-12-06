@@ -4,7 +4,7 @@ import { bbox, crackLines } from "./geom.mjs";
 import { rng } from "./rng.mjs";
 import { pictureGeometry, settleCenter, CRACK_W, crackSeed } from "./shape.mjs";
 import { paintShards, SHARD_MARGIN } from "./shards.mjs";
-import { INV_RIM, unpinkHsl, isPink } from "./design.mjs";
+import { INV_RIM, INV_LINE, unpinkHsl, isPink } from "./design.mjs";
 
 export const MAX_SIDE = 2048;
 
@@ -460,8 +460,10 @@ export function paintPicture(plan, bank, p, S, make) {
   if ( p.shards ) return paintShardPicture(plan, bank, p, S, make);
   /* small words: outlines in cap units would close the counters (a P turns into a blob below ~40 px), so they thin out with size,
      keeping at least about 1.5 px of ink. Hand-letterers do the same: small lettering gets a lighter line. */
-  if ( S < 80 ) {
-    const H0 = plan.hand, k = Math.max(0.38, S / 80), ink = Math.max(H0.inkW * k, Math.min(H0.inkW, 1.6 / Math.max(1, S)));
+  /* OUTLINESCALE: an invincible word's lines are those of its INV_LINE.ref picture scaled down (lineS), so this thinning reads Sl */
+  const Sl = lineS(plan.hand, S);
+  if ( Sl < 80 ) {
+    const H0 = plan.hand, k = Math.max(0.38, Sl / 80), ink = Math.max(H0.inkW * k, Math.min(H0.inkW, 1.6 / Math.max(1, Sl)));
     plan = Object.create(plan, { hand: { value: { ...H0, inkW: ink, out2W: H0.out2W * k, inflate: H0.inflate * Math.max(0.6, k) } } });
   }
   const geo = pictureGeometry(plan, bank, p, S);   // FONTSEL: at its size (a face's optical sizes)
@@ -657,14 +659,20 @@ const UNION_RIM = 0.6, UNION_INNER = 0.45;
    `outer` = how far the whole rim reaches past the letters' outline */
 export function rimPx(H, S) {
   const cl = (v, a, b) => Math.min(b, Math.max(a, v));
-  const key = Math.max(1, H.inkW * UNION_RIM * S);
+  /* OUTLINESCALE: under INV_LINE.ref the ref picture's widths (floors and all) scaled by S / ref */
+  const Sl = lineS(H, S), f = S / Sl;
+  const key = Math.max(1, H.inkW * UNION_RIM * Sl) * f;
   if ( H.halo === "paper" ) {
-    const R = INV_RIM.paper, paper = cl(R.w * S, R.min, R.max), ink = cl(R.line * S, R.lineMin, R.lineMax);
+    const R = INV_RIM.paper, paper = cl(R.w * Sl, R.min, R.max) * f, ink = cl(R.line * Sl, R.lineMin, R.lineMax) * f;
     return { key, paper, ink, outer: key + paper + ink };
   }
-  const R = INV_RIM.ink, ink = cl(R.w * S, R.min, R.max);
+  const R = INV_RIM.ink, ink = cl(R.w * Sl, R.min, R.max) * f;
   return { key, paper: 0, ink, outer: key + ink };
 }
+/* OUTLINESCALE (1.9.42, design.mjs INV_LINE): the scale an invincible (union keyline) picture's LINE widths are worked out at: S itself at
+   or over INV_LINE.ref, else ref (the caller multiplies by S / ref: the small picture is the ref picture's lines scaled down). Other
+   styles: S (their pixel floors stay). */
+export function lineS(H, S) { return H?.keyline === "union" && S > 0 && S < INV_LINE.ref ? INV_LINE.ref : S; }
 /* how far the rim reaches in cap units, for the picture's extents: at S, and at least its share without the pixel cap (a picture too big
    for MAX_SIDE is painted at a smaller S, where the capped band is a bigger share of the cap) */
 function rimReach(H, S) {
@@ -682,7 +690,7 @@ function paintRim(ctx, H, geo, S, ox, oy) {
   }
   if ( !outer.length ) return;
   const ddx = H.depth > 0 ? Math.cos(H.depthAng) * H.depth * S : 0, ddy = H.depth > 0 ? Math.sin(H.depthAng) * H.depth * S : 0;
-  const n = Math.max(1, Math.ceil(Math.hypot(ddx, ddy) / Math.max(1, (r.outer - r.key) * 0.9)));
+  const n = Math.max(1, Math.ceil(Math.hypot(ddx, ddy) / Math.max(S / lineS(H, S), (r.outer - r.key) * 0.9)));   // (OUTLINESCALE: the ref picture's spacing, scaled)
   ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round";
   const all = () => { ctx.beginPath(); for ( let k = 0; k <= n; k++ ) path(ctx, outer, S, ox + ddx * k / n, oy + ddy * k / n); };
   const band = (w, colour) => { all(); ctx.strokeStyle = colour; ctx.fillStyle = colour; ctx.lineWidth = 2 * w; ctx.stroke(); };
@@ -692,7 +700,9 @@ function paintRim(ctx, H, geo, S, ox, oy) {
 }
 function paintUnion(ctx, plan, geo, all, wb, S, ox, oy, canvas, make, p) {
   const H = plan.hand, Ls = plan.layout.letters, pre = plan.layout.pre ?? 0, vertical = plan.layout.arrange === "vertical";
-  const rim = Math.max(1, H.inkW * UNION_RIM * S), inner = Math.max(0.75, H.inkW * UNION_INNER * S);
+  /* OUTLINESCALE: every line below at Sl (= S, or INV_LINE.ref for a small picture) times lf = S / Sl */
+  const Sl = lineS(H, S), lf = S / Sl;
+  const rim = Math.max(1, H.inkW * UNION_RIM * Sl) * lf, inner = Math.max(0.75, H.inkW * UNION_INNER * Sl) * lf;
   const P = (c, cs) => { c.beginPath(); path(c, cs, S, ox, oy); };
   ctx.lineJoin = "round"; ctx.lineCap = "round";
   const isRing = (g) => !!Ls[g.i]?.ring;
@@ -705,11 +715,11 @@ function paintUnion(ctx, plan, geo, all, wb, S, ox, oy, canvas, make, p) {
     const rings = geo.filter(isRing);
     const lay = rings.length ? make(canvas.width, canvas.height) : null, c = lay ? lay.getContext("2d") : ctx;
     c.save(); c.lineJoin = "round"; c.lineCap = "round";
-    const steps = H.block === "heavy" ? Math.max(2, Math.min(28, Math.ceil(H.depth * S / 1.6))) : 1;
+    const steps = H.block === "heavy" ? Math.max(2, Math.min(28, Math.ceil(H.depth * Sl / 1.6))) : 1;   // (OUTLINESCALE: the ref picture's sweep)
     const at = (k, fn) => { c.save(); c.translate(ddx * k / steps * S, ddy * k / steps * S); P(c, all); fn(); c.restore(); };
     c.fillStyle = H.ink; c.strokeStyle = H.ink; c.lineWidth = 2 * rim;
     for ( let k = steps; k >= 1; k-- ) at(k, () => { c.fill("nonzero"); c.stroke(); });
-    c.fillStyle = H.pal.ext; c.strokeStyle = H.pal.ext; c.lineWidth = Math.max(1, S * 0.004);
+    c.fillStyle = H.pal.ext; c.strokeStyle = H.pal.ext; c.lineWidth = Math.max(1, Sl * 0.004) * lf;
     for ( let k = steps; k >= 1; k-- ) at(k, () => { c.fill("nonzero"); if ( steps > 1 ) c.stroke(); });
     if ( lay ) {
       /* a ring's counter shows the scene, never the copy behind it */
@@ -721,7 +731,7 @@ function paintUnion(ctx, plan, geo, all, wb, S, ox, oy, canvas, make, p) {
   /* 2. smear echoes */
   if ( p.smear ) {
     const sm = p.smear, n = Math.min(3, sm.n ?? 3), cxw = (wb.x0 + wb.x1) / 2, cyw = (wb.y0 + wb.y1) / 2;
-    ctx.save(); ctx.strokeStyle = H.pal.ext ?? H.ink; ctx.lineWidth = Math.max(1, S * 0.02);
+    ctx.save(); ctx.strokeStyle = H.pal.ext ?? H.ink; ctx.lineWidth = Math.max(1, Sl * 0.02) * lf;
     for ( let k = n; k >= 1; k-- ) {
       const t = k / n, z = 1 + (sm.zoom ?? 0) * t;
       ctx.save(); ctx.translate(ox + (cxw + (sm.dx ?? 0) * t) * S, oy + (cyw + (sm.dy ?? 0) * t) * S); ctx.scale(z, z); ctx.translate(-(ox + cxw * S), -(oy + cyw * S));
@@ -744,7 +754,7 @@ function paintUnion(ctx, plan, geo, all, wb, S, ox, oy, canvas, make, p) {
     if ( plan.hollow ) { ctx.globalAlpha = 0.2; ctx.fillStyle = H.pal.fill[1]; P(ctx, g.cs); ctx.fill(); ctx.globalAlpha = 1; }   // MOVE: an echo
     else if ( hollow ) {
       P(ctx, g.cs); ctx.fillStyle = H.hollowPaper ?? "#ffffff"; ctx.fill();
-      ctx.strokeStyle = H.pal.fill[1]; ctx.lineWidth = Math.max(2, (H.rimW ?? 0.05) * 2 * S * (Ls[g.i]?.s ?? 1) ** 0.5); ctx.stroke();
+      ctx.strokeStyle = H.pal.fill[1]; ctx.lineWidth = Math.max(2, (H.rimW ?? 0.05) * 2 * Sl * (Ls[g.i]?.s ?? 1) ** 0.5) * lf; ctx.stroke();
     } else {
       P(ctx, g.cs); ctx.fillStyle = fillPaint(ctx, H, H.fill, perLetter ? bbox(g.cs) : fullBox, S, ox, oy, g.i, n); ctx.fill();
       if ( H.tex && H.tex !== "none" ) texture(ctx, plan, H.tex, bbox(g.cs), S, ox, oy, (plan.seed ^ (g.i + 7) * 40503) >>> 0, [g]);

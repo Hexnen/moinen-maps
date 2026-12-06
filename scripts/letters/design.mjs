@@ -1375,6 +1375,14 @@ export const INV_RIM = {
   paper: { w: 0.05, min: 2, max: 12, line: 0.022, lineMin: 1.25, lineMax: 4 },
   paperColor: "#fffdf2"
 };
+/* OUTLINESCALE (1.9.42; the owner 2026-12-06: «obrys napisów kiedy są daleko również musi się zmniejszać. bo teraz są bardzo czarne»): an
+   invincible word (union keyline) painted under `ref` px per cap height is a scaled-down copy of its `ref` px picture: every line of it
+   (the rim under it, the keyline, the inner hairline, the duplicate block's edge, smear and open-face rims) is the `ref` picture's width
+   x S / ref, so no pixel floor holds a far or small word's ink at full weight (a 10 px word kept 3.5 px of rim + keyline each side and a
+   0.75 px hairline inside 1.5 px stems: a black blob). The letters themselves keep the face's optical sizes (shape.mjs opticalSize: stems
+   bolder under stemPx) and the marks keep MARK.px: those are what keep a small word legible. Words at or over `ref` are unchanged.
+   `ref` 80 = where the older small-picture thinning stopped (paint.mjs); provisional (OUTLINESCALE-1). Legacy styles keep their floors. */
+export const INV_LINE = { ref: 80 };
 export function invRim(want, space, back) {
   const v = want === true ? "ink" : want === false ? "none" : want;
   if ( INV_RIM.kinds.includes(v) ) return v === "none" ? null : v;

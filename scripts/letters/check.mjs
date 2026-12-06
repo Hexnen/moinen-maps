@@ -208,6 +208,10 @@ await (await import("./check-marks.mjs")).run(ok, { bank, fontsApi });
 /* 8d6. RIMUNDER: the invincible word's rim under the whole lettering (letters and duplicate block), default on the map, off on the screen;
    calls without it draw what they drew (check-rim.mjs; `node check-rim.mjs <other letters folder>` runs it on another engine) */
 await (await import("./check-rim.mjs")).run(ok, { bank, fontsApi });
+/* 8d7. OUTLINESCALE (1.9.42): a small or far invincible word is its INV_LINE.ref picture scaled down in every line (rim, keyline, hairline,
+   block edge), no pixel floor holding a far word at full ink; legacy styles and big words keep theirs (check-outline.mjs;
+   `node check-outline.mjs <other letters folder>` runs it on another engine: 1.9.41 fails) */
+await (await import("./check-outline.mjs")).run(ok, { bank, fontsApi });
 /* 8e. tools (contract v6): settings, plan filters, authoring, networking, words (check-tools.mjs) */
 await (await import("./check-tools.mjs")).run(ok, { plan, bank, fontsApi });
 /* 8e2. ENGTABLE: every preference is the table's (world, the GM's, live on every seat; a seat's own reduced motion / photosensitive mode;

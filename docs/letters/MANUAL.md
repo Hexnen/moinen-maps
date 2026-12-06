@@ -614,6 +614,18 @@ i.e. a dead choice (the SIZEDEAD lesson), and the multiplier stays independent o
 GM picks the small sizes on purpose; the window shows the percent. Stored values under 0.25 read as 0.25. [V node: check-table
 section 1]
 
+**OUTLINESCALE (1.9.42): the outline shrinks with the word.** The owner, 2026-12-06: «obrys napisów kiedy są daleko również musi się
+zmniejszać. bo teraz są bardzo czarne» (the outline of far words must shrink too, now they are very black). Both ways a word gets
+small (`zoomFollow` zoomed out, Size 0.25 / 0.5) end in the same place: the picture is painted at its drawn size, and the invincible
+look's lines had pixel floors (rim 2.5 px, keyline 1 px, inner hairline 0.75 px), so a 10 px word kept about 3.5 px of ink each side
+and a 0.75 px hairline inside 1.5 px stems: a black blob. Now a picture under `INV_LINE.ref` = 80 px per cap height (design.mjs,
+provisional OUTLINESCALE-1) draws every line (rim, keyline, hairline, the duplicate block's edge and sweep, smear, an open face's rim)
+at the 80 px picture's width x S / 80: a small word is the big one scaled down. Legibility stays with the letters: the face's optical
+sizes (bolder stems under 6.5 px) and the marks' 1.5 px gap still apply, and the size floors (legible 15 px, zoom-follow 10 px) are
+unchanged; the Size multiplier still goes under them on purpose (SIZE025). Words at 80 px and over and the legacy styles draw as before
+(fingerprint: only invincible pictures under 80 px differ); `L.measure`'s rim share is the 80 px share for small words. [V node:
+check-outline.mjs, check-rim; offline renders before/after]
+
 ## 6a. One table picture from the public API (ENGVIEW 1.9.18)
 Status: pending merge (`tactics-zones-engview`). [V node: `check-engview.mjs`, check.mjs section 15; headless two-seat demos]
 
@@ -1197,7 +1209,8 @@ for later calls `L.lookStyle(name)` [V]. `look` keys still win over the style.
     (MAPSEAT's renders), so it is not the fix. A letterer's answer is the holding line: a rim round the WHOLE lettering, the letters
     and their duplicate block together, painted UNDER them. It follows the outer outlines only (round joins; an O's hole and an A's
     eye keep showing the ground), sweeps along the block's offset in one stroke, and starts where the keyline ends.
-    `look.rim: "ink"` (0.07 cap, at least 2.5 px, at most 16 px): an ink rim. It adapts to the ground by itself: on a dark floor ink
+    `look.rim: "ink"` (0.07 cap, at least 2.5 px, at most 16 px; since 1.9.42 the floor holds only from 80 px per cap up, a smaller
+    picture draws the 80 px picture's rim scaled down: OUTLINESCALE, section 6): an ink rim. It adapts to the ground by itself: on a dark floor ink
     on dark is next to invisible (today's look), on bright, mid, busy or fire-lit ground it is the black edge that separates the word.
     `look.rim: "paper"` (a paper band 0.05 cap, 2-12 px, with an ink line 0.022 cap, 1.25-4 px, round it; the knock-out of the impact
     frames' kept word): opt-in for a word that must also stand off a dark ground; with the style's white or pale faces the letters
@@ -1298,8 +1311,10 @@ Status: stable list, append-only. Every new ruling is added here with its date i
 | 2026-11-15 | The map's destruction lettering gets a size slider: 0 = none, 1, 2 = today's size (default), 3 («aktualna wielkość to 2. dodaj też 1 i 3», «0 to brak»); fire and weather lettering the same, as separate sliders («też z pogody i ognia. mogą być osobne») | step the size through the engine's own options (section 6, "A caller's size step"); at the default pass the options untouched | nothing (callers step the drawn size: `L.sizeOf` + `fit: "world"`, section 6); done in moinen-maps SFXSIZE (`scripts/sfx/sfx-size.mjs`, settings `sfxSizeDestruction` / `sfxSizeFire` / `sfxSizeWeather`) |
 | 2026-11-16 | Impact frames at full strength (the cut-in the table calls "sakuga mad"): token effects belong on the token and its close surroundings, never over the whole screen; the flash and the screen effects may take the screen, the stickers may not («na cały ekran błysk i efekty ale nie naklejki», «na żetonie i bliskich okolicach»); stickers are fine with taste, morphing preferred («raczej wolałbym morfowanie niż naklejki», «naklejki spoko ale ze smakiem»); the token must not get bigger («i token nie powinien się powiększać») | do not enlarge a token in your own effects; read `limits.figScale` for the struck figure's box | stickers inside `nearR` (3 token radii, at least 5 % of the short side), the figure at its token's size (`figScale` 1), the morph in the outline; full-field frames, lines, split, tear and punch stay the screen's (SAKUGATOKEN 1.9.27, check-figures 3b) |
 | 2026-12-06 | Map effect words get a switch so their size depends on the zoom: «napisy efektów w moinen maps powinny dostać przełącznik gdzie nie zależą od przybliżenia. czyli jeśli patrzymy z daleka to powinny być małe» | nothing to do: the table's switch acts on every world word; pass `zoomFollow: false` only for a word that must keep its screen size | table switch `zoomFollow` (ZOOMFOLLOW 1.9.40, `followSize`, check-zoom.mjs); default off, floor 10 px, cap 20 % of the view: provisional |
+| 2026-12-06 | The outline of far / small words must shrink with them: «obrys napisów kiedy są daleko również musi się zmniejszać. bo teraz są bardzo czarne» | nothing | 1.9.42 OUTLINESCALE: under 80 px per cap an invincible word's lines are the 80 px picture's scaled down (provisional OUTLINESCALE-1) |
 | 2026-12-06 | The size slider also offers 0.5 and 0.25: «dodaj też opcje na suwaku: 0.5 i 0.25» | nothing: the table's Size is the GM's | 1.9.41 SIZE025: `scale` 0.25-2.5 step 0.05, no minimum drawn size (provisional SIZE025-1) |
 | 2026-12-06 | Map effect words near the map's edges stay at their effect; they may reach outside the map: asked whether a blast word that jumps 8-18 squares away near an edge should stay at the effect, «Może wychodzić poza mapę». Replaces "a word that cannot stand clean near its effect may stand farther away, clean" | lay words out in the seat's whole view, not the scene rectangle; look for a clean spot near the thing first, smaller there before farther away | nothing (caller side: moinen-maps PASTMAP, `sfx-ui` mapView, `sfx-seat` NEAR_K; provisional PASTMAP-1 NEAR_K 0.5, PASTMAP-2 readable on the screen and off Foundry's panels, else today's farther search) |
+| 2026-12-06 | The map's own group sliders (destruction, fire, weather) also offer 0.25 and 0.5: «a te suwaki dla ognia i zniszczeń te w menu zniszczeń» | nothing: caller side | moinen-maps SIZE025 (no engine change): the stored size is a CODE (0 none, 0.25, 0.5, 1 = 0.7, 2 = today's, 3 = 1.4; old values keep their meaning, no migration); a small code is laid out as today's size and DRAWN at 0.25 / 0.5 of what the layout gave the word on that seat, no floor under it; labels in percent; Tokens stays 70/100/140 (held equal to plus-ultra's three reaction sizes) |
 | 2026-11-16 | On 1.9.27's film: «gwiazda za duża» (the star is too big): the black frame's star and the star window belong to the token too | nothing: the flash frames' star is the engine's | the star and the star window inside `nearR` (`flashStar`, `windowStar`), the black field and its focus lines stay the screen's flash (SAKUGASTAR 1.9.28, check-figures 3c) |
 
 ## 15. Tools: settings, authoring, designer, accessibility
@@ -1372,7 +1387,7 @@ own resolution lines from the base tree and the new one over the same stored val
 The map's settings by name, as they exist now (all world, `config: false`, restricted; nothing else of the map's lettering is a
 setting): `moinen-maps.sfxLetters` (`all` / `big` / `off`), `moinen-maps.sfxWordsWorld` (`en` / `pl`; `auto` only while no GM's seat
 has named a set, and then every seat letters English), `moinen-maps.sfxLayer` (`ground` / `tokens` / `weather` / `overlay` / `top`),
-`moinen-maps.sfxSizeDestruction` / `sfxSizeFire` / `sfxSizeWeather` (0..3, 2 = today's size), and the marker
+`moinen-maps.sfxSizeDestruction` / `sfxSizeFire` / `sfxSizeWeather` / `sfxSizeTokens` (size codes 0, 0.25, 0.5, 1, 2, 3 = none, 25 %, 50 %, 70 %, today's, 140 %; Tokens 0..3), `sfxOn*` switches, and the marker
 `moinen-maps.sfxTableMigrated`. GONE since GMALLMAPS: the client settings `sfxLetters`, `sfxLayer` and `sfxWords` (a seat's own word
 set) and the world switch `sfxLettersWorld` ("for everyone"): none is registered or read; the migration folded them in once (an old
 `sfxLettersWorld` = false became `sfxLetters` = `off`), and a world document `moinen-maps.sfxLettersWorld` left behind by an older
@@ -1736,6 +1751,8 @@ Status: planned (the owner ordered all of it on 2026-11-13). Sections that will 
   wish); section 15 table row; section 14 ruling row. Default off: every picture of a default table as before.
 - 2026-12-06 (SIZE025, 1.9.41): section 6 + section 15 row - the table's Size (`scale`) goes down to 0.25 (was 0.5), no minimum
   drawn size under it (provisional SIZE025-1); section 14 ruling row. Every picture at sizes 0.5-2.5 as before.
+- 2026-12-06 (OUTLINESCALE, 1.9.42): section 6 - small and far invincible words draw every line as a scaled-down copy of their 80 px
+  picture (no pixel floor on rim, keyline, hairline, block edge); section 14 ruling row. Pictures at 80 px and over unchanged.
 - 2026-12-06 (PASTMAP, caller side, no engine change): section 5 seat layout - map words may reach past the map's edge (the seat's
   whole view is room) and look for a clean spot at their effect first (NEAR_K), the farther search only where none is near ("far");
   section 14 ruling row.
