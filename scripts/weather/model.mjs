@@ -558,8 +558,16 @@ export function levels(preset) {
 
 /* ---------------------------------------------------------------- the cloud drift */
 
-/** Clouds drift with the scene wind at this share of its speed, at least a light breeze (as wind str). */
-export const CLOUD_SPEED = 0.55, CLOUD_BREEZE = 0.35;
+/**
+ * Clouds drift with the scene wind at this share of its speed, at least a light breeze (as wind str). The share is set by the
+ * clouds' SIZE, not by the air's speed: the field's clouds are ~10 squares across (its main octaves, 7.5 and 11 squares), so a cloud
+ * that moved with the ground wind (4 squares / s at str 1, the rain's and the wind lines' drift) passed its own length every 2-5 s
+ * and the whole sky raced (owner 2026-12-06: "the clouds fly too fast for the wind"; the share was 0.55). Real clouds take a minute
+ * or more to pass their own length even in a strong wind; at 0.1 a cloud passes its length in ~25 s at str 1, ~50 s at str 0.5 and
+ * ~70 s in the calm-air breeze, so the near weather (rain, snow, dust, wind lines, embers) clearly outruns the high sky, downwind.
+ * Gusts do not reach the clouds (the base strength only), and the cloud shadows are the same field: they move with the bodies.
+ */
+export const CLOUD_SPEED = 0.1, CLOUD_BREEZE = 0.35;
 /** The clouds' velocity (squares / s) in a state. */
 export function cloudVel(st) {
   const w = st.wind ?? WIND_DEFAULT, v = Math.max(w.str ?? 0, CLOUD_BREEZE) * SPEED_SQ * CLOUD_SPEED, d = dirVec(w.dir ?? 0);

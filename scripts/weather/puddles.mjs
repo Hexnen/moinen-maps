@@ -16,8 +16,7 @@ import { GROUND_VERT } from "./glsl.mjs";
 import { CellCache, CELL_VERT, cellFrag, showFrag } from "./cells.mjs";
 import { addToGround } from "./ground-layer.mjs";
 import { parallaxSurface, surfUniforms, setSurfUniforms } from "./surface-ride.mjs";
-import { gate } from "./model.mjs";
-import { dirVec } from "../wind.mjs";
+import { gate, cloudVel } from "./model.mjs";
 import { bindBack } from "./rt-bind.mjs";
 
 export const PUDDLE_MODES = ["off", "simple", "full"];
@@ -172,9 +171,9 @@ export class PuddlePass {
     u.uView[0] = st.view?.lift ?? 0.5; u.uView[1] = st.view?.squash ?? 0.8;
     u.uOrg[0] = geo.ox; u.uOrg[1] = geo.oy; u.uOrg[2] = geo.ap; u.uOrg[3] = geo.grid / geo.ap;
     u.uMirLen = LOOK.len * geo.grid / geo.ap;
-    // (the clouds in the water drift with the wind: a square every 1.5 s at least, faster in a wind)
-    const wd = dirVec(st.wind?.dir ?? 0), cs = (0.7 + 1.5 * (st.wind?.str ?? 0)) * geo.grid / geo.ap;
-    u.uCloud[0] = wd[0] * cs; u.uCloud[1] = wd[1] * cs;
+    // (the clouds in the water drift as the sky's clouds do: model.mjs cloudVel, squares / s -> art cells / s)
+    const cv = cloudVel(st), cs = geo.grid / geo.ap;
+    u.uCloud[0] = cv[0] * cs; u.uCloud[1] = cv[1] * cs;
     this.geo = geo;
     // (wet ground mirrors too: at level 1 without puddles as well; 2 = the scene's puddles off / no ground state)
     const on = this.mode !== "off" && ground.uWet > 0.002 && ground.uPuddle < 1.9 && ground.uHasInfo === 1;
