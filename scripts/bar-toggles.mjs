@@ -13,9 +13,15 @@ import { barShown, setBarShown } from "./director/bar.mjs";
  * (CONFIG.moinenMaps.noDirector unset). A panel switched off leaves no box on the page (the meter and the filter are taken out; the
  * director bar stays with display: none, so the combat dock's size observer sees it come back), so what keeps clear of it (the turn
  * camera, the folded Orbit button, the party column, the combat dock) stops giving it room.
+ *
+ * LETRZOOM: a fourth toggle, the GM's only: the lettering table's switch "zoomFollow" (LETR 1.9.40: map words keep their scene size,
+ * small from far away). It IS the table's value (world, written by a GM): read with the engine's public L.table, written with
+ * L.setTable, followed through the engine's hook "moinenLettersTable" (fires on every seat after any change, also from the lettering
+ * settings window), so the toggle and that window never disagree. A player gets no toggle (the table is the GM's); an engine without
+ * the key (older than 1.9.40) or without L.setTable gives none either.
  */
 
-const VRAM = "mmVramBar", DIR = "mmDirBar", PINS = "mmPinBar";
+const VRAM = "mmVramBar", DIR = "mmDirBar", PINS = "mmPinBar", ZOOM = "mmLetrZoom";
 /** The meter's tooltip says when it shows: in "warn", and a player's "auto", only while memory runs low. */
 function vramTitle() {
   const m = vramOnMode();
@@ -23,6 +29,16 @@ function vramTitle() {
 }
 const pinsOn = () => { try { return !!game.settings.get(MODULE_ID, "pinPanel"); } catch { return false; } };
 function setPinsOn(on) { if ( !!on === pinsOn() ) return null; try { return game.settings.set(MODULE_ID, "pinPanel", !!on); } catch { return null; } }
+
+/* the lettering engine, once this page has it (MoinenLetters.engine() resolves after setup; read synchronously while the menu builds) */
+let LE = null;
+const zoomKnown = () => typeof LE?.setTable === "function" && LE.table && "zoomFollow" in LE.table;
+const zoomOn = () => !!LE?.table?.zoomFollow;
+function setZoomOn(on) {
+  if ( !zoomKnown() || !!on === zoomOn() ) return null;
+  return Promise.resolve(LE.setTable({ zoomFollow: !!on })).then((done) => { if ( done === false ) follow(ZOOM, zoomOn()); return done; })
+    .catch((e) => { console.warn("moinen-maps | lettering zoom toggle", e); follow(ZOOM, zoomOn()); });
+}
 
 function addToggles(controls) {
   const g = controls[GROUP]; if ( !g ) return;
@@ -34,6 +50,10 @@ function addToggles(controls) {
   if ( game.user.isGM && !globalThis.CONFIG?.moinenMaps?.noDirector ) {
     g.tools[DIR] = { name: DIR, order: 901, toggle: true, active: barShown(), icon: "fa-solid fa-clapperboard",
       title: "MOINENMAPS.Tool.dirBar", onChange: (_ev, on) => { setBarShown(on); } };
+  }
+  if ( game.user.isGM && zoomKnown() ) {
+    g.tools[ZOOM] = { name: ZOOM, order: 902, toggle: true, active: zoomOn(), icon: "fa-solid fa-text-height",
+      title: "MOINENMAPS.Tool.letrZoom", onChange: (_ev, on) => { setZoomOn(on); } };
   }
 }
 
@@ -56,3 +76,15 @@ Hooks.on("moinenMapsVram", () => {
 });
 Hooks.on("moinenMapsBarToggle", (which, on) => { if ( which === "dirBar" ) follow(DIR, on); });
 Hooks.on("moinenMapsPanel", () => follow(PINS, pinsOn()));
+// LETRZOOM: the table changed (the lettering window, a macro, another GM): the toggle follows
+Hooks.on("moinenLettersTable", (table) => follow(ZOOM, !!table?.zoomFollow));
+// the engine arrives after the first menu was built: take it, and rebuild the menu once if the GM's toggle was missing from it
+Hooks.once("ready", () => {
+  const reg = globalThis.MoinenLetters;
+  if ( typeof reg?.engine !== "function" ) return;
+  Promise.resolve(reg.engine()).then((L) => {
+    LE = L ?? null;
+    if ( !game.user.isGM || !zoomKnown() || !ui.controls?.controls?.[GROUP] ) return;
+    if ( !ui.controls.controls[GROUP].tools?.[ZOOM] && ui.controls.rendered ) ui.controls.render({ reset: true });
+  }).catch(() => {});
+});

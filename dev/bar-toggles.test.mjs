@@ -5,7 +5,9 @@
 //   3. who gets which toggle: the GM both, a player the meter's only, the director's not when the director is killed;
 //   4. a setting changed elsewhere (the settings window) moves the toggle; the meter's tooltip says when a player's meter shows;
 //   5. the pin filter's toggle is "pinPanel" (TOGL-4: hidden by default), for everyone; the filter's own X moves it;
-//   6. a browser still holding "shown" from the old default gets the legend hidden once (PINS-1), then keeps its own choice.
+//   6. a browser still holding "shown" from the old default gets the legend hidden once (PINS-1), then keeps its own choice;
+//   7. LETRZOOM: the GM's toggle of the lettering table's "zoomFollow" reads L.table, writes L.setTable, follows the hook
+//      "moinenLettersTable"; none for a player, none on an engine without the key.
 const hooks = {};
 const on = (n, f) => { (hooks[n] ??= []).push(f); return hooks[n].length; };
 globalThis.Hooks = { on, once: on, off() {}, callAll: (n, ...a) => { for ( const f of hooks[n] ?? [] ) f(...a); } };
@@ -125,6 +127,43 @@ store.set("pinPanel", false); store.delete("pinPanelHiddenOnce");
 F.hideLegendOnce();
 ok(game.settings.get("moinen-maps", "pinPanel") === false && sets === 0, "old stored 'hidden': stays hidden, untouched");
 game.settings.set = realSet;
+
+// 7. LETRZOOM: the lettering table's zoomFollow, through the engine's public API only (the stub stands for LETR 1.9.40+)
+{
+  let table = { enabled: true, scale: 1, zoomFollow: false }, writes = [];
+  const fakeL = {
+    get table() { return { ...table }; },
+    async setTable(v) { if ( !game.user.isGM ) return false; writes.push(v); table = { ...table, ...v }; Hooks.callAll("moinenLettersTable", { ...table }, {}); return true; }
+  };
+  ui.controls.controls = {}; ui.controls.control = null;
+  ok(!build().mmLetrZoom, "before the engine is in: no lettering toggle");
+  globalThis.MoinenLetters = { engine: () => Promise.resolve(fakeL) };
+  ui.controls.controls = { [GROUP]: { name: GROUP, tools: {} } }; ui.controls.rendered = true;
+  let resets = 0; const realRender = ui.controls.render; ui.controls.render = (o) => { if ( o?.reset ) resets++; renders++; };
+  for ( const f of hooks.ready ?? [] ) { try { f(); } catch { /* other modules' ready needs more of Foundry */ } }
+  await new Promise((r) => setTimeout(r, 0));
+  ok(resets === 1, "the engine arrives after the first menu: the menu is rebuilt once (render reset)");
+  t = build();
+  ok(t.mmLetrZoom?.toggle && t.mmLetrZoom.active === false && t.mmLetrZoom.icon === "fa-solid fa-text-height" && t.mmLetrZoom.title === "MOINENMAPS.Tool.letrZoom",
+    "GM: the lettering toggle, off like the table (default), text-height icon");
+  t.mmLetrZoom.onChange(null, true); await new Promise((r) => setTimeout(r, 0));
+  ok(writes.length === 1 && writes[0].zoomFollow === true && Object.keys(writes[0]).length === 1 && table.zoomFollow === true, "on: one L.setTable({ zoomFollow: true }), nothing else written");
+  t.mmLetrZoom.onChange(null, true); await new Promise((r) => setTimeout(r, 0));
+  ok(writes.length === 1, "on again while on: nothing written");
+  t.mmLetrZoom.active = true;                                        // (Foundry flips the clicked toggle itself)
+  ui.controls.controls = { [GROUP]: { name: GROUP, tools: t } }; ui.controls.control = ui.controls.controls[GROUP]; activated = null;
+  await fakeL.setTable({ zoomFollow: false });                       // what the lettering settings window does
+  ok(activated?.toggles?.mmLetrZoom === false, "the table changed in the lettering window: the toggle follows");
+  ui.controls.control = null;
+  await fakeL.setTable({ zoomFollow: true });
+  ok(t.mmLetrZoom.active === true, "changed while another group is open: the stored toggle follows");
+  game.user.isGM = false;
+  ok(!build().mmLetrZoom, "a player: no lettering toggle (the table is the GM's)");
+  game.user.isGM = true;
+  table = { enabled: true, scale: 1 };
+  ok(!build().mmLetrZoom, "an engine without zoomFollow (older than 1.9.40): no toggle");
+  ui.controls.render = realRender; delete globalThis.MoinenLetters;
+}
 
 console.log(fails ? `${fails} failed` : "bar-toggles: all ok");
 process.exit(fails ? 1 : 0);

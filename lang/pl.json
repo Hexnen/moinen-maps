@@ -516,6 +516,7 @@
   "MOINENMAPS.Tool.vramBarLow": "Wskaźnik VRAM (gdy brakuje pamięci)",
   "MOINENMAPS.Tool.dirBar": "Pasek reżysera",
   "MOINENMAPS.Tool.pinBar": "Filtr pinezek",
+  "MOINENMAPS.Tool.letrZoom": "Rozmiar napisów z przybliżeniem",
   "MOINENMAPS.Panel.title": "Dzielnice",
   "MOINENMAPS.Panel.search": "Szukaj dzielnic",
   "MOINENMAPS.Panel.revealAll": "Odkryj wszystkie",

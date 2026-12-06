@@ -516,6 +516,7 @@
   "MOINENMAPS.Tool.vramBarLow": "VRAM meter (when memory runs low)",
   "MOINENMAPS.Tool.dirBar": "Director bar",
   "MOINENMAPS.Tool.pinBar": "Pin filter",
+  "MOINENMAPS.Tool.letrZoom": "Word size follows zoom",
   "MOINENMAPS.Panel.title": "Districts",
   "MOINENMAPS.Panel.search": "Search districts",
   "MOINENMAPS.Panel.revealAll": "Reveal all",
