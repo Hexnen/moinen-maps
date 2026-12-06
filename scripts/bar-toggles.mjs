@@ -19,9 +19,16 @@ import { barShown, setBarShown } from "./director/bar.mjs";
  * L.setTable, followed through the engine's hook "moinenLettersTable" (fires on every seat after any change, also from the lettering
  * settings window), so the toggle and that window never disagree. A player gets no toggle (the table is the GM's); an engine without
  * the key (older than 1.9.40) or without L.setTable gives none either.
+ *
+ * MAPLETR (owner, 2026-12-06: «dodaj wszystkie ustawienia napisów które dotyczą moinen maps jako nową zakładkę/button w moinen maps»):
+ * a button (not a toggle), for everyone: it opens the map's lettering window (sfx-table-ui.mjs, api.sfx.open) on its "Lettering" tab -
+ * every lettering setting that changes the map's words: the engine's table settings (sfx-letr.mjs) beside the map's own (tab "Map").
+ * The GM edits and saves for the table; a player reads, as in the engine's own window.
  */
 
-const VRAM = "mmVramBar", DIR = "mmDirBar", PINS = "mmPinBar", ZOOM = "mmLetrZoom";
+const VRAM = "mmVramBar", DIR = "mmDirBar", PINS = "mmPinBar", ZOOM = "mmLetrZoom", LETTERS = "mmLetters";
+/* MAPLETR: the map's lettering window through the module's api (no import of the window here: it needs Foundry's ApplicationV2) */
+const openLetters = () => { try { return game.modules.get(MODULE_ID)?.api?.sfx?.open?.({ tab: "letters" }) ?? null; } catch { return null; } };
 /** The meter's tooltip says when it shows: in "warn", and a player's "auto", only while memory runs low. */
 function vramTitle() {
   const m = vramOnMode();
@@ -55,6 +62,7 @@ function addToggles(controls) {
     g.tools[ZOOM] = { name: ZOOM, order: 902, toggle: true, active: zoomOn(), icon: "fa-solid fa-text-height",
       title: "MOINENMAPS.Tool.letrZoom", onChange: (_ev, on) => { setZoomOn(on); } };
   }
+  g.tools[LETTERS] = { name: LETTERS, order: 903, button: true, icon: "fa-solid fa-burst", title: "MOINENMAPS.Tool.letters", onChange: () => { openLetters(); } };
 }
 
 /** A setting changed elsewhere (the settings window, the panel's own switch, a macro): the toggle follows without a click. */

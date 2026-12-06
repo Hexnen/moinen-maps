@@ -7,7 +7,8 @@
 //   5. the pin filter's toggle is "pinPanel" (TOGL-4: hidden by default), for everyone; the filter's own X moves it;
 //   6. a browser still holding "shown" from the old default gets the legend hidden once (PINS-1), then keeps its own choice;
 //   7. LETRZOOM: the GM's toggle of the lettering table's "zoomFollow" reads L.table, writes L.setTable, follows the hook
-//      "moinenLettersTable"; none for a player, none on an engine without the key.
+//      "moinenLettersTable"; none for a player, none on an engine without the key;
+//   8. MAPLETR: the "Lettering settings" button for everyone opens the map lettering window on its Lettering tab.
 const hooks = {};
 const on = (n, f) => { (hooks[n] ??= []).push(f); return hooks[n].length; };
 globalThis.Hooks = { on, once: on, off() {}, callAll: (n, ...a) => { for ( const f of hooks[n] ?? [] ) f(...a); } };
@@ -163,6 +164,24 @@ game.settings.set = realSet;
   table = { enabled: true, scale: 1 };
   ok(!build().mmLetrZoom, "an engine without zoomFollow (older than 1.9.40): no toggle");
   ui.controls.render = realRender; delete globalThis.MoinenLetters;
+}
+
+// 8. MAPLETR: a button (no toggle) for everyone that opens the map's lettering window on its Lettering tab (through api.sfx.open)
+{
+  const opened = [];
+  const realGet = game.modules.get;
+  game.modules.get = (id) => (id === "moinen-maps" ? { api: { sfx: { open: (o) => { opened.push(o); return {}; } } } } : null);
+  for ( const gm of [true, false] ) {
+    game.user.isGM = gm;
+    const b = build().mmLetters;
+    ok(b?.button === true && !b.toggle && b.icon === "fa-solid fa-burst" && b.title === "MOINENMAPS.Tool.letters" && b.order === 903, `${gm ? "GM" : "player"}: the lettering settings button`);
+    b.onChange(); ok(opened.at(-1)?.tab === "letters", `${gm ? "GM" : "player"}: it opens the window on the Lettering tab`);
+  }
+  game.user.isGM = true;
+  game.modules.get = () => null;
+  let threw = false; try { build().mmLetters.onChange(); } catch { threw = true; }
+  ok(!threw, "without the module's api (not ready yet): the button does nothing, throws nothing");
+  game.modules.get = realGet;
 }
 
 console.log(fails ? `${fails} failed` : "bar-toggles: all ok");

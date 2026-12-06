@@ -55,7 +55,7 @@ import * as RX from "./sfx-react.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { buildTimeline } from "../tokens/carry-core.mjs";
 import { hitsOf } from "../tokens/plough-core.mjs";
-import { bridge, engineMenu, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
+import { bridge, engineMenu, letrTable, servingModule, fixWords, get, groupShown, grpOf, guardWrite, lang, layerOpts, migrate, mode, noticeOnce, onDeleted, onPairWritten, reactLinked, registerSettings, setGroup, stepFor, tableNow } from "./sfx-settings.mjs";
 import { FIRE_EVENT, clearBurnOrder, clearLinesUp, fireTypeOf, offFlames, pageFireWords, rimEvent, rimMemo, scheduleBurn, shapeMemo, stageAsk, stageSkip, stopAt, stopBurn } from "./sfx-fire.mjs";
 import { clearUi, mapView, pinBoxes, pinRects, sharedPins, sharedTokens, uiBoxes, uiCache, view } from "./sfx-ui.mjs";
 
@@ -156,13 +156,8 @@ function engine() {
 
 /** MAPSFXSEAT: the size model (sizeFor) of the engine copy the page runs: the registry's copy of the same VERSION and module (L.build) */
 async function servingSizeFor(e) {
-  try {
-    const all = globalThis.MoinenLetters?.copies ?? [], m = e?.build?.module;
-    const c = all.find((q) => q.version === e.version && (!m || String(q.base).includes(`/${m}/`))) ?? all.find((q) => q.version === e.version);
-    if ( !c?.base ) return null;
-    const mod = await import(new URL("./size.mjs", c.base).href);
-    return typeof mod.sizeFor === "function" ? mod.sizeFor : null;
-  } catch { return null; }
+  const mod = await servingModule(e, "./size.mjs");
+  return typeof mod?.sizeFor === "function" ? mod.sizeFor : null;
 }
 
 /* ---------------------------------------------------------------- events in */
@@ -1311,7 +1306,7 @@ export const sfxApi = {
       `clear` empties it. */
   blasts: ({ clear = false } = {}) => { const l = blastLog.map((q) => ({ ...q })); if ( clear ) blastLog = []; return l; },
   /** GMALLMAPS: the table's lettering options as this seat applies them; `open()` shows their window */
-  prefs: () => tableNow(), open: () => UI.open(),
+  prefs: () => tableNow(), open: (o) => UI.open(o),
   /** MAPSWITCH: a group's switch and size as the tabs show them ({ on, size 1..3 }); `set(group, { on?, size? })` writes them for the
       table (a GM only); `linked()`: do the token reactions' words of another module follow the tokens group here? */
   group: (g) => groupShown(g), set: (g, want) => setGroup(g, want), linked: () => reactLinked(),
@@ -1343,7 +1338,9 @@ export function registerSfx() {
   Hooks.on("createSetting", (doc, options, userId) => onPairWritten(doc, userId));
   Hooks.on("updateSetting", (doc, change, options, userId) => onPairWritten(doc, userId));
   Hooks.on("deleteSetting", (doc, options, userId) => onPairWritten(doc, userId));
-  UI.wire({ table: tableNow, guiLang: () => game.i18n?.lang, perf: () => perfMode(), reduced: () => reducedMotion(), engineMenu: engineMenu });
+  UI.wire({ table: tableNow, guiLang: () => game.i18n?.lang, perf: () => perfMode(), reduced: () => reducedMotion(), engineMenu: engineMenu, letr: letrTable });
+  // MAPLETR: the lettering table changed (any window, a macro, another GM, this screen's own signal): the map window's Lettering tab follows
+  Hooks.on("moinenLettersTable", () => UI.follow());
   Hooks.on("moinenMapsPresets", (kind, data) => { if ( kind === "firing" ) onFiring(data?.rec); });
   Hooks.on("moinenMapsWeather", (kind) => onWeather(kind));                     // (MAPTHUNDER: the rain's hiss on a fire)
   Hooks.on("moinenMapsFire", (kind) => {

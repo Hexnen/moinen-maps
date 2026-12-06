@@ -109,6 +109,26 @@ async function engineMenu() {
   try { const e = L ?? await letters(); if ( typeof e?.openSettings === "function" ) { await e.openSettings(); return true; } } catch {}
   return false;
 }
+/** a file of the engine copy the page RUNS (the registry's copy of the same VERSION and module, L.build), or null - never this module's own
+    copy by a static import (another module's newer copy may be the one running): MAPSFXSEAT size.mjs, MAPLETR prefs.mjs */
+export async function servingModule(e, file) {
+  try {
+    const all = globalThis.MoinenLetters?.copies ?? [], m = e?.build?.module;
+    const c = all.find((q) => q.version === e.version && (!m || String(q.base).includes(`/${m}/`))) ?? all.find((q) => q.version === e.version);
+    if ( !c?.base ) return null;
+    return await import(new URL(file, c.base).href);
+  } catch { return null; }
+}
+/** MAPLETR: the engine and the running copy's table description (prefs.mjs: TABLE, cleanTableValue) for the map window's Lettering
+    tab, or null (no engine, an engine older than the table: no L.setTable) */
+async function letrTable() {
+  try {
+    const e = L ?? await letters();
+    if ( typeof e?.setTable !== "function" || !e.table ) return null;
+    const P = await servingModule(e, "./prefs.mjs");
+    return P?.TABLE && typeof P.cleanTableValue === "function" ? { L: e, P } : null;
+  } catch { return null; }
+}
 /* MAPSWITCH: a group's switch and size as the world holds them, and the one write path of the tabs' controls (sfx-tabs.mjs) and the
    macro api: only a GM, only what differs (sfx-size pairWrites). */
 const pairOf = (g) => ({ on: get(SZ.ON_SETTING[g], true), size: get(SZ.SIZE_SETTING[g], SZ.SIZE_DEFAULT) });
@@ -160,4 +180,4 @@ function onPairWritten(doc, userId) {
 export const tableNow = () => PF.tableOf((k) => get(k, PF.TABLE[k]?.def));
 
 // (for sfx.mjs and its other parts)
-export { get, lang, grpOf, registerSettings, layerOpts, guardWrite, onDeleted, fixWords, migrate, noticeOnce, engineMenu, bridge, onPairWritten };
+export { get, lang, grpOf, registerSettings, layerOpts, guardWrite, onDeleted, fixWords, migrate, noticeOnce, engineMenu, letrTable, bridge, onPairWritten };
