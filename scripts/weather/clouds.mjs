@@ -47,6 +47,11 @@ export function coverThr(c) {
 let progs = {};
 const prog = (k, v, f) => progs[k] ??= PIXI.Program.from(v, f, `moinen-maps-clouds-${k}`);
 const RT_VERT = CLOUD_VERT;
+/** The night veil's ceiling (nightCover; read every frame, so it can be tuned live): how far a light under a dense cloud core may lift
+ * Foundry's illumination from the darkness toward the daylight (0: not at all, the first CLOUDEDGE veil; 1: no cap). CLOUDNIGHT
+ * (owner 2026-12-06, "rozjaśnij noc pod chmurami"): 0.4 gives the deck back ~3/4 of its night brightness over lit streets while the
+ * flame-shaped glow a fire painted on the cloud stays faint (measured on Test: Buildings, darkness 0.9: 0 / 0.3 / 0.4 / 0.5 / 1). */
+export const NIGHT_VEIL = { ceil: 0.4 };
 /** The layer's programs (made here, compiled by their first draw, or earlier by the idle pre-warm in weather.mjs). */
 export function cloudPrograms() {
   return [prog("field", RT_VERT, FIELD_FRAG), prog("light", RT_VERT, LIGHT_FRAG), prog("shadow", CLOUD_VERT, SHADOW_FRAG), prog("rays", CLOUD_VERT, RAYS_FRAG),
@@ -91,13 +96,13 @@ export class CloudDisplay {
     this.meshes.push(this.raysGlow);
     this.body = place(new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("body", CLOUD_VERT, BODY_FRAG), { ...common(), uCl: new Float32Array(4), uTor: this.tor, uTorN: 0,
       uOff: this.off, uSeed: 1, uBolt: this.bolt = new Float32Array(4), uOcc: new Float32Array(4) })), 996, Infinity);
-    // the bodies' cover in Foundry's illumination at night (nightCover; tick() attaches it): the same body, its alpha pulling the
-    // illumination back to the baseline (the bodies' blend: dst x (1 - a) + baseline x a), so no light under a cloud lights it
+    // the bodies' cover in Foundry's illumination at night (nightCover; tick() attaches it): the same body, its alpha lowering the
+    // illumination's ceiling (blend MIN: min(light, mix(1, ceiling, a))), so no light under a cloud lights it to full brightness
     const bu0 = this.body.shader.uniforms;
     this.veil = new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("body", CLOUD_VERT, BODY_FRAG), { ...common(), uCl: bu0.uCl, uTor: this.tor, uTorN: 0,
       uOff: this.off, uSeed: 1, uBolt: this.bolt, uOcc: new Float32Array([0, 0, 0, 1]) }));   // (w: 1 / the bodies' opacity, nightCover)
     Object.assign(this.veil, { eventMode: "none", visible: false });
-    this.veil.state.blendMode = bm; this.veil.state.depthTest = false; this.veil.state.culling = false;
+    this.veil.state.blendMode = PIXI.BLEND_MODES.MIN_COLOR; this.veil.state.depthTest = false; this.veil.state.culling = false;
     this.meshes.push(this.veil);
     // the two texture passes: one quad in texel units, drawn straight into its texture (as cells.mjs)
     this.rtQuad = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2).addIndex([0, 1, 2, 0, 2, 3]);
@@ -211,24 +216,28 @@ export class CloudDisplay {
     const c = canvas.colors, box = canvas.effects?.illumination?.lights;
     const day = c?.ambientDaylight?.rgb, dark = c?.ambientDarkness?.rgb;
     const D = day && dark ? day.map((v, i) => v + (dark[i] - v) * night) : null;
-    return box && D && D.some((v, i) => day[i] - v > 1 / 255) ? { box, D } : null;
+    return box && D && D.some((v, i) => day[i] - v > 1 / 255) ? { box, D, day } : null;
   }
 
   /**
    * The bodies' cover in Foundry's illumination (CLOUDEDGE, owner 2026-12-06: the clouds no longer open over fire): at night a light
    * under a cloud, a fire's emission above all (white in the flames' shape, MAX), would light the body over it to full brightness, a
-   * flat bright flame shape on the cloud. The veil, drawn after every light, pulls the illumination back to the baseline under the
-   * body's alpha. Kept last but the moonbeams (nightRays: they light the ground under the shafts).
+   * flat bright flame shape on the cloud. The veil, drawn after every light (blend MIN), caps the illumination under the body's
+   * alpha at a ceiling between the baseline and the daylight (NIGHT_VEIL): the even glow of street lights and torches below it
+   * passes, the hot centres (a fire's flame shape above all) are clipped to it (CLOUDNIGHT: the first veil pulled everything back
+   * to the baseline, so the night under a cloud was black). Kept last but the moonbeams (nightRays: they light the ground under the
+   * shafts).
    */
   nightCover(base) {
     const v = this.veil, on = !!base && this.body.visible;
     v.visible = on;
     if ( !on ) return;
-    const { box, D } = base;
+    const { box, D, day } = base, c = NIGHT_VEIL.ceil;
     // (Foundry's lighting refresh empties the container and lights added later go after us: keep the veil after them)
     if ( v.parent !== box || box.children.at(-1) !== v && box.children.at(-1) !== this.raysGlow ) box.addChild(v);
     const u = v.shader.uniforms, bu = this.body.shader.uniforms;
-    u.uOcc[0] = D[0]; u.uOcc[1] = D[1]; u.uOcc[2] = D[2]; u.uOcc[3] = 1 / Math.max(0.05, bu.uCl[2]); u.uTorN = bu.uTorN; u.uSeed = bu.uSeed;
+    for ( let i = 0; i < 3; i++ ) u.uOcc[i] = D[i] + (day[i] - D[i]) * c;
+    u.uOcc[3] = 1 / Math.max(0.05, bu.uCl[2]); u.uTorN = bu.uTorN; u.uSeed = bu.uSeed;
   }
 
   /**

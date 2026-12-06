@@ -72,6 +72,24 @@ function cloudEdge(b) {
   return cut(b, "  for ( int k = 0; k < 12; k++ ) {\n    if ( k >= uFireN ) break;\n    float r = length(p - uFire[k].xy) / uFire[k].z;\n"
     + "    a *= 1.0 - 0.95 * uFire[k].w * (1.0 - smoothstep(0.45, 1.0, r + 0.25 * (n + 0.5) * r));\n  }\n  a *= uCl.z * edgeFade(p);\n", "  a *= uCl.z;\n");
 }
+// CLOUDNIGHT (2026-12-06, owner "rozjaśnij noc pod chmurami"): the night veil caps the illumination (blend MIN, clouds.mjs
+// NIGHT_VEIL) instead of pulling it back to the baseline; outside the body it draws nothing (discard), not black
+function cloudNight(b) {
+  const cut = cutOnce("CLOUDNIGHT");
+  b = cut(b, "(clouds.mjs nightCover): rgb = its baseline now, w = 1 / the bodies' opacity",
+    "(clouds.mjs nightCover, blend MIN): rgb = the light's ceiling under a dense core, w = 1 / the bodies' opacity");
+  b = cut(b, "  if ( b.r < t - 0.08 ) { fragColor", "  if ( b.r < t - 0.08 ) { if ( uOcc.w > 0.0 ) discard; fragColor");
+  b = cut(b, "  if ( a <= 0.001 ) { fragColor", "  if ( a <= 0.001 ) { if ( uOcc.w > 0.0 ) discard; fragColor");
+  return cut(b, "  // (at night a light under the cloud, a fire's flames above all, must not light the body over it: the cover pulls Foundry's\n"
+    + "  // illumination back to the baseline, mix(light, baseline, k), k the body's own cover (its opacity divided out: a dense core takes\n"
+    + "  // all the light under it), so the body is as dark as anywhere else and the lights show through its gaps and thin rims only)\n"
+    + "  if ( uOcc.w > 0.0 ) { float k = min(1.0, a * uOcc.w); fragColor = vec4(uOcc.rgb * k, 1.0 - k); return; }\n",
+    "  // (at night a light under the cloud, a fire's flames above all, must not light the body over it to full brightness: the cover\n"
+    + "  // caps Foundry's illumination (blend MIN) at a ceiling, mix(1, ceiling, k), k the body's own cover (its opacity divided out: a\n"
+    + "  // dense core holds the whole cap). Light below the ceiling passes untouched, so the deck glows over a lit street as before; only\n"
+    + "  // the hot centres are clipped, so a fire's white flame shape melts into its glow; the gaps and thin rims show the lights whole)\n"
+    + "  if ( uOcc.w > 0.0 ) { float k = min(1.0, a * uOcc.w); fragColor = vec4(mix(vec3(1.0), uOcc.rgb, k), 0.0); return; }\n");
+}
 // TORNADO (2026-12-06): the tornado's ground cache keeps the weather blend's value (its cell pass drops the uPm switch) and the smooth
 // show pass of cells.mjs applies it; these lines (and their comments) besides the uPm switch
 const cutOnce = (tag) => (s, a, by = "") => { assert.equal(s.split(a).length, 2, `${tag} anchor once: ${a.slice(0, 50)}`); return s.replace(a, () => by); };
@@ -90,7 +108,7 @@ function tornadoGround(b) {
     + " * the weather blend's (add, k): the ground layer switches uPm when it renders, after the frame's cells were made, so the show pass\n"
     + " * (cells.mjs showSmooth) applies the switch. */\n" + line.slice(0, -1) + '\n  .replace("fragColor = vec4(add, k);", "fragColor = vec4(add, k);");');
 }
-const BASE_EDITS = { "glsl.mjs": puddleMoves, "clouds-glsl.mjs": cloudEdge, "cells.mjs": tornadoCells, "tornado-glsl.mjs": tornadoGround };
+const BASE_EDITS = { "glsl.mjs": puddleMoves, "clouds-glsl.mjs": (b) => cloudNight(cloudEdge(b)), "cells.mjs": tornadoCells, "tornado-glsl.mjs": tornadoGround };
 for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs", "tornado-glsl.mjs"] ) {
   let base = null;
   try { base = execFileSync("git", ["show", `${BASE}:scripts/weather/${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no git here */ }
@@ -111,6 +129,10 @@ for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs", "to
   ok(has("this.veil = new PIXI.Mesh(this.gAll, new PIXI.Shader(prog(\"body\"") && has("uOcc: new Float32Array([0, 0, 0, 1])") && has("uOcc: new Float32Array(4) })), 996"),
     "CLOUDEDGE: the night veil is the body program in veil mode; the body itself never (uOcc w 0)");
   ok(has("this.nightCover(base);\n    this.nightRays(raysOn, base);"), "CLOUDEDGE: the veil before the moonbeams in the illumination");
+  // CLOUDNIGHT: the veil caps (MIN) at a ceiling between the baseline and the daylight, not at the baseline
+  ok(has("this.veil.state.blendMode = PIXI.BLEND_MODES.MIN_COLOR;"), "CLOUDNIGHT: the veil's blend is MIN (a ceiling, not a pull to the baseline)");
+  ok(has("for ( let i = 0; i < 3; i++ ) u.uOcc[i] = D[i] + (day[i] - D[i]) * c;") && /export const NIGHT_VEIL = \{ ceil: 0\.4 \};/.test(C),
+    "CLOUDNIGHT: the ceiling = baseline + NIGHT_VEIL.ceil (0.4) x (daylight - baseline)");
 }
 
 // TORNADO (tornado.mjs, 2026-12-06): on a leaning map the ground and the marks lie on it (passes of the weather's ground layer, the

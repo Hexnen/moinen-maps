@@ -223,7 +223,7 @@ uniform vec4 uCl;            // threshold, its soft width, opacity (x presence x
 uniform vec4 uTor[3];        // tornadoes: x, y, reach (squares), presence
 uniform int uTorN;
 uniform vec4 uBolt;          // the rain's lightning (storm.mjs): x, y, reach (squares), light (0: exactly the plain clouds)
-uniform vec4 uOcc;           // w > 0: the body's cover into Foundry's illumination at night (clouds.mjs nightCover): rgb = its baseline now, w = 1 / the bodies' opacity
+uniform vec4 uOcc;           // w > 0: the body's cover into Foundry's illumination at night (clouds.mjs nightCover, blend MIN): rgb = the light's ceiling under a dense core, w = 1 / the bodies' opacity
 out vec4 fragColor;
 ${STAGE}
 ${NOISE}
@@ -231,7 +231,7 @@ void main() {
   vec2 p = vW / uGrid.w;
   vec4 b = L4(p);
   float t = uCl.x;
-  if ( b.r < t - 0.08 ) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  if ( b.r < t - 0.08 ) { if ( uOcc.w > 0.0 ) discard; fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
   // (the finest octave fades out under the frame guard between q 0.85 and 0.55, and is skipped below)
   float w9 = uQ >= 1.0 ? 1.0 : smoothstep(0.55, 0.85, uQ);
   float n = (oc7(p) - 0.5) + 0.5 * (oc8(p) - 0.5);
@@ -246,11 +246,12 @@ void main() {
     a *= 1.0 - 0.85 * uTor[k].w * (1.0 - smoothstep(0.35, 1.0, r));
   }
   a *= uCl.z;
-  if ( a <= 0.001 ) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  // (at night a light under the cloud, a fire's flames above all, must not light the body over it: the cover pulls Foundry's
-  // illumination back to the baseline, mix(light, baseline, k), k the body's own cover (its opacity divided out: a dense core takes
-  // all the light under it), so the body is as dark as anywhere else and the lights show through its gaps and thin rims only)
-  if ( uOcc.w > 0.0 ) { float k = min(1.0, a * uOcc.w); fragColor = vec4(uOcc.rgb * k, 1.0 - k); return; }
+  if ( a <= 0.001 ) { if ( uOcc.w > 0.0 ) discard; fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  // (at night a light under the cloud, a fire's flames above all, must not light the body over it to full brightness: the cover
+  // caps Foundry's illumination (blend MIN) at a ceiling, mix(1, ceiling, k), k the body's own cover (its opacity divided out: a
+  // dense core holds the whole cap). Light below the ceiling passes untouched, so the deck glows over a lit street as before; only
+  // the hot centres are clipped, so a fire's white flame shape melts into its glow; the gaps and thin rims show the lights whole)
+  if ( uOcc.w > 0.0 ) { float k = min(1.0, a * uOcc.w); fragColor = vec4(mix(vec3(1.0), uOcc.rgb, k), 0.0); return; }
   float l = clamp(b.g + (1.0 - th) * 0.22 + n * 0.10, 0.0, 1.0);
   vec3 sun = vec3(1.0, 0.995, 0.98), shade = vec3(0.68, 0.72, 0.81), deep = vec3(0.50, 0.55, 0.66);
   vec3 c = mix(mix(deep, shade, smoothstep(0.0, 0.42, l)), sun, smoothstep(0.42, 0.9, l));
