@@ -1,7 +1,7 @@
 // SIZE025 (owner, 2026-12-06: «a te suwaki dla ognia i zniszczeń te w menu zniszczeń», after LETR 1.9.41 gave the lettering's Size 0.25
 // and 0.5): the map's group size sliders reach 0.25 and 0.5 x today's size, beside 0.7, 1 and 1.4 (sfx-size SIZE_CODES).
 //   CODES    the stored value is a size code; every value a world could hold before keeps its meaning (layout step and draw factor) -
-//            checked against the base tree's sfx-size.mjs (git HEAD) value by value: no migration is needed
+//            checked against the base tree's sfx-size.mjs (git 7ab3fb6, before SIZE025) value by value: no migration is needed
 //   SLIDER   slider positions <-> codes per group (Tokens keeps 0.7 / 1 / 1.4: plus-ultra's reactions have three sizes), the writes
 //   DRAW     a small code is laid out as today's size and drawn that share of it (sfx-table drawSmall): exact share, no floor (0.25 is
 //            half of 0.5 also under the legibility floor), its box inside the layout's clean box, on the same side of its subject
@@ -36,7 +36,7 @@ await group("CODES", async () => {
   // (the base tree's sfx-size.mjs: what every stored value meant before; it imports nothing, so a copy in a temp folder runs as it is)
   let base = null;
   try {
-    const txt = execFileSync("git", ["show", "HEAD:scripts/sfx/sfx-size.mjs"], { cwd: root, encoding: "utf8" });
+    const txt = execFileSync("git", ["show", "7ab3fb6:scripts/sfx/sfx-size.mjs"], { cwd: root, encoding: "utf8" });
     if ( !/SIZE_CODES/.test(txt) ) { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "size025-")), "sfx-size.mjs"); fs.writeFileSync(f, txt); base = await import(pathToFileURL(f).href); }
   } catch { base = null; }
   const OLD = [undefined, null, "", "x", 0, 1, 2, 3, "0", "1", "2", "3", 7, -1, 1.4, 2.6, true, false];
@@ -45,7 +45,7 @@ await group("CODES", async () => {
     ok(SZ.stepWith(on, v, g) === step && SZ.drawWith(on, v, g) === 1, `${g} ${on} ${String(v)}: step ${step}, drawn at full share (as before)`);
     if ( base ) { const a = base.shownPair(on, v), b = SZ.shownPair(on, v, g); ok(a.on === b.on && a.size === b.size, `${g} ${on} ${String(v)}: shown the same`); }
   }
-  ok(!!base || process.env.SIZE025_NOBASE, "the base tree's sfx-size.mjs was read (git HEAD without SIZE025)");
+  ok(!!base || process.env.SIZE025_NOBASE, "the base tree's sfx-size.mjs was read (git 7ab3fb6, the last tree without SIZE025)");
   // (the new codes)
   for ( const g of ["destruction", "fire", "weather"] ) {
     for ( const c of [0.25, 0.5] ) ok(SZ.codeOf(c, g) === c && SZ.stepWith(true, c, g) === SZ.SIZE_DEFAULT && SZ.drawWith(true, c, g) === c && SZ.stepWith(false, c, g) === 0, `${g} ${c}: laid out as today's, drawn x${c}`);
