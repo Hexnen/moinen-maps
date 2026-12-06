@@ -48,13 +48,50 @@ const NIGHT_RAYS = [
   "  if ( uEmit.w > 0.5 ) { if ( a <= 0.002 ) discard; fragColor = vec4(uEmit.rgb + vec3(0.62, 0.72, 0.95) * ${RAYS_EMIT.toFixed(3)} * a, 1.0); return; }"
 ];
 const noNightRays = (s) => { let c = s; for ( const l of NIGHT_RAYS ) { assert.equal(c.split(l + "\n").length, 2, `NIGHTRAYS line once: ${l.slice(0, 50)}`); c = c.replace(l + "\n", () => ""); } return c; };
+// CLOUDEDGE (2026-12-06, owner): no fade at the map's edge (edgeFade, uEdge, uEdgeW gone) and no opening over fire (uFire gone):
+// the base with exactly these edits applied must equal the current file
+function cloudEdge(b) {
+  const cut = (s, a, by = "") => { assert.equal(s.split(a).length, 2, `CLOUDEDGE anchor once: ${a.slice(0, 50)}`); return s.replace(a, () => by); };
+  b = cut(b, "uniform vec4 uEdge;          // the rect the pass fades out at: x0, y0, x1, y1 (squares)\nuniform float uEdgeW;        // the fade's width (squares)\n");
+  b = cut(b, "float edgeFade(vec2 p) {\n  vec2 e = min(p - uEdge.xy, uEdge.zw - p);\n  return smoothstep(0.0, 1.0, clamp(min(e.x, e.y) / uEdgeW, 0.0, 1.0));\n}\n`;\n",
+    "`;\n// (CLOUDEDGE, owner 2026-12-06: no fade at the map's edge: the shadow ends sharp at the map, the bodies and shafts at the canvas edge)\n");
+  b = cut(b, " * uShade.x * edgeFade(p);", " * uShade.x;");
+  b = cut(b, "uRay.x * edgeFade(p) * min(", "uRay.x * min(");
+  b = cut(b, ") and open over burning fire\n// (its heat breaks the cloud above it, and the flames stay in view)\n", "); over fire and smoke as\n// anywhere else (owner 2026-12-06: no gap around them)\n");
+  b = cut(b, "uniform vec4 uFire[12];      // burning fire: x, y, reach (squares), presence\nuniform int uFireN;\n");
+  // (and the bodies' veil in Foundry's illumination at night, clouds.mjs nightCover: uOcc)
+  b = cut(b, "uniform vec4 uBolt;          // the rain's lightning (storm.mjs): x, y, reach (squares), light (0: exactly the plain clouds)\n",
+    "uniform vec4 uBolt;          // the rain's lightning (storm.mjs): x, y, reach (squares), light (0: exactly the plain clouds)\n"
+    + "uniform vec4 uOcc;           // w > 0: the body's cover into Foundry's illumination at night (clouds.mjs nightCover): rgb = its baseline now, w = 1 / the bodies' opacity\n");
+  b = cut(b, "  if ( a <= 0.001 ) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n  float l = clamp(",
+    "  if ( a <= 0.001 ) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    + "  // (at night a light under the cloud, a fire's flames above all, must not light the body over it: the cover pulls Foundry's\n"
+    + "  // illumination back to the baseline, mix(light, baseline, k), k the body's own cover (its opacity divided out: a dense core takes\n"
+    + "  // all the light under it), so the body is as dark as anywhere else and the lights show through its gaps and thin rims only)\n"
+    + "  if ( uOcc.w > 0.0 ) { float k = min(1.0, a * uOcc.w); fragColor = vec4(uOcc.rgb * k, 1.0 - k); return; }\n  float l = clamp(");
+  return cut(b, "  for ( int k = 0; k < 12; k++ ) {\n    if ( k >= uFireN ) break;\n    float r = length(p - uFire[k].xy) / uFire[k].z;\n"
+    + "    a *= 1.0 - 0.95 * uFire[k].w * (1.0 - smoothstep(0.45, 1.0, r + 0.25 * (n + 0.5) * r));\n  }\n  a *= uCl.z * edgeFade(p);\n", "  a *= uCl.z;\n");
+}
 for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs"] ) {
   let base = null;
   try { base = execFileSync("git", ["show", `${BASE}:scripts/weather/${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no git here */ }
   if ( base === null ) { console.log(`(PLAIN: no git base ${BASE}, ${f} not compared)`); continue; }
   const cur = fs.readFileSync(path.join(root, "scripts/weather", f), "utf8").replace(/\r\n/g, "\n");
   const b0 = base.replace(/\r\n/g, "\n");
-  eq(strip(f === "clouds-glsl.mjs" ? noNightRays(cur) : cur), strip(f === "glsl.mjs" ? puddleMoves(b0) : b0), `PLAIN ${f}: only the uPm switch (and the listed puddle moves) differ from ${BASE}`);
+  eq(strip(f === "clouds-glsl.mjs" ? noNightRays(cur) : cur), strip(f === "glsl.mjs" ? puddleMoves(b0) : f === "clouds-glsl.mjs" ? cloudEdge(b0) : b0), `PLAIN ${f}: only the uPm switch (and the listed puddle moves / cloud edits) differ from ${BASE}`);
+}
+
+// CLOUDEDGE (clouds.mjs): the bodies and the shafts over the whole canvas rect (sharp to its edge, where Foundry masks the primary
+// group), the shadow and the night glow over the map; no edge fade, no fire openings
+{
+  const C = fs.readFileSync(path.join(root, "scripts/weather/clouds.mjs"), "utf8");
+  const has = (t) => C.includes(t);
+  ok(has("this.body = place(new PIXI.Mesh(this.gAll,") && has("this.rays = place(new PIXI.Mesh(this.gAll,"), "CLOUDEDGE: bodies and shafts over the canvas rect");
+  ok(has("this.shadow = place(new PIXI.Mesh(this.gScene,") && has("this.raysGlow = new PIXI.Mesh(this.gScene,"), "CLOUDEDGE: shadow and night glow on the map");
+  ok(!/fireHoles|uFire|uEdge/.test(C), "CLOUDEDGE: no fire openings, no edge fade");
+  ok(has("this.veil = new PIXI.Mesh(this.gAll, new PIXI.Shader(prog(\"body\"") && has("uOcc: new Float32Array([0, 0, 0, 1])") && has("uOcc: new Float32Array(4) })), 996"),
+    "CLOUDEDGE: the night veil is the body program in veil mode; the body itself never (uOcc w 0)");
+  ok(has("this.nightCover(base);\n    this.nightRays(raysOn, base);"), "CLOUDEDGE: the veil before the moonbeams in the illumination");
 }
 
 // ---------------------------------------------------------------- stub PIXI / canvas

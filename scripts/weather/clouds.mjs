@@ -14,10 +14,14 @@ import { addToGround, leftGround } from "./ground-layer.mjs";
  * meshes that each fetch them:
  *   FIELD   the cloud density, 8 texels per square (half float, linear)
  *   LIGHT   body / its sunlight / the ground shadow / the godrays, on the same grid
- *   SHADOW  sortLayer 254, elevation 0: on the ground and the roofs' level, under tokens, cars and fire (fire makes its own light)
+ *   SHADOW  sortLayer 254, elevation 0: on the ground and the roofs' level, under tokens, cars and fire (fire makes its own light);
+ *           over the map (the scene rect), cut sharp at its edge
  *   RAYS    sortLayer 997, elevation Infinity: light added along the shafts, over the bodies (they glow up through the gaps and show
  *           through the thinner deck, dimmed where a body is); only while the godrays are on
- *   BODY    sortLayer 996, elevation Infinity: above everything (the viewer is above the clouds: rain falls out of them)
+ *   BODY    sortLayer 996, elevation Infinity: above everything (the viewer is above the clouds: rain falls out of them), over fire and
+ *           smoke as anywhere else
+ * THE EDGE (CLOUDEDGE, owner 2026-12-06): no fade margin. The bodies and the shafts cover the whole canvas rect (the map and its
+ * padding) and run sharp up to its edge, where Foundry's mask of the primary group cuts everything drawn in it.
  * THE VIEW: a cloud floats H squares up, so its body is drawn lift x H higher up the screen than the ground under it, and its shadow
  * falls S x H away from the sun (the sun in the upper left, as every lit thing on the module's maps): cloud and shadow separate by
  * the view and the sun.
@@ -59,7 +63,6 @@ export class CloudDisplay {
     this.ticking = false;
     this.off = new Float32Array(NOCT * 2);
     this.tor = new Float32Array(12);
-    this.fire = new Float32Array(48); this.holes = new Map(); this.fireAt = 0; this.fireT = 0;
     this._p = new PIXI.Point();
     this.build();
   }
@@ -69,24 +72,33 @@ export class CloudDisplay {
     this.grid = d.size;
     const quad = (r) => new PIXI.Geometry().addAttribute("aVertexPosition", [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height], 2).addIndex([0, 1, 2, 0, 2, 3]);
     this.gScene = quad(sr); this.gAll = quad(R);
-    const g = this.grid, sq = (r) => new Float32Array([r.x / g, r.y / g, (r.x + r.width) / g, (r.y + r.height) / g]);
-    const common = (edge, w) => ({ uQ: 1, uLight: PIXI.Texture.WHITE, uGrid: new Float32Array([0, 0, TPS, g]), uSize: new Float32Array([1, 1]), uEdge: sq(edge), uEdgeW: w,
+    const g = this.grid;
+    const common = () => ({ uQ: 1, uLight: PIXI.Texture.WHITE, uGrid: new Float32Array([0, 0, TPS, g]), uSize: new Float32Array([1, 1]),
       uNight: 0, translationMatrix: IDENT });
     const place = (m, layer, elev) => { m.eventMode = "none"; Object.assign(m, { elevation: elev, sortLayer: layer, sort: 0, _lastSortedIndex: 0 });
       m.state.blendMode = bm; m.state.depthTest = false; m.state.culling = false; m.visible = false;
       // (the shadow lies on the map: in the weather's ground layer, ground-layer.mjs, which another module may lay on its surface)
       if ( layer === 254 ) addToGround(m); else canvas.primary.addChild(m);
       this.meshes.push(m); return m; };
-    this.shadow = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("shadow", CLOUD_VERT, SHADOW_FRAG), { ...common(sr, 0.35), uShade: new Float32Array(4), uPm: 0 })), 254, 0);
-    this.rays = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(sr, 1.2), uRay: new Float32Array(4), uEmit: new Float32Array(4) })), 997, Infinity);
+    this.shadow = place(new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("shadow", CLOUD_VERT, SHADOW_FRAG), { ...common(), uShade: new Float32Array(4), uPm: 0 })), 254, 0);
+    this.rays = place(new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(), uRay: new Float32Array(4), uEmit: new Float32Array(4) })), 997, Infinity);
     // the same shafts as light in Foundry's illumination at night (MAX_COLOR, as a light source; tick() attaches it): the scene's
-    // darkness multiplies everything drawn on the map, the moonbeams included, so they lift the darkness where they fall
-    this.raysGlow = new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(sr, 1.2), uRay: new Float32Array(4), uEmit: new Float32Array(4) }));
+    // darkness multiplies everything drawn on the map, the moonbeams included, so they lift the darkness where they fall (on the
+    // map: the light ends at its edge, as the ground it lights)
+    this.raysGlow = new PIXI.Mesh(this.gScene, new PIXI.Shader(prog("rays", CLOUD_VERT, RAYS_FRAG), { ...common(), uRay: new Float32Array(4), uEmit: new Float32Array(4) }));
     Object.assign(this.raysGlow, { eventMode: "none", blendMode: PIXI.BLEND_MODES.MAX_COLOR, visible: false });
     this.raysGlow.state.depthTest = false; this.raysGlow.state.culling = false;
     this.meshes.push(this.raysGlow);
-    this.body = place(new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("body", CLOUD_VERT, BODY_FRAG), { ...common(R, 2.5), uCl: new Float32Array(4), uTor: this.tor, uTorN: 0, uFire: this.fire, uFireN: 0,
-      uOff: this.off, uSeed: 1, uBolt: this.bolt = new Float32Array(4) })), 996, Infinity);
+    this.body = place(new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("body", CLOUD_VERT, BODY_FRAG), { ...common(), uCl: new Float32Array(4), uTor: this.tor, uTorN: 0,
+      uOff: this.off, uSeed: 1, uBolt: this.bolt = new Float32Array(4), uOcc: new Float32Array(4) })), 996, Infinity);
+    // the bodies' cover in Foundry's illumination at night (nightCover; tick() attaches it): the same body, its alpha pulling the
+    // illumination back to the baseline (the bodies' blend: dst x (1 - a) + baseline x a), so no light under a cloud lights it
+    const bu0 = this.body.shader.uniforms;
+    this.veil = new PIXI.Mesh(this.gAll, new PIXI.Shader(prog("body", CLOUD_VERT, BODY_FRAG), { ...common(), uCl: bu0.uCl, uTor: this.tor, uTorN: 0,
+      uOff: this.off, uSeed: 1, uBolt: this.bolt, uOcc: new Float32Array([0, 0, 0, 1]) }));   // (w: 1 / the bodies' opacity, nightCover)
+    Object.assign(this.veil, { eventMode: "none", visible: false });
+    this.veil.state.blendMode = bm; this.veil.state.depthTest = false; this.veil.state.culling = false;
+    this.meshes.push(this.veil);
     // the two texture passes: one quad in texel units, drawn straight into its texture (as cells.mjs)
     this.rtQuad = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2).addIndex([0, 1, 2, 0, 2, 3]);
     const st = PIXI.State.for2d(); st.blend = false; st.depthTest = false; st.culling = false; this.rtState = st;
@@ -178,31 +190,58 @@ export class CloudDisplay {
     const ru = this.rays.shader.uniforms;
     ru.uRay[0] = raysOn ? this.cp * CG.rays * raysK : 0; ru.uRay[1] = this.cover; ru.uRay[2] = thr; ru.uRay[3] = Math.min(1, CG.body * ss(this.cp * 1.4) * sky);
     this.rays.visible = raysOn;
-    this.nightRays(raysOn, night);
+    const base = this.baseline(night);
     // (at night the bodies thin: under the dark sky they are seen mostly as the stars and map they hide, and where a light such as a
     // fire reaches them the scene's lighting would show them as flat bright shapes)
     const bu = this.body.shader.uniforms, bodyA = CG.body * ss(this.cp * 1.4) * sky * (1 - 0.25 * night);
     bu.uCl[0] = thr; bu.uCl[1] = soft; bu.uCl[2] = bodyA; bu.uCl[3] = 0.11; bu.uSeed = this.seed;
     this.vortex();
-    this.fireHoles(now);
     this.body.visible = bodyA > 0.002;
+    this.nightCover(base);
+    this.nightRays(raysOn, base);
     this.stats.texels = w * h; this.stats.tps = tps; this.stats.rays = raysOn ? nRays : 0; this.stats.cover = this.cover; this.stats.thr = thr;
     this.stats.tickMs = performance.now() - t0;
   }
 
   /**
-   * The moonbeams in Foundry's illumination: the shafts' light added to its baseline (mix(daylight, darkness, level)) where they
-   * fall, blend MAX_COLOR. Only while the baseline is darker than daylight (by day nothing is drawn).
+   * Foundry's illumination baseline now, mix(daylight, darkness, level), and its container; null by day (the baseline is the
+   * daylight: nothing to draw there) or without lighting.
    */
-  nightRays(raysOn, night) {
-    const g = this.raysGlow, c = canvas.colors, box = canvas.effects?.illumination?.lights;
+  baseline(night) {
+    const c = canvas.colors, box = canvas.effects?.illumination?.lights;
     const day = c?.ambientDaylight?.rgb, dark = c?.ambientDarkness?.rgb;
     const D = day && dark ? day.map((v, i) => v + (dark[i] - v) * night) : null;
-    const on = raysOn && !!box && !!D && D.some((v, i) => day[i] - v > 1 / 255);
+    return box && D && D.some((v, i) => day[i] - v > 1 / 255) ? { box, D } : null;
+  }
+
+  /**
+   * The bodies' cover in Foundry's illumination (CLOUDEDGE, owner 2026-12-06: the clouds no longer open over fire): at night a light
+   * under a cloud, a fire's emission above all (white in the flames' shape, MAX), would light the body over it to full brightness, a
+   * flat bright flame shape on the cloud. The veil, drawn after every light, pulls the illumination back to the baseline under the
+   * body's alpha. Kept last but the moonbeams (nightRays: they light the ground under the shafts).
+   */
+  nightCover(base) {
+    const v = this.veil, on = !!base && this.body.visible;
+    v.visible = on;
+    if ( !on ) return;
+    const { box, D } = base;
+    // (Foundry's lighting refresh empties the container and lights added later go after us: keep the veil after them)
+    if ( v.parent !== box || box.children.at(-1) !== v && box.children.at(-1) !== this.raysGlow ) box.addChild(v);
+    const u = v.shader.uniforms, bu = this.body.shader.uniforms;
+    u.uOcc[0] = D[0]; u.uOcc[1] = D[1]; u.uOcc[2] = D[2]; u.uOcc[3] = 1 / Math.max(0.05, bu.uCl[2]); u.uTorN = bu.uTorN; u.uSeed = bu.uSeed;
+  }
+
+  /**
+   * The moonbeams in Foundry's illumination: the shafts' light added to its baseline where they fall, blend MAX_COLOR, the last in the
+   * container (after the veil). Only at night (by day nothing is drawn).
+   */
+  nightRays(raysOn, base) {
+    const g = this.raysGlow, on = raysOn && !!base;
     g.visible = on;
     if ( !on ) return;
+    const { box, D } = base;
     // (Foundry's lighting refresh empties the container: put it back, as the fire and the storm do)
-    if ( g.parent !== box ) box.addChild(g);
+    if ( g.parent !== box || box.children.at(-1) !== g ) box.addChild(g);
     const gu = g.shader.uniforms, ru = this.rays.shader.uniforms;
     gu.uRay.set(ru.uRay); gu.uEmit[0] = D[0]; gu.uEmit[1] = D[1]; gu.uEmit[2] = D[2]; gu.uEmit[3] = 1;
   }
@@ -212,43 +251,6 @@ export class CloudDisplay {
     const list = vortices(), n = Math.min(3, list.length), T = this.tor;
     for ( let i = 0; i < n; i++ ) { const v = list[i]; T[i * 4] = v.x; T[i * 4 + 1] = v.y; T[i * 4 + 2] = Math.max(2, v.R * 1.3); T[i * 4 + 3] = v.p; }
     this.body.shader.uniforms.uTorN = n;
-  }
-
-  /**
-   * Burning fire opens the cloud bodies over it (its heat breaks the cloud; seen from above the flames would otherwise vanish under
-   * a cloud, or show through as flat bright shapes where the fire's own light skips the scene's darkness). The fire strokes
-   * (api.fire.list, read 4 times a second) as up to 12 circles along them; each opening eases in and out over ~2 s.
-   */
-  fireHoles(now) {
-    const H = this.holes, g = this.grid;
-    if ( now - this.fireAt > 250 || now < this.fireAt ) {
-      this.fireAt = now;
-      let list = [];
-      // (only fire this client is shown: holes over a GM-only or switched-off fire layer would give its strokes away)
-      try { const F = game.modules.get("moinen-maps")?.api?.fire; list = F?.shownHere?.() === false ? [] : F?.list?.() ?? []; } catch { list = []; }
-      for ( const h of H.values() ) h.want = 0;
-      for ( const f of list ) {
-        if ( f.k !== "fire" || !Array.isArray(f.p) || f.p.length < 2 ) continue;
-        const r = (f.r ?? 50) / g, pts = [];
-        for ( let i = 0; i + 1 < f.p.length; i += 2 ) pts.push([f.p[i] / g, f.p[i + 1] / g]);
-        // circles along the stroke, about one reach apart
-        const step = Math.max(0.5, r * 1.2);
-        const add = (x, y) => { const key = `${f.id}:${Math.round(x * 4)}:${Math.round(y * 4)}`; const h = H.get(key); if ( h ) h.want = 1; else H.set(key, { x, y, r: r + 2.5, w: 0, want: 1 }); };
-        add(pts[0][0], pts[0][1]);
-        for ( let i = 1; i < pts.length; i++ ) {
-          const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(L / step));
-          for ( let j = 1; j <= n; j++ ) add(x0 + (x1 - x0) * j / n, y0 + (y1 - y0) * j / n);
-        }
-      }
-    }
-    const dt = Math.min(0.25, Math.max(0, (now - (this.fireT || now)) / 1000)); this.fireT = now;
-    const F = this.fire; let n = 0;
-    for ( const [k, h] of H ) {
-      h.w += Math.sign(h.want - h.w) * Math.min(Math.abs(h.want - h.w), dt / 2);
-      if ( h.w <= 0 && !h.want ) { H.delete(k); continue; }
-      if ( n < 12 ) { F[n * 4] = h.x; F[n * 4 + 1] = h.y; F[n * 4 + 2] = h.r; F[n * 4 + 3] = h.w * h.w * (3 - 2 * h.w); n++; }
-    }
-    this.body.shader.uniforms.uFireN = n;
   }
 
   ensure(w, h) {

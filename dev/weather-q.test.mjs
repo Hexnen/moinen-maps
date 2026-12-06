@@ -31,7 +31,7 @@ const D = src("display.mjs"), C = src("clouds.mjs"), L = src("lens.mjs");
 assert.equal((D.match(/uK: footprintK\(\), uQ: 1,/g) ?? []).length, 2, "display: ground and haze start at uQ 1");
 assert.match(D, /this\.ground\.shader\.uniforms\.uQ = gq;/);
 assert.match(D, /this\.haze\.shader\.uniforms\.uQ = gq;/);
-assert.match(C, /const common = \(edge, w\) => \(\{ uQ: 1,/, "clouds: the stage passes start at uQ 1");
+assert.match(C, /const common = \(\) => \(\{ uQ: 1,/, "clouds: the stage passes start at uQ 1");
 assert.match(C, /u\.uNight = night; u\.uQ = q;/, "clouds: uQ set every frame");
 assert.match(L, /this\.q = weatherQ\(\);/, "lens: reads the guard");
 assert.match(L, /\(L\.q \?\? 1\) < 0\.7/, "lens: copies every other frame only under q 0.7");

@@ -149,16 +149,11 @@ const STAGE = `
 uniform sampler2D uLight;
 uniform vec4 uGrid;          // origin x, y (squares), texels per square, grid size (scene px)
 uniform vec2 uSize;          // the light texture in texels
-uniform vec4 uEdge;          // the rect the pass fades out at: x0, y0, x1, y1 (squares)
-uniform float uEdgeW;        // the fade's width (squares)
 uniform float uNight;        // the scene's darkness 0..1
 uniform float uQ;            // the frame guard's detail 0.35..1 (weatherQ)
 vec4 L4(vec2 p) { return texture(uLight, (p - uGrid.xy) * uGrid.z / uSize); }
-float edgeFade(vec2 p) {
-  vec2 e = min(p - uEdge.xy, uEdge.zw - p);
-  return smoothstep(0.0, 1.0, clamp(min(e.x, e.y) / uEdgeW, 0.0, 1.0));
-}
 `;
+// (CLOUDEDGE, owner 2026-12-06: no fade at the map's edge: the shadow ends sharp at the map, the bodies and shafts at the canvas edge)
 
 // the shadow on the ground: dst x k (custom blend ONE, SRC_ALPHA: add 0); cooler in the shade (the blue sky's light)
 export const SHADOW_FRAG = `#version 300 es
@@ -171,7 +166,7 @@ out vec4 fragColor;
 ${STAGE}
 void main() {
   vec2 p = vW / uGrid.w;
-  float s = L4(p).b * uShade.x * edgeFade(p);
+  float s = L4(p).b * uShade.x;
   vec3 k = 1.0 - s * vec3(1.0, 1.0 - 0.12 * uShade.y, 1.0 - 0.32 * uShade.y);
   float kk = min(k.r, min(k.g, k.b));
   // (a colour multiply with one scalar k: the hue goes into add as the map would carry it, approximated by a neutral grey)
@@ -206,7 +201,7 @@ void main() {
     m = mix(m3 / 3.0, (m3 + mo) / 6.0, wq);
   }
   float hp = max(0.0, b.a - m);
-  float a = uRay.x * edgeFade(p) * min(1.0, 0.45 * pow(x, 1.6) + 2.4 * hp);
+  float a = uRay.x * min(1.0, 0.45 * pow(x, 1.6) + 2.4 * hp);
   // drawn over the cloud bodies (the shafts glow up through the gaps and show through the thinner deck), dimmed where a body is
   a *= 1.0 - 0.6 * uRay.w * smoothstep(uRay.z - 0.01, uRay.z + 0.08, b.r);
   // (at night the scene's darkness multiplies what is drawn on the map: the shafts' own light also lifts the darkness where they
@@ -218,8 +213,8 @@ void main() {
 
 // the BODIES, seen from above: billowed domes of cloud lit by the sun from the upper left (the light texture: each face's slope toward
 // the sun, the cloud's own shade on its far side), white tops, blue-grey lee sides, translucent wispy rims (two fine octaves riding
-// with the cloud at full resolution); thinned around tornadoes (their own wall cloud and deck are there) and open over burning fire
-// (its heat breaks the cloud above it, and the flames stay in view)
+// with the cloud at full resolution); thinned around tornadoes (their own wall cloud and deck are there); over fire and smoke as
+// anywhere else (owner 2026-12-06: no gap around them)
 export const BODY_FRAG = `#version 300 es
 precision highp float;
 precision highp int;
@@ -227,9 +222,8 @@ in vec2 vW;
 uniform vec4 uCl;            // threshold, its soft width, opacity (x presence x mode), detail
 uniform vec4 uTor[3];        // tornadoes: x, y, reach (squares), presence
 uniform int uTorN;
-uniform vec4 uFire[12];      // burning fire: x, y, reach (squares), presence
-uniform int uFireN;
 uniform vec4 uBolt;          // the rain's lightning (storm.mjs): x, y, reach (squares), light (0: exactly the plain clouds)
+uniform vec4 uOcc;           // w > 0: the body's cover into Foundry's illumination at night (clouds.mjs nightCover): rgb = its baseline now, w = 1 / the bodies' opacity
 out vec4 fragColor;
 ${STAGE}
 ${NOISE}
@@ -251,13 +245,12 @@ void main() {
     float r = length(p - uTor[k].xy) / uTor[k].z;
     a *= 1.0 - 0.85 * uTor[k].w * (1.0 - smoothstep(0.35, 1.0, r));
   }
-  for ( int k = 0; k < 12; k++ ) {
-    if ( k >= uFireN ) break;
-    float r = length(p - uFire[k].xy) / uFire[k].z;
-    a *= 1.0 - 0.95 * uFire[k].w * (1.0 - smoothstep(0.45, 1.0, r + 0.25 * (n + 0.5) * r));
-  }
-  a *= uCl.z * edgeFade(p);
+  a *= uCl.z;
   if ( a <= 0.001 ) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  // (at night a light under the cloud, a fire's flames above all, must not light the body over it: the cover pulls Foundry's
+  // illumination back to the baseline, mix(light, baseline, k), k the body's own cover (its opacity divided out: a dense core takes
+  // all the light under it), so the body is as dark as anywhere else and the lights show through its gaps and thin rims only)
+  if ( uOcc.w > 0.0 ) { float k = min(1.0, a * uOcc.w); fragColor = vec4(uOcc.rgb * k, 1.0 - k); return; }
   float l = clamp(b.g + (1.0 - th) * 0.22 + n * 0.10, 0.0, 1.0);
   vec3 sun = vec3(1.0, 0.995, 0.98), shade = vec3(0.68, 0.72, 0.81), deep = vec3(0.50, 0.55, 0.66);
   vec3 c = mix(mix(deep, shade, smoothstep(0.0, 0.42, l)), sun, smoothstep(0.42, 0.9, l));
