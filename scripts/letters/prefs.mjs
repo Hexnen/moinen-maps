@@ -5,7 +5,7 @@
    Settings (namespace "moinen-letters", README "Settings"). Since ENGTABLE (1.9.16) every one of them is the TABLE's, chosen by the GM
    (TABLE below); "this client" in the lines here reads "every seat" (a seat's own reduced motion / photosensitive mode aside):
      enabled      master switch: off = no lettering at all on this client (play returns a handle that is already over)
-     scale        size multiplier (0.5-2.5) applied AFTER the legibility clamp, so it also grows words held at the floor
+     scale        size multiplier (0.25-2.5) applied AFTER the legibility clamp, so it also grows words held at the floor
      motion       auto (the OS reduced-motion switch) | full (the caller decides) | gentle (smaller moves, no smear frames) | reduced
      flashes      impact (flash) frames on or off
      photosafe    photosensitivity guard: at most 2 flash frames per second on this client, none on a big word, no misregistration
@@ -42,7 +42,7 @@ import { INV_FACES, DEFAULT_FACE } from "./design.mjs";
    The table's motion offers auto ("Full"), gentle, reduced; an older stored "full" reads as "auto". */
 export const TABLE = {
   enabled:     { type: "bool", default: true },
-  scale:       { type: "num", default: 1, min: 0.5, max: 2.5, step: 0.05 },
+  scale:       { type: "num", default: 1, min: 0.25, max: 2.5, step: 0.05 },   // SIZE025 1.9.41: down to 0.25 (0.25 and 0.5 on the step grid)
   /* ZOOMFOLLOW (1.9.40): words on the map keep one size in the scene (small from far away, bigger zoomed in; size.mjs followSize).
      Default off = the picture before this switch (provisional ZOOMFOLLOW-1) */
   zoomFollow:  { type: "bool", default: false },

@@ -44,6 +44,9 @@ export async function run(ok, ctx = {}) {
     const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     ok(!/scope\s*:\s*["']client["']|scopeOf\(/.test(code(tsrc)), "table: tools.mjs registers no client setting");
     ok(!/\.register\(/.test(code(isrc)) && !/scope\s*:\s*["']client["']/.test(code(isrc)), "table: the impact frames register no setting of their own (their switch is the table's)");
+    /* SIZE025 1.9.41 (owner: «dodaj też opcje na suwaku: 0.5 i 0.25»): the Size reaches 0.25 and 0.5 exactly on its step grid */
+    { const d = P.TABLE.scale, on = (x) => Math.abs((x - d.min) / d.step - Math.round((x - d.min) / d.step)) < 1e-9;
+      ok(d.min === 0.25 && d.max === 2.5 && [0.25, 0.5, 1, 2.5].every(on) && P.cleanTableValue("scale", 0.25) === 0.25 && P.cleanTableValue("scale", 0.5) === 0.5 && P.cleanTableValue("scale", 0.1) === 0.25 && P.cleanTableValue("scale", 9) === 2.5, `table: the Size runs 0.25-2.5 and 0.25 / 0.5 / 1 sit on its step grid (${d.min}-${d.max} step ${d.step})`); }
     ok(P.TABLE.motion.choices.join() === "auto,gentle,reduced" && P.cleanTableValue("motion", "full") === "auto", "table: the table offers Full (auto) / Gentle / Reduced; an old 'full' reads as auto");
   }
 

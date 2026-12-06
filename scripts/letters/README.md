@@ -609,7 +609,7 @@ this seat draws with), `L.setTable(partial)` (GM; a player's call writes nothing
 | key | values | what it does to every word |
 |---|---|---|
 | `enabled` | on / off | off: `play` returns a handle that is already over (`alive` false, `off` true, `finished` -> "evicted"); streams draw nothing |
-| `scale` | 0.5-2.5 | multiplies the size AFTER the legibility clamp (so words held at the floor grow too) |
+| `scale` | 0.25-2.5 | multiplies the size AFTER the legibility clamp (so words held at the floor grow and shrink too; no minimum drawn size, 1.9.41) |
 | `motion` | auto ("Full") / gentle / reduced | the strongest reduction wins: the caller's `reduced: true`, the table, this seat's OS; gentle = moves damped to 45 %, no smear frames (a stored `full` reads as `auto`) |
 | `flashes` | on / off | the one-tick black/white flash frame (off: an ordinary drawing of the same length); a seat in Foundry's photosensitive mode never gets it |
 | `impact` | full / local / off | impact frames (`L.impact`); a photosensitive seat gets local |

@@ -592,6 +592,15 @@ Caller follow-up: the map's seat layout (`sfx-seat` `seatCaps` / `tableSized`) s
 it on a word zoomed out is smaller than its planned box (room to spare) and a word zoomed in can be bigger than the box it was laid
 out with (capped at 20 % of the view); words at map points do not ride Map Parallax's shift (`api.surface.shiftAt`) yet.
 
+**SIZE025 (1.9.41): the table's Size goes down to 25 %.** The owner, 2026-12-06: «dodaj też opcje na suwaku: 0.5 i 0.25». The table
+key `scale` (section 15) now runs 0.25-2.5 in steps of 0.05 (0.25, 0.5 and 1 all sit on the step grid); the value is still a plain
+multiplier applied AFTER the legibility clamp and after the zoom-follow size, so at 0.25 a word held at the floor is a quarter of
+the floor too (legible floor 15 px -> about 3.8 px; with `zoomFollow` on, its 10 px floor -> 2.5 px). No minimum drawn size is
+added (provisional SIZE025-1): a floor under the multiplier would make 25 % and 50 % draw the same word wherever the floor holds,
+i.e. a dead choice (the SIZEDEAD lesson), and the multiplier stays independent of the `zoomFollow` switch as the owner asked. The
+GM picks the small sizes on purpose; the window shows the percent. Stored values under 0.25 read as 0.25. [V node: check-table
+section 1]
+
 ## 6a. One table picture from the public API (ENGVIEW 1.9.18)
 Status: pending merge (`tactics-zones-engview`). [V node: `check-engview.mjs`, check.mjs section 15; headless two-seat demos]
 
@@ -1276,6 +1285,7 @@ Status: stable list, append-only. Every new ruling is added here with its date i
 | 2026-11-15 | The map's destruction lettering gets a size slider: 0 = none, 1, 2 = today's size (default), 3 («aktualna wielkość to 2. dodaj też 1 i 3», «0 to brak»); fire and weather lettering the same, as separate sliders («też z pogody i ognia. mogą być osobne») | step the size through the engine's own options (section 6, "A caller's size step"); at the default pass the options untouched | nothing (callers step the drawn size: `L.sizeOf` + `fit: "world"`, section 6); done in moinen-maps SFXSIZE (`scripts/sfx/sfx-size.mjs`, settings `sfxSizeDestruction` / `sfxSizeFire` / `sfxSizeWeather`) |
 | 2026-11-16 | Impact frames at full strength (the cut-in the table calls "sakuga mad"): token effects belong on the token and its close surroundings, never over the whole screen; the flash and the screen effects may take the screen, the stickers may not («na cały ekran błysk i efekty ale nie naklejki», «na żetonie i bliskich okolicach»); stickers are fine with taste, morphing preferred («raczej wolałbym morfowanie niż naklejki», «naklejki spoko ale ze smakiem»); the token must not get bigger («i token nie powinien się powiększać») | do not enlarge a token in your own effects; read `limits.figScale` for the struck figure's box | stickers inside `nearR` (3 token radii, at least 5 % of the short side), the figure at its token's size (`figScale` 1), the morph in the outline; full-field frames, lines, split, tear and punch stay the screen's (SAKUGATOKEN 1.9.27, check-figures 3b) |
 | 2026-12-06 | Map effect words get a switch so their size depends on the zoom: «napisy efektów w moinen maps powinny dostać przełącznik gdzie nie zależą od przybliżenia. czyli jeśli patrzymy z daleka to powinny być małe» | nothing to do: the table's switch acts on every world word; pass `zoomFollow: false` only for a word that must keep its screen size | table switch `zoomFollow` (ZOOMFOLLOW 1.9.40, `followSize`, check-zoom.mjs); default off, floor 10 px, cap 20 % of the view: provisional |
+| 2026-12-06 | The size slider also offers 0.5 and 0.25: «dodaj też opcje na suwaku: 0.5 i 0.25» | nothing: the table's Size is the GM's | 1.9.41 SIZE025: `scale` 0.25-2.5 step 0.05, no minimum drawn size (provisional SIZE025-1) |
 | 2026-11-16 | On 1.9.27's film: «gwiazda za duża» (the star is too big): the black frame's star and the star window belong to the token too | nothing: the flash frames' star is the engine's | the star and the star window inside `nearR` (`flashStar`, `windowStar`), the black field and its focus lines stay the screen's flash (SAKUGASTAR 1.9.28, check-figures 3c) |
 
 ## 15. Tools: settings, authoring, designer, accessibility
@@ -1291,7 +1301,7 @@ screen's own signals, `L.prefs` / `L.settings()` = what THIS seat draws with; `L
 | key | stored in | values | effect on every word |
 |---|---|---|---|
 | `enabled` | `table` | on / off | off: `play` returns a handle already over; streams draw nothing |
-| `scale` | `table` | 0.5-2.5 | size multiplier after the legibility clamp |
+| `scale` | `table` | 0.25-2.5 (step 0.05) | size multiplier after the legibility clamp; no minimum drawn size under it (1.9.41, provisional SIZE025-1) |
 | `motion` | `table` | auto ("Full") / gentle / reduced | the strongest reduction of caller, table and the seat's OS wins; gentle = moves damped to 45 %, no smears; an old stored `full` reads as `auto` |
 | `flashes` | `table` | on / off | the one-tick flash frame; a seat in Foundry's photosensitive mode (`core.photosensitiveMode`) never gets it, whatever the table says |
 | `impact` | `table` | full (default) / local / off | impact frames (`L.impact`, section 21a); a photosensitive seat gets them inside a panel only |
@@ -1710,6 +1720,8 @@ Status: planned (the owner ordered all of it on 2026-11-13). Sections that will 
 - 2026-12-02 (MM-26, 1.9.38): no runtime change. The change log left the `VERSION` comment of `engine.mjs` (three comment lines, about 18 000 characters) for `scripts/letters/CHANGELOG.md`, unchanged text, one bullet per version; section 17 step 3 names the file.
 - 2026-12-06 (ZOOMFOLLOW, 1.9.40): section 6 - the table switch `zoomFollow` (words on the map keep one size in the scene; owner's
   wish); section 15 table row; section 14 ruling row. Default off: every picture of a default table as before.
+- 2026-12-06 (SIZE025, 1.9.41): section 6 + section 15 row - the table's Size (`scale`) goes down to 0.25 (was 0.5), no minimum
+  drawn size under it (provisional SIZE025-1); section 14 ruling row. Every picture at sizes 0.5-2.5 as before.
 ## 21a. Impact frames: `L.impact`
 Status: IMPACT 1.7.2 on `tactics-zones` (inside 1.8.1); FXI-ENGINE 1.8.2 and FIN-ENGINE 1.9.1 `pending merge` (`tactics-zones-fin-engine` holds both). The reference is
 `scripts/letters/impact/README.md`; this section is the short guide. `[V]` = node (`check-impact.mjs`), `[V live]` = lane 5.
