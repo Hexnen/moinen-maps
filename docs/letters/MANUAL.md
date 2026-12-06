@@ -267,6 +267,19 @@ What works (the map's `sfx-table.mjs` + `sfx-seat.mjs`, pure and tested by `dev/
     ink under this seat's panels / the words up with it (an edge under a panel is read; a word made smaller is weaker). Else moved the
     least: away from the thing and along it on its own side ("shift"), then the first side of the table's own order every seat shares
     ("side": two seats that both must leave agree), farther away but clean;
+  - *PASTMAP (2026-12-06, the owner: «Może wychodzić poza mapę», the word may go outside the map; it replaces "farther away but
+    clean")*: a seat lays its world words out in its WHOLE view - near a scene edge the room past the map's edge is room (MAPEDGE's
+    `sceneView`, which kept words inside the scene's rectangle, is gone) - and looks first only for spots whose ink stands within
+    `NEAR_K` (0.5, provisional PASTMAP-1) of its ink's height of the thing it letters, on its own side, from its largest size down to
+    its floor (smaller at the effect before farther away). Only where nothing clean is that near even at the floor (the thing under a
+    panel, the screen full there) the older search below runs on its own side, logged `far`; another side only where its own has no
+    clean spot at all (MAPSAME's one table side holds), again near first (provisional
+    PASTMAP-2: the word must still be whole on the viewer's screen and off Foundry's panels; a thing off this seat's view keeps the
+    old "away" rule at the view's edge). Measured live (1536 x 1024 map, padding 0, 1600 x 900 at zoom 0.85, five points at the
+    edges and corners, 12 event kinds): main words more than 3 squares from their blast 15 of 60 -> 0 of 60, worst 17 -> 2.9 squares;
+    at zoom 1.6 by the bottom-left corner 7 of 27 -> 0, worst 7.7 -> 1.7; by the top-right corner (the blast's own area reaching the
+    view's top) worst 5 -> 5.1, 1 -> 4 of 27 over 3 squares (own side kept, `far`: about 2 squares past the blast's rim); 14 other
+    kinds 12 of 68 -> 1, worst 19.1 -> 3.1; a fire at a bottom corner lettered 1 line in 40 s -> 3;
   - *where nothing clean holds it at its size*: smaller, the largest clean size on any side ("small"; its own side first at a size,
     then the shared order: "side"), down to the legibility floor x 1.15 (clean before big). The roomiest side is the one seats short of
     room share: live, "own side first while shrinking" kept the GM's blast word above the bomb at 155 and sent the player's below it;
@@ -1286,6 +1299,7 @@ Status: stable list, append-only. Every new ruling is added here with its date i
 | 2026-11-16 | Impact frames at full strength (the cut-in the table calls "sakuga mad"): token effects belong on the token and its close surroundings, never over the whole screen; the flash and the screen effects may take the screen, the stickers may not («na cały ekran błysk i efekty ale nie naklejki», «na żetonie i bliskich okolicach»); stickers are fine with taste, morphing preferred («raczej wolałbym morfowanie niż naklejki», «naklejki spoko ale ze smakiem»); the token must not get bigger («i token nie powinien się powiększać») | do not enlarge a token in your own effects; read `limits.figScale` for the struck figure's box | stickers inside `nearR` (3 token radii, at least 5 % of the short side), the figure at its token's size (`figScale` 1), the morph in the outline; full-field frames, lines, split, tear and punch stay the screen's (SAKUGATOKEN 1.9.27, check-figures 3b) |
 | 2026-12-06 | Map effect words get a switch so their size depends on the zoom: «napisy efektów w moinen maps powinny dostać przełącznik gdzie nie zależą od przybliżenia. czyli jeśli patrzymy z daleka to powinny być małe» | nothing to do: the table's switch acts on every world word; pass `zoomFollow: false` only for a word that must keep its screen size | table switch `zoomFollow` (ZOOMFOLLOW 1.9.40, `followSize`, check-zoom.mjs); default off, floor 10 px, cap 20 % of the view: provisional |
 | 2026-12-06 | The size slider also offers 0.5 and 0.25: «dodaj też opcje na suwaku: 0.5 i 0.25» | nothing: the table's Size is the GM's | 1.9.41 SIZE025: `scale` 0.25-2.5 step 0.05, no minimum drawn size (provisional SIZE025-1) |
+| 2026-12-06 | Map effect words near the map's edges stay at their effect; they may reach outside the map: asked whether a blast word that jumps 8-18 squares away near an edge should stay at the effect, «Może wychodzić poza mapę». Replaces "a word that cannot stand clean near its effect may stand farther away, clean" | lay words out in the seat's whole view, not the scene rectangle; look for a clean spot near the thing first, smaller there before farther away | nothing (caller side: moinen-maps PASTMAP, `sfx-ui` mapView, `sfx-seat` NEAR_K; provisional PASTMAP-1 NEAR_K 0.5, PASTMAP-2 readable on the screen and off Foundry's panels, else today's farther search) |
 | 2026-11-16 | On 1.9.27's film: «gwiazda za duża» (the star is too big): the black frame's star and the star window belong to the token too | nothing: the flash frames' star is the engine's | the star and the star window inside `nearR` (`flashStar`, `windowStar`), the black field and its focus lines stay the screen's flash (SAKUGASTAR 1.9.28, check-figures 3c) |
 
 ## 15. Tools: settings, authoring, designer, accessibility
@@ -1722,6 +1736,10 @@ Status: planned (the owner ordered all of it on 2026-11-13). Sections that will 
   wish); section 15 table row; section 14 ruling row. Default off: every picture of a default table as before.
 - 2026-12-06 (SIZE025, 1.9.41): section 6 + section 15 row - the table's Size (`scale`) goes down to 0.25 (was 0.5), no minimum
   drawn size under it (provisional SIZE025-1); section 14 ruling row. Every picture at sizes 0.5-2.5 as before.
+- 2026-12-06 (PASTMAP, caller side, no engine change): section 5 seat layout - map words may reach past the map's edge (the seat's
+  whole view is room) and look for a clean spot at their effect first (NEAR_K), the farther search only where none is near ("far");
+  section 14 ruling row.
+
 ## 21a. Impact frames: `L.impact`
 Status: IMPACT 1.7.2 on `tactics-zones` (inside 1.8.1); FXI-ENGINE 1.8.2 and FIN-ENGINE 1.9.1 `pending merge` (`tactics-zones-fin-engine` holds both). The reference is
 `scripts/letters/impact/README.md`; this section is the short guide. `[V]` = node (`check-impact.mjs`), `[V live]` = lane 5.

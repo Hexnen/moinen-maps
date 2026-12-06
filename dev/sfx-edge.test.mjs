@@ -8,7 +8,10 @@
 //   UP      two moments a beat apart (the detonate's two areas): the second word keeps off the first as THIS seat drew it (seatLayout `up`)
 //           - before each moment was laid out alone and the player's KRROOOOMM!! stood on its KA-KRROOOOMM!!
 //   PANEL   a seat's panel lies on no more than PANEL_OK of a word's ink (the thunder's KRA-KA- on the GM's party panel, a 6 % share before)
-//   SCENE   a seat's view of the map is its view inside the scene's rectangle: a word whose thing lies on the padding is not lettered there
+//   PASTMAP the owner (2026-12-06): a word near the map's edge may reach past the map - the seat's whole view is room (MAPEDGE's SCENE rule
+//           kept words inside the scene's rectangle and moved a corner blast's word 8-18 squares off)
+//   NEAR    a word stays at its effect: within NEAR_K of its ink's height of its subject, smaller there before farther away; the old
+//           search (farther, clean) only where nothing clean is that near even at its floor ("far")
 //   STREAM  a stream (a gun's report or its impacts) whose source is off this seat's view letters at the view's edge toward it, OFF_K of
 //           its size, its syllables running into the view, off the panels (before: no seat rule, the DRRT cut at the top edge)
 //           - and its whole STACK (the rows of syllables up at once, both lane columns) inside the view: its beats thinned to STREAM_ROWS
@@ -135,15 +138,42 @@ function drawDet(S, prev) {
   ok(Math.abs(nowUp.cap - 150) < 1e-6 && nowUp.clean === false && nowUp.rules.includes("edge"), `a word up with it may still lie on its edge (SOFT_OK: ${nowUp.rules.join("+")})`);
 }
 
-// ---- SCENE: the view inside the scene's rectangle
+// ---- PASTMAP: the owner (2026-12-06): an effect word near the map's edge may reach past the map; the seat's whole view is room
 {
-  const v = { x0: -400, y0: 5900, x1: 1500, y1: 7000 }, sv = SEAT.sceneView(v, SCENE);
-  ok(sv.x0 === 0 && sv.y1 === 6650 && sv.x1 === 1500 && sv.y0 === 5900, `sceneView clips the view to the map (${JSON.stringify(sv)})`);
-  ok(SEAT.sceneView({ x0: 6000, y0: 0, x1: 7000, y1: 500 }, SCENE).x0 === 6000, "a view wholly off the map is kept as it is");
-  // (a fire-out word over a fire on the padding below the map: off on a seat whose map view does not hold it)
-  const item = { key: "o", prio: 3, box: { x0: 500, y0: 6700, x1: 800, y1: 6800 }, u: 60, sub: { x0: 560, y0: 6680, x1: 700, y1: 6780 }, sizes: [60], min: 60, life: [0, 1000] };
-  ok(PS.seatLayout([item], { view: v, panels: [], zoom: 1 }).get("o").rule !== "off", "PREV: lettered on the padding");
-  ok(SEAT.seatLayout([item], { view: sv, panels: [], zoom: 1 }).get("o").rule === "off", "SCENE: a word whose thing lies on the padding is not lettered there");
+  // (the owner's "map 3d" layout: 1536 x 1024, padding 0; a 1600 x 900 seat at zoom 0.85 sees the whole map and the room round it)
+  const MAP = { x: 0, y: 0, width: 1536, height: 1024 }, z = 0.85, v = { x0: 768 - 800 / z, y0: 512 - 450 / z, x1: 768 + 800 / z, y1: 512 + 450 / z };
+  const mapOnly = { x0: Math.max(v.x0, MAP.x), y0: Math.max(v.y0, MAP.y), x1: Math.min(v.x1, MAP.width), y1: Math.min(v.y1, MAP.height) };
+  // (a blast at the bottom-left corner; the table put its word on its LEFT, past the map's edge)
+  const at = { x: 60, y: 980 }, sub = { x0: at.x - 60, y0: at.y - 60, x1: at.x + 60, y1: at.y + 60 };
+  const item = { key: "m", prio: 0, main: true, side: { x: -1, y: 0 }, box: { x0: -320, y0: 930, x1: 0, y1: 1030 }, u: 60, sub, sizes: [60], min: 20, floor: 20, life: [0, 1000] };
+  const tokens = [{ x0: 200, y0: 700, x1: 320, y1: 820 }];
+  const gap = (b) => Math.hypot(Math.max(0, b.x0 - sub.x1, sub.x0 - b.x1), Math.max(0, b.y0 - sub.y1, sub.y0 - b.y1));
+  const prev = PS.seatLayout([item], { view: mapOnly, panels: [], tokens, zoom: z }).get("m"), now = SEAT.seatLayout([item], { view: v, panels: [], tokens, zoom: z }).get("m");
+  ok(prev.rules.includes("side") && prev.box.x0 >= 0, `PREV: on the map's view the corner word left its side (${prev.rules.join("+")})`);
+  ok(!now.rules.includes("side") && now.box.x0 < MAP.x && gap(now.box) === 0, `PASTMAP: it keeps its side at the blast, past the map's edge (${now.rules.join("+")}, cap ${now.cap.toFixed(0)})`);
+  ok(now.box.x0 >= v.x0 + SEAT.SEAT_EDGE / z - 1e-6, "still whole on the screen, inside its edge margin");
+  // (a panel over that room still counts as a panel)
+  const pan = { x0: v.x0, y0: 860, x1: 0, y1: v.y1 }, withPanel = SEAT.seatLayout([item], { view: v, panels: [pan], tokens, zoom: z }).get("m");
+  ok(on(withPanel.box, pan) === 0, `and off a panel that covers it (${withPanel.rules.join("+")})`);
+}
+
+// ---- NEAR: the owner (2026-12-06): a word stays at its effect - smaller there before farther away (sfx-seat NEAR_K)
+{
+  const v = { x0: 0, y0: 0, x1: 2000, y1: 1200 }, sub = { x0: 940, y0: 540, x1: 1060, y1: 660 };
+  const item = { key: "m", prio: 0, main: true, box: { x0: 700, y0: 330, x1: 1300, y1: 530 }, u: 120, sub, sizes: [120], min: 30, small: 30, floor: 30, life: [0, 1000] };
+  const tok = (x, y) => ({ x0: x - 40, y0: y - 40, x1: x + 40, y1: y + 40 });
+  const tokens = [tok(760, 420), tok(1240, 420), tok(760, 740), tok(1240, 740), tok(820, 600), tok(1180, 600)];
+  const gap = (b) => Math.hypot(Math.max(0, b.x0 - sub.x1, sub.x0 - b.x1), Math.max(0, b.y0 - sub.y1, sub.y0 - b.y1));
+  const prev = PS.seatLayout([item], { view: v, panels: [], tokens, zoom: 1 }).get("m"), now = SEAT.seatLayout([item], { view: v, panels: [], tokens, zoom: 1 }).get("m");
+  const lim = (r) => SEAT.NEAR_K * (r.box.y1 - r.box.y0);
+  ok(gap(prev.box) > lim(prev), `PREV: tokens round a blast sent its word away at its size (gap ${gap(prev.box).toFixed(0)} px, ${prev.rules.join("+")})`);
+  ok(gap(now.box) <= lim(now) + 1e-6 && now.cap < 120 && !now.rules.includes("far"), `NEAR: it stays at the blast, smaller (gap ${gap(now.box).toFixed(0)} px, cap ${now.cap.toFixed(0)}, ${now.rules.join("+")})`);
+  // (no clean spot near it even at its floor - the thing walled in by tokens: today's search, farther away, logged "far")
+  const wall = [];
+  for ( let x = 860; x <= 1140; x += 80 ) for ( const y of [460, 740] ) wall.push(tok(x, y));
+  for ( const y of [540, 620] ) for ( const x of [860, 1140] ) wall.push(tok(x, y));
+  const shut = SEAT.seatLayout([{ ...item, min: 100, small: 100, floor: 100 }], { view: v, panels: [], tokens: wall, zoom: 1 }).get("m");
+  ok(shut.rules.includes("far") && shut.ok, `walled in: the old search, farther away and clean ("far": ${shut.rules.join("+")})`);
 }
 
 // ---- STREAM: the seat rule of a stream
@@ -248,7 +278,7 @@ function drawDet(S, prev) {
   // (MAPBURN2: restated - no run, so no last-breath phrase to suppress; a regrouped fire's area has had its line this turn whatever key it burns under)
   ok(/for \( const k of \[\.\.\.burns\.keys\(\)\] \) if \( !want\.has\(k\) \) burns\.delete\(k\);/.test(src) && /const id = `\$\{a\.id\}\|\$\{sl\.turn\}`; if \( spoken\.has\(id\) \) continue;/.test(src) && !/burnGoesOn/.test(src), "a fire regrouped under a new key burns on: no extra word, its area speaks once a turn");
   ok(/oo\.pushable = false;/.test(src) && /function seatCall\(w\)[\s\S]*?oo\.pushable = false;[\s\S]*?return \{ o: oo/.test(src), "a word this seat laid out is not shoved off its checked place");
-  ok(/const vw = mapView\(\), zoom/.test(src) && /v0 = mapView\(\), z = canvas/.test(src) && /return SEAT\.sceneView\(view\(\), canvas\.dimensions\?\.sceneRect\)/.test(src), "words and runs stand in the seat's view of the map");
+  ok(/const vw = mapView\(\), zoom/.test(src) && /v0 = mapView\(\), z = canvas/.test(src) && /function mapView\(\) \{ return view\(\); \}/.test(src) && !/sceneView/.test(src), "words and runs stand in the seat's whole view (past the map too)");
   ok(/panels: uiCache\.rects \?\? \[\], up: screenUp\.filter/.test(src), "an unlocated word: panels are panels, words up are words up");
   ok(/if \( o\.from && Number\.isFinite\(o\.from\.x\) && Number\.isFinite\(o\.from\.y\) \) oo\.from = sh\(o\.from\);/.test(src), "the side a word's sound comes from moves with the word (the table's direction on every seat)");
   ok(/view: INK_VIEW \}\)\?\.stand;/.test(tab) && /reach: w\.inkU \?\? null/.test(tab), "the table measures each word's standing ink and the seat items carry it");

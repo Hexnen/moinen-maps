@@ -9,14 +9,13 @@ import { UI_MS, UI_VISIT, grid, stats } from "./sfx.mjs";
 
 /* ---------------------------------------------------------------- this client's screen */
 
-/** MAPEDGE: this seat's view of the MAP - its view inside the scene's rectangle (sfx-seat sceneView): world words and runs stand there,
-    never on the padding round the map */
 let uiCache = { t: -1e9, rects: [] };
 /** (teardown) */
 function clearUi() { uiCache = { t: -1e9, rects: [], boxes: [] }; }
-function mapView() {
-  try { return SEAT.sceneView(view(), canvas.dimensions?.sceneRect); } catch { return view(); }
-}
+/** The part of this seat's view world words and runs may stand in: the whole view (its panels are obstacles of their own). MAPEDGE kept
+    it inside the scene's rectangle; the owner (2026-12-06: the word may go past the map): an effect word near the map's edge may reach
+    past the map instead of being moved far from its effect - the room beyond the map's edge on this screen counts as room */
+function mapView() { return view(); }
 function view() {
   const v = canvas.app.renderer.screen, st = canvas.stage;
   const tl = st.toLocal({ x: 0, y: 0 }), br = st.toLocal({ x: v.width, y: v.height });

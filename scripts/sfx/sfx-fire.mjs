@@ -171,7 +171,8 @@ function burnRooms(want) {
     // (MAPRIDE: the run's real block - sfx-seat RUN: it is ~7.8 caps tall (two seats of phrases, the lower below the source), the old box was 4 caps short and the run took its own
     // height over the macro bar -, pins and tokens never under it, the runs laid out before it a panel to it; the engine keeps the run
     // inside that block - its `room` - and its phrases to the block's width - `maxWidth`)
-    // (MAPEDGE: the view inside the scene's rectangle - a run is never lettered on the padding round the map)
+    // (PASTMAP, owner 2026-12-06: this seat's whole view - a fire at the map's edge may letter past the map rather than far from it or
+    // not at all; MAPEDGE had kept it inside the scene's rectangle)
     const now = sharedNow(), v0 = mapView(), z = canvas.stage?.scale?.x || 1, m = SEAT.SEAT_EDGE / z;
     const v = { x0: v0.x0 + m, y0: v0.y0 + m, x1: v0.x1 - m, y1: v0.y1 - m };
     // (panels are hard for a run, not a 6 % share as for a word: 6 % of a run's tall block is a whole phrase hidden at its edge - live, the

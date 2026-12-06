@@ -365,13 +365,18 @@ export function seatLayouter({ view, panels = [], pins = [], tokens = [], zoom =
     for ( const [ox, oy] of [...around, [0, -1], [0, 1], [-1, 0], [1, 0]] ) { if ( !ox && !oy ) continue; const s = Math.abs(ox) > Math.abs(oy) ? `${Math.sign(ox)},0` : `0,${Math.sign(oy)}`; if ( !sideOrder.includes(s) ) sideOrder.push(s); }
     const rankOf = (b) => { const s2 = sideOf(b); const i = s2 ? sideOrder.indexOf(`${s2.x},${s2.y}`) : -1; return i < 0 ? sideOrder.length : i; };
     let best = null, fallback = null, fmin = Infinity;
+    // (PASTMAP: `nearOn` - only spots whose ink stands within NEAR_K of its own height from the thing it letters (its subject, else its
+    // point): the owner, 2026-12-06, an effect word stays at its effect - smaller there before farther away)
+    const subN = sub ?? { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    const gapOf = (k) => Math.hypot(Math.max(0, k.x0 - subN.x1, subN.x0 - k.x1), Math.max(0, k.y0 - subN.y1, subN.y0 - k.y1));
+    let nearOn = false;
     // (one size: the nearest clean spot - `strict`: on the table's side only. Candidates searched nearest first (a candidate's score is
     // never under its `base`, so the search stops at the first whose base is not better than the best clean one): the table's place
     // scaled about its pivot, held into the view; away from the thing and along it on its side; spots touching the subject along its
     // side; the nearest free moves (exact, in move space) from the table's place and from its side's touching spot; and, from every
     // candidate that meets an obstacle, just past that obstacle on each side (so a word between two obstacles finds the gap)
     const trySize = (cap, prune, strict, scan = false) => {
-      const f = cap / u, b0 = at2(cap), bw = b0.x1 - b0.x0, bh = b0.y1 - b0.y0, ob0 = outer(b0, cap);
+      const f = cap / u, b0 = at2(cap), bw = b0.x1 - b0.x0, bh = b0.y1 - b0.y0, ob0 = outer(b0, cap), nearLim = nearOn ? NEAR_K * bh * ky : Infinity;
       const d0 = { dx: into(ob0.x0, ob0.x1, v.x0, v.x1), dy: into(ob0.y0, ob0.y1, v.y0, v.y1) };
       const A = { x0: Math.min(d0.dx, v.x0 - ob0.x0), x1: Math.max(d0.dx, v.x1 - ob0.x1), y0: Math.min(d0.dy, v.y0 - ob0.y0), y1: Math.max(d0.dy, v.y1 - ob0.y1) };
       const F = prune ? forbOf(inkOf(b0), A, PANEL_OK > 0 ? hardList : [...hardList, ...panList], softList) : [];
@@ -424,6 +429,7 @@ export function seatLayouter({ view, panels = [], pins = [], tokens = [], zoom =
           let no = false;
           for ( let i = 0; i < F.length && !no; i++ ) { const r = F[i]; no = r.x0 < gx && gx < r.x1 && r.y0 < gy && gy < r.y1; }
           if ( no || (sub && inter({ x0: k0.x0 + gx, y0: k0.y0 + gy, x1: k0.x1 + gx, y1: k0.y1 + gy }, sub) > sa + 1e-6) ) continue;
+          if ( nearOn && gapOf({ x0: k0.x0 + gx, y0: k0.y0 + gy, x1: k0.x1 + gx, y1: k0.y1 + gy }) > nearLim ) continue;
           add({ dx: gx, dy: gy }, true); lim++;
         }
       }
@@ -435,6 +441,8 @@ export function seatLayouter({ view, panels = [], pins = [], tokens = [], zoom =
         evals++;
         if ( !proven && !best && evals > 12 ) { proven = true; if ( !freeIn(F, A) ) return; }
         const { d, q, fl } = c, k = inkOf(q);
+        // (PASTMAP: too far from its thing - not a spot of this search, and nothing to learn from it)
+        if ( nearOn && gapOf(k) > nearLim ) continue;
         // (a grid point over too much of its subject: nothing more to learn from it)
         if ( c.g && sub && inter(k, sub) > cover * area(sub) + 1e-6 ) continue;
         let hh2 = 0, soft = 0;
@@ -502,8 +510,14 @@ export function seatLayouter({ view, panels = [], pins = [], tokens = [], zoom =
       for ( let i = b - 1, n = 0; i >= 0 && n < SCAN_UP; i--, n++ ) { const rs = cleanAt(ladder[i], strict, true); if ( !rs ) break; r = rs; }
       return r;
     };
-    let env = largest(true);
-    if ( !env && sub && side0 ) { env = largest(false); if ( env?.fl ) rules.push("side"); }
+    // (PASTMAP: on its own side first only spots at the thing, from its largest size down to its floor; only where this seat has no clean
+    // spot near it even at the floor (the thing under a panel, the screen full there) the old search there: farther away but clean -
+    // question PASTMAP-2. Another side only where its own has no clean spot at all (MAPSAME: one table side), again near first)
+    let env = null;
+    const pass = (strict, near) => { nearOn = near && seen; const r = largest(strict); nearOn = false; return r; };
+    env = pass(true, true) ?? pass(true, false);
+    if ( !env && sub && side0 ) { env = pass(false, true) ?? pass(false, false); if ( env?.fl ) rules.push("side"); }
+    if ( env && seen && gapOf(inkOf(env.q)) > NEAR_K * (env.q.y1 - env.q.y0) * ky + 1e-6 ) rules.push("far");
     const want = nom ? nom[step - 1] : sizes[0];
     let pick;
     if ( env ) {
@@ -783,22 +797,19 @@ export const SOFT_OK = 0.06;
 /** MAPSEATS3: the share of its size a seat draws a word at whose thing it does not see (laid out at its view's edge toward it): smaller than
     on a seat that sees it, still read (question MAPSEATS3-2) */
 export const OFF_K = 0.6;
+/** PASTMAP (owner 2026-12-06: "the word may go past the map"; replaces "farther but clean"): a seat looks for a word's place first only
+    within NEAR_K of its ink's height from the thing it letters (gap between its ink and its subject) - smaller there before farther away;
+    the old search (farther away, clean) only where nothing clean is that near even at its floor ("far" in the seat log). Provisional
+    number (question PASTMAP-1) */
+export const NEAR_K = 0.5;
 /** MAPEDGE: the share of a standing word's INK (its hold picture with the rim, not its box's margin) a seat's own interface panel may lie
     on before the word moves farther or is made smaller (ADVM r2 item 6: the thunder's lead-in on the party panel, a fire word under the
     challenges panel). 0: a panel may cover the box's margin only (question MAPEDGE-1; the words up keep SOFT_OK). */
 export const PANEL_OK = 0;
-/** MAPEDGE: the part of a seat's view a WORLD word may stand in - its view inside the scene's rectangle (`rect` { x, y, width, height },
-    canvas.dimensions.sceneRect): the padding round the map is no map, a word there letters nothing the table sees (ADVM r2 item 6: H's
-    fire-out word on the player's black padding). A view wholly off the scene: the view as it is. */
-export function sceneView(view, rect) {
-  if ( !view || !rect || !(rect.width > 0) || !(rect.height > 0) ) return view;
-  const v = { x0: Math.max(view.x0, rect.x), y0: Math.max(view.y0, rect.y), x1: Math.min(view.x1, rect.x + rect.width), y1: Math.min(view.y1, rect.y + rect.height) };
-  return v.x1 - v.x0 > 1 && v.y1 - v.y0 > 1 ? v : view;
-}
 /**
  * MAPEDGE: how THIS seat draws a STREAM (a gun's report at the muzzle, its rattle or impacts along the hits: one syllable per round,
  * sfx.mjs playStream) - before, streams bypassed the seat rule: a shooter above the player's view lettered its DRRT from beyond the top
- * edge, cut (ADVM r2 item 5). `src` the stream's source now (scene px), `view` this seat's map view (sceneView), `unit` a syllable's cap
+ * edge, cut (ADVM r2 item 5). `src` the stream's source now (scene px), `view` this seat's view (sfx-ui mapView), `unit` a syllable's cap
  * (scene px), `panels` this seat's panels (scene px), `dir` the stream's direction (degrees). A source whose syllables have room in the
  * view (less the edge and a syllable): "ok", as asked. A source off it: "away" - at the view's edge toward the source (the words' rule:
  * MAPSEATS3), OFF_K of its size, its syllables running INTO the view; moved along that edge off this seat's panels. Pure.
