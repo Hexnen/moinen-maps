@@ -371,6 +371,8 @@ export async function run(ok) {
     await (await import("./check-figures.mjs")).run(ok);
     /* 12. LEADSTEP (1.9.30): the work in steps, the same pictures (deferCtx, stepped pixel work, stepped prepare / warm / feed) */
     await (await import("./check-leadstep.mjs")).run(ok);
+    /* 13. IMPWARM (1.9.39): the warm-ups never hold the page (idle steps, I.warm queued, a cold play's base bounded in the call) */
+    await (await import("./check-impwarm.mjs")).run(ok);
   }
 }
 

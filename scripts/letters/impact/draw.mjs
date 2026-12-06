@@ -237,16 +237,23 @@ export function* figureOfG(e) {
   { const f0 = known(); if ( f0 ) return f0; }
   const k = Math.min(1, 256 / Math.max(s.sw, s.sh));
   const w = Math.max(2, Math.round(s.sw * k)), h = Math.max(2, Math.round(s.sh * k));
-  let fig = { w, h, pixels: false }, img = null, c = null;
-  try {
-    c = e.makeCanvas(w, h); const x = ctx2d(e, c);
-    x.drawImage(s.src, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-    img = typeof x.getImageData === "function" ? x.getImageData(0, 0, w, h) : null;
-  } catch { img = null; c = null; }
+  let fig = { w, h, pixels: false }, img = null, c = null, m0 = null;
+  /* IMPWARM (1.9.39): the token's picture as figPix read it (the same size, the same draw on the same kind of canvas: the same bytes) and its
+     cut-out are taken as they are; read here only when figPix has not read it (a second read of a big token picture was the dearest single
+     step of a warm-up, 20-40 ms, and the cut-out ran twice) */
+  const P0 = e._figs?.get(s) ?? sh?.get(skey(s, "figpix"));
+  if ( P0?.pixels && P0.w === w && P0.h === h && P0.fm ) { img = { data: P0.d }; m0 = P0.fm; }
+  else {
+    try {
+      c = e.makeCanvas(w, h); const x = ctx2d(e, c);
+      x.drawImage(s.src, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
+      img = typeof x.getImageData === "function" ? x.getImageData(0, 0, w, h) : null;
+    } catch { img = null; c = null; }
+  }
   yield;
   try {
     if ( img?.data?.length === w * h * 4 ) {
-      const m = yield* figureMaskG(img.data, w, h);
+      const m = m0 ?? (yield* figureMaskG(img.data, w, h));
       const put = (rgba) => { const cv = e.makeCanvas(w, h), cx = ctx2d(e, cv), id = cx.createImageData(w, h); id.data.set(rgba); cx.putImageData(id, 0, 0); return cv; };
       const alpha = new Uint8ClampedArray(w * h * 4);
       for ( let i = 0; i < w * h; i++ ) { if ( m.mask[i] ) { alpha[i * 4] = alpha[i * 4 + 1] = alpha[i * 4 + 2] = 255; alpha[i * 4 + 3] = 255; } if ( !(i & STEP_MASK) ) yield; }
@@ -254,7 +261,7 @@ export function* figureOfG(e) {
       const bw = put(yield* inkPixelsG(img.data, w, h, m.mask, false)); yield;
       const neg = put(yield* inkPixelsG(img.data, w, h, m.mask, true));
       fig = { w, h, pixels: true, round: m.round, cut: !!m.cut, mask, art: { bw, neg } };
-      c.width = 0; c.height = 0;
+      if ( c ) { c.width = 0; c.height = 0; }
     } else if ( c ) fig.src = c;
   } catch { fig = { w, h, pixels: false }; }
   { const f0 = known(); if ( f0 ) return f0; }
@@ -562,7 +569,7 @@ export function* figPixG(e, s) {
       const inv = put(yield* invPixelsG(d)); yield;
       const orig = put(yield* origPixelsG(d)); yield;
       const ink = put(yield* inkPixelsG(d, w, h, alpha, false));
-      P = { w, h, pixels: true, area: on / n, d, alpha, cut: m.cut ? m.mask : null, kind: m.kind, uid: ++PIX_UID,
+      P = { w, h, pixels: true, area: on / n, d, alpha, cut: m.cut ? m.mask : null, kind: m.kind, fm: m, uid: ++PIX_UID,
         inv, orig, ink, post: new Map(), held: new Map(), proj: new Map(), put };
     }
     if ( c ) { c.width = 0; c.height = 0; }
@@ -587,6 +594,9 @@ export function* warmFigsG(e, list = e.figs) {
     if ( !P.pixels ) continue;
     yield* edgeOfG(P); yield* heldArtG(e, P, "n");
     yield* postArtG(e, P, rimFor(e, P));
+    /* IMPWARM (1.9.39): the inked figure a play works out for its STRUCK token (figureOf, warmBase at the call) is worked out here too:
+       any token warmed may be the next one struck (kept with its picture, the same on every env) */
+    yield* figureOfG({ ...e, sil: g.sil, _tints: null });
   }
 }
 /* the posterised art lit by `lit` (cached per lit colour, as before) */

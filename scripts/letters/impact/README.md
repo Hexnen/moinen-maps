@@ -65,6 +65,10 @@ stay in step with the table. `handle.trace` entries also carry `lag` (ms this se
 own idle moments and must give way to a show at once: `step(ms)` works on for about `ms` (one step at least) and returns true while
 there is more, `done`, `cancel()` (nothing half done is kept; a stepped prepare played before it is done takes the drawings already
 painted and paints the rest itself). Without `{ steps: true }` both are exactly as before.
+1.9.39 IMPWARM: `I.warm(list)` (no `steps`) no longer works in the call: it puts the tokens at the head of the page's idle warm-up queue
+and returns 0 (the ms spent in the call); the queue is worked off in steps of at most ~6 ms inside the page's idle periods (named tokens
+first, then the visible tokens of the scene). `I.stats.warmed` counts emptied queues, `warmMs` / `warmStepMax` the time and the longest
+step. A play whose figures are not warmed yet works their base out for at most 4 ms in the call; the rest is its first job.
 
 Sizes (1.9.1): the star, the gentle panel and the cracks are sized from the subject as it is ON SCREEN (its picture's radius), with a
 floor of 3 % of the view so a far-zoomed token still gets a legible mark; before, a small token far out got the view-sized floor.
@@ -442,6 +446,27 @@ with four `also` figures, a hidden attacker and a map blast: identical drawings 
 (orange, black, magenta, olive, green) and followed the knock-down's fall. A photosensitive seat (Foundry's photosensitive mode)
 drew every impact `local` while the GM drew `full`. Held colours: a token picture's held twins cost 1-10 ms per 256 px picture the first
 time (a linear->sRGB table and a colour memo; cached per picture and shared); figure layers add one small canvas per figure per drawing.
+
+### IMPWARM (1.9.39): the warm-ups never hold the page
+
+Stall audit (2026-12-03/04, lane 8, world load with the CPU profiler and long animation frames): the impact's idle warm-up was the
+longest stretch of LETR at load - 50-288 ms per idle callback on a cold load (a loaded page right after `ready`), 50-58 ms on warm
+reloads, stack `warm` -> `warmFigs` -> `runSteps(warmFigsG)`: `figPixG` (the token picture read and its cut-out), `heldPixelsG` /
+`unpinkRgb` / `oklchOf` (the held twin), `postPixelsG`. The generators of 1.9.30 existed, but the idle warm-up ran ONE TOKEN WHOLE per
+callback (`runSteps`) and looked at the idle deadline only before it started; `I.warm(list)` ran whole in its caller's task; a play of
+a token not warmed yet worked its base out whole in the call; and the struck figure's inked picture (`figureOf`) read the token picture
+a second time and cut it out again. Now:
+- one warm-up queue (the tokens a caller names first, then the scene's), worked off as ONE generator in steps of at most `IDLE_STEP`
+  (6 ms) inside idle periods (1 ms when the callback came by its timeout), the same generators, so the same pictures and caches;
+- the warm-up also makes the struck figure's inked picture (`figureOfG`), so a play of a warmed token works nothing out in the call;
+- `figureOfG` takes `figPix`'s read and cut-out (the same bytes: the same size, draw and kind of canvas; `P.fm`), no second read;
+- a play of a token nobody warmed: at most `CALL_STEP` (4 ms) of its base in the call, the rest as its first job (steps between
+  frames), its art jobs listed when that is done; a drawing due before then works out what it needs, as before.
+Checks: `check-impwarm.mjs` (run from `check-impact.mjs`, section 13): on the fake browser with a real-time clock, five 512 px tokens:
+no idle callback over ~8 ms where one token's warm-up whole costs ~125 ms (the probe), a warmed play works 0 ms of base in the call
+and needs no inked-figure job, `I.warm(list)` returns at once and its tokens are warmed in idle steps, a cold play bounded in the call
+and still plays out, and the inked figure made from `figPix`'s read puts the same bytes on its canvases as one made from its own read.
+Live numbers before / after: the engine change log (CHANGELOG.md, 1.9.39).
 
 ### LEADSTEP (1.9.30): the work in steps, the raster of a drawing in one
 

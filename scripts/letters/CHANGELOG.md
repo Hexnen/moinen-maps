@@ -4,6 +4,7 @@ Newest first. Moved out of the `VERSION` comment of `engine.mjs` (cleanup MM-26,
 three long comment lines; the entries below are that text unchanged, broken into one bullet per version (a bullet ends where the
 next version's entry began). Older entries repeat in places: the merges of parallel branches copied each other's lines.
 
+- 1.9.39 = IMPWARM: the impact frames' warm-ups never hold the page (stall audit, world load: the idle warm-up ran one token whole per idle callback, 50-288 ms): one warm-up queue worked off in steps of at most ~6 ms inside the page's idle periods (I.warm(list) queues its tokens first and returns at once; then the scene's tokens), the struck figure's inked picture is warmed too and made from the picture read the other arts use (no second read, no second cut-out), a play of a token not warmed yet works at most 4 ms of its base in the call and the rest as its first job. The same generators and caches: every drawing as in 1.9.38.
 - 1.9.38 = MM-26 (cleanup): the change log moved out of the VERSION comment of engine.mjs into this file (CHANGELOG.md); no code change, every picture and behaviour as in 1.9.37.
 
 ## Part 1 of the old comment

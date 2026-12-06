@@ -9,7 +9,7 @@
    only swaps which canvas shows. Nothing of Foundry's is kept changed: the frame punch (a shove of the board element) and the
    hit-stop (the canvas ticker held) are undone at the last drawing, by a watchdog timer too. */
 import { planImpact, safety, frameAt, punchAt, localRadius, pick, modeFor, TICK, LIMITS, FRAMES, FRAME_IDS, KINDS, KIND_IDS, TONES, STEP_AT, SERIES_STEP, SERIES_MAX, INK, PAPER, stepOf, tierOf, TIER_AT, seriesBoost, isFlash, peakOf } from "./plan.mjs";
-import { paintFrame, backClip, paintFigLayers, frameEnv, warmFigs, warmBase, artJobs, PAINTERS, nearR, deferCtx, paintFigLayersG, warmFigsG, warmBaseG } from "./draw.mjs";
+import { paintFrame, backClip, paintFigLayers, frameEnv, warmBase, artJobs, PAINTERS, nearR, deferCtx, paintFigLayersG, warmFigsG, warmBaseG, runSteps } from "./draw.mjs";
 
 const NS = "moinen-letters", KEY = "impact", MODES = ["full", "local", "off"];
 const MAX_PIX = 2.2e6;        // backing pixels of one drawing (a 4K screen is painted at about 1080p: ink is flat, nobody sees it in 40 ms)
@@ -674,7 +674,22 @@ export function createImpact(L, tools = null) {
     /* IMPACT5 (item 2): the figures' art is worked out NOW, at the call (usually ahead of the blow), never in a frame of the impact */
     /* ENG24 (CALLER5-E3/E4): only the figures' base at the call; every other art the drawings need is a job worked off one per task
        between frames (never in a frame of the impact), then the drawings are painted ahead the same way */
-    try { h.warmMs = warmBase(h.env); h.jobs = artJobs(h.env, plan); } catch { h.warmMs = 0; h.jobs = []; }
+    /* IMPWARM (1.9.39): the base is usually made already (the idle warm-up, I.warm, warmFor, a series' earlier blow: then this costs
+       nothing); a base not made yet (a token that came on the scene a moment ago, a picture element) is worked out here only for
+       CALL_STEP ms, the rest becomes the first job (in steps between frames, like every art job) and the art jobs are listed when it is
+       done. A drawing due before that works out what it needs itself, as before: the same pictures either way */
+    try {
+      const it = warmBaseG(h.env), t1 = now(), until = t1 + CALL_STEP;
+      let base = false;
+      for ( ;; ) { const r = it.next(); if ( r.done ) { base = true; break; } if ( now() >= until ) break; }
+      h.warmMs = now() - t1;
+      if ( base ) h.jobs = artJobs(h.env, plan);
+      else {
+        const j = () => runSteps(it); j.g = () => it;
+        const list = () => { const js = artJobs(h.env, plan); h.jobs.splice(1, 0, ...js); h.jobN += js.length; };
+        h.jobs = [j, list];
+      }
+    } catch { h.warmMs = 0; h.jobs = []; }
     h.jobN = h.jobs.length;
     h.trace = [];
     /* drawings painted by prepare() are kept when the view and the frame type are still the same */
@@ -706,6 +721,8 @@ export function createImpact(L, tools = null) {
   /* LEADSTEP: a feed task does at most FEED_STEP ms of work (an art job or a drawing in steps), and while the page has an idle period it
      works inside it (its deadline: the next frame); the next step comes FEED_GAP later as before */
   const FEED_STEP = 2.5;
+  /* IMPWARM: the longest a play works on its figures' base in the call (play) */
+  const CALL_STEP = 4;
   let feedT = -Infinity;
   const idleOk = typeof globalThis.requestIdleCallback === "function" && !globalThis.__letrRealST;
   /* run fn with the step's length in ms: in the page's next idle period (at most FEED_STEP, at least 0.8 ms), or as a plain task */
@@ -798,20 +815,49 @@ export function createImpact(L, tools = null) {
   }
   /* I.warm(list, { steps: true }): the same work as I.warm(list) in steps (a stepper: step(ms) -> more?, done, cancel()), for a caller
      that warms in its own idle moments and must give way at once to a show (nothing it leaves half done is kept or shown) */
+  /* IMPWARM (1.9.39, stall audit 2026-12-03/04: at world load the idle warm-up held the page 50-290 ms at a time, the first impact after it
+     paid what it had not reached): the warm-up ran ONE TOKEN WHOLE per idle callback (warmFigs: the picture read, cut-out, negative,
+     inked, held twin, posterised: 30-120 ms on a real token picture, more on a loaded page), and only looked at the idle deadline before it
+     started. Now every warm-up is one queue worked off in STEPS inside the page's idle periods (at most IDLE_STEP ms a step, 1 ms when the
+     idle callback came by its timeout; the same generators as before, so the same pictures and the same caches): the tokens a caller names
+     (I.warm(list)) go first, then the tokens this seat sees on the scene. I.warm(list) no longer works in the call: it queues (-> 0, the ms
+     spent in the call); a play that comes before the queue reached its figures works their base out in steps itself (play). */
+  const IDLE_STEP = 6;
+  let idleQ = [], idleOn = false, idleIt = null;
+  const idleCb = (fn) => (globalThis.requestIdleCallback ?? ((f) => setTimeout(f, 50)))(fn, { timeout: 2000 });
+  function* idleWorkG() {
+    while ( idleQ.length ) {
+      const a = idleQ.shift();
+      if ( !a || a.destroyed ) continue;
+      const g = figOf(a, {}, "also");
+      if ( g ) yield* warmFigsG(warmEnv([g]));
+      yield;
+    }
+  }
+  function idleStep(dl) {
+    idleOn = false;
+    const t0 = now(), until = t0 + (!dl || dl.didTimeout ? 1 : Math.max(0.8, Math.min(IDLE_STEP, (dl.timeRemaining?.() ?? IDLE_STEP) - 0.5)));
+    let more = true;
+    try { idleIt ??= idleWorkG(); for ( ;; ) { const r = idleIt.next(); if ( r.done ) { more = false; break; } if ( now() >= until ) break; } } catch { more = false; }
+    if ( !more ) idleIt = null;
+    const ms = now() - t0;
+    stats.warmMs = (stats.warmMs ?? 0) + ms; if ( ms > (stats.warmStepMax ?? 0) ) stats.warmStepMax = ms;
+    if ( idleIt || idleQ.length ) { idleOn = true; idleCb(idleStep); }
+    else stats.warmed = (stats.warmed ?? 0) + 1;
+  }
+  const idleGo = () => { if ( !idleOn && (idleIt || idleQ.length) ) { idleOn = true; idleCb(idleStep); } };
   function warm(list, o = {}) {
     if ( list == null ) { warmIdle(); return o?.steps ? stepper((function* () {})()) : 0; }
-    const figs = (Array.isArray(list) ? list : [list]).map((a) => figOf(a, {}, "also")).filter(Boolean);
-    if ( o?.steps ) return stepper(warmFigsG(warmEnv(figs)));
-    try { return warmFigs(warmEnv(figs)); } catch { return 0; }
+    const arr = Array.isArray(list) ? list : [list];
+    if ( o?.steps ) return stepper(warmFigsG(warmEnv(arr.map((a) => figOf(a, {}, "also")).filter(Boolean))));
+    try { idleQ.unshift(...arr.filter((a) => a && !idleQ.includes(a))); idleGo(); } catch {}
+    return 0;
   }
-  let idleQ = [];
   function warmIdle() {
-    try { idleQ = [...(globalThis.canvas?.tokens?.placeables ?? [])]; } catch { idleQ = []; }
-    const step = (dl) => {
-      while ( idleQ.length && (!dl || dl.timeRemaining() > 12) ) { const t = idleQ.shift(); if ( t && !t.destroyed ) warm(t); }
-      if ( idleQ.length ) (globalThis.requestIdleCallback ?? ((f) => setTimeout(f, 50)))(step, { timeout: 2000 });
-    };
-    if ( idleQ.length ) (globalThis.requestIdleCallback ?? ((f) => setTimeout(f, 50)))(step, { timeout: 2000 });
+    let toks = [];
+    try { toks = [...(globalThis.canvas?.tokens?.placeables ?? [])]; } catch {}
+    for ( const t of toks ) if ( t && !idleQ.includes(t) ) idleQ.push(t);
+    idleGo();
   }
   /* CRITFREEZE (live, two seats, a critical with two figures, asked ~200 ms before its start: the arts its drawings need, a held twin per
      figure and tone, are 3 jobs of ~31 ms, one task each, in the last frames before the blow: display frames of 50-67 ms as the word lands).
