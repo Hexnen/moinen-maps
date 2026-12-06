@@ -11,11 +11,11 @@ import * as D from "../destruction/destruction.mjs";
 import { view as viewOf, VIEW_FLAG, cleanView } from "../view-angle.mjs";
 import { setWindProvider, setVortexProvider, setFireWetProvider, windVecAt, SPEED_SQ } from "../wind.mjs";
 import * as TM from "./tornado-model.mjs";
-import { TornadoDisplay, tornadoPrograms } from "./tornado.mjs";
+import { TornadoDisplay, tornadoPrograms, prepareDirt } from "./tornado.mjs";
 import { SteamLayer, steamProgram } from "./steam.mjs";
 import { guardInfo } from "./guard.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
-import { arrivalPrograms } from "../arrival.mjs";
+import { arrivalPrograms, arrivalWork, arrivalQueues, mapUp } from "../arrival.mjs";
 import { CloudDisplay, cloudPrograms } from "./clouds.mjs";
 import { groundShown, groundStatus, blendModePm } from "./ground-layer.mjs";
 import { parallaxSurface, surfacePrograms } from "./surface-ride.mjs";
@@ -108,10 +108,22 @@ const live = () => !!canvas.scene && loadedFor === canvas.scene.id;
 // the older P and its save (put: arrays replaced) would drop the change in flight for good. The scene is read once the last is back.
 const saves = saveGate({ reload: () => { if ( !canvas.scene ) return; const stormWas = !!P.storm?.on; load(); refresh(); if ( P.storm?.on && !stormWas ) prewarm(); tell("changed"); } });
 
+/**
+ * TORNADOES AFTER THE FIRST TASK (stall hunt 3, 2026-12-04): their first frame - the map's dirt colours read on the CPU (~20 ms), their
+ * first draw, which sent the whole map to the GPU (58 ms) - made the weather's canvasReady 90 ms of one frame on ZZ-ultra. While the
+ * arrival holds the scene (arrival.mjs ARRIVAL WORK) the dirt is read in a frame of its own, then the tornadoes are made and drawn once
+ * the map is on the GPU (mapUp): the scene shows them as before. Without a hold: at once, as before.
+ */
+let tornadoLater = false;
 function onCanvasReady() {
   teardown();
   if ( !canvas.scene ) return;
   load();
+  if ( P.tornadoes?.length && shown() && arrivalQueues() ) {
+    tornadoLater = true;
+    arrivalWork(() => { if ( tornadoLater ) prepareDirt(geo()); });
+    arrivalWork(() => { if ( !tornadoLater ) return; tornadoLater = false; syncTornadoes(); }, { ready: mapUp });
+  }
   refresh();
   prewarm();
   tell("loaded");
@@ -154,7 +166,7 @@ arrivalPrograms((scene) => (globalThis.CONFIG?.moinenMaps?.weatherPrewarm === fa
 
 export function teardown() {
   clearTimeout(timer); timer = 0; clearTimeout(shelterTimer); shelterTimer = 0;
-  clearTimeout(tornadoTimer); tornadoTimer = 0;
+  clearTimeout(tornadoTimer); tornadoTimer = 0; tornadoLater = false;
   tornado?.destroy(); tornado = null;
   cancelIdle();
   display?.destroy(); display = null;
@@ -296,6 +308,7 @@ function syncSteam() {
  * one that is finished drops out (the display tells when all of its tornadoes are gone).
  */
 function syncTornadoes() {
+  if ( tornadoLater ) return;            // (its first sync is queued: TORNADOES AFTER THE FIRST TASK)
   clearTimeout(tornadoTimer); tornadoTimer = 0;
   if ( !canvas.ready || !canvas.scene ) return;
   const now = sharedNow(), grid = canvas.grid?.size ?? 100;

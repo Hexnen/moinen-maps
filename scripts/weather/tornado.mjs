@@ -66,7 +66,11 @@ function mapOf() {
 
 /** A coarse copy of the map on the CPU (one texel per 8 art px): the dirt colour under a tornado. */
 let dirtMap = null;
-function dirtAt(geo, ax, ay) {
+/**
+ * The coarse copy for art grid `geo`, read once per (scene, map, grid). `prepareDirt` reads it ahead (stall hunt 3, 2026-12-04: weather.mjs
+ * has it read in a frame of its own while the arrival holds the scene, not inside the tornadoes' first frame - the same pixels).
+ */
+export function prepareDirt(geo) {
   const key = `${canvas.scene?.id}|${canvas.level?.background?.src ?? canvas.scene?.firstLevel?.background?.src ?? ""}|${geo.ap}|${geo.aw}x${geo.ah}`;
   if ( dirtMap?.key !== key ) {
     const w = Math.max(1, Math.ceil(geo.aw / 8)), h = Math.max(1, Math.ceil(geo.ah / 8));
@@ -74,7 +78,10 @@ function dirtAt(geo, ax, ay) {
     try { px = mapPixels(geo.ap * 8, { x0: 0, y0: 0, w, h }); } catch { px = null; }
     dirtMap = { key, w, h, px };
   }
-  const D = dirtMap; if ( !D.px ) return [0.5, 0.45, 0.38];
+  return dirtMap;
+}
+function dirtAt(geo, ax, ay) {
+  const D = prepareDirt(geo); if ( !D.px ) return [0.5, 0.45, 0.38];
   let r = 0, g = 0, b = 0, n = 0;
   const cx = Math.floor(ax / 8), cy = Math.floor(ay / 8);
   for ( let y = cy - 2; y <= cy + 2; y++ ) for ( let x = cx - 2; x <= cx + 2; x++ ) {

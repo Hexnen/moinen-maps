@@ -668,56 +668,83 @@ export class ZoneDisplay {
     if ( !M?.zones.size ) return;
     const fa = iconFont();
     for ( const z of Z.zones ) {
-      const p = M.zones.get(z.id);
-      if ( !p ) continue;
-      const parts = ICONS.filter(([k]) => p[k]).map(([k, g, e]) => ({ k, s: fa ? g : e }));
-      const terrain = this.editing && p.terrain ? p.terrain : null;
-      // (the numbers beside a terrain: the map's own table, or the one of the combat module that runs the rules - zones.mjs wreckText)
-      const terrainLabel = terrain ? (this.terrainText ? this.terrainText(terrain) : game.i18n.localize(`MOINENMAPS.Zones.terrainShort.${terrain}`)) : "";
-      if ( !parts.length && !terrainLabel ) continue;
-      // the same icons (and the numbers on them) at the same resolution: keep the row
-      const key = JSON.stringify([z.id, parts.map((it) => it.k), fa, p.floors ?? null, !!p.wrecked, p.fire ?? null, terrainLabel, res, game.i18n?.lang]);
-      const kept = old.get(key);
-      if ( kept ) {
-        old.delete(key); this.#iconCache.set(key, kept);
-        this.badges.addChild(kept.b);
-        this.items.push({ b: kept.b, z, at: null, dy: hasBadge(z.id) ? BADGE_R + 15 : 0, icons: true });
-        continue;
-      }
-      const row = new PIXI.Container();
-      const size = 15, gap = 4;
-      let x = 0;
-      const back = new PIXI.Graphics();
-      row.addChild(back);
-      for ( const it of parts ) {
-        const t = new PIXI.Text(it.s, { fontFamily: fa ? `"${fa}"` : "sans-serif", fontWeight: "900", fontSize: size, fill: ICON_COLOR[it.k] ?? 0xf3e7c9 });
-        t.mmKey = it.k;
-        t.resolution = res; t.anchor.set(0, 0.5); t.position.set(x, 0);
-        row.addChild(t); x += t.width + gap;
-        if ( it.k === "building" && p.floors && !p.wrecked ) {
-          const n = new PIXI.Text(`${p.floors + 1}`, { fontFamily: "Signika, sans-serif", fontWeight: "700", fontSize: 12, fill: 0xf3e7c9 });
-          n.resolution = res; n.anchor.set(0, 0.5); n.position.set(x - 2, 1); n.mmKey = "building"; row.addChild(n); x += n.width + gap;
-        }
-        if ( it.k === "fire" ) {
-          const n = new PIXI.Text(String(p.fire), { fontFamily: "Signika, sans-serif", fontWeight: "700", fontSize: 12, fill: 0xffa25a });
-          n.mmKey = "fire";
-          n.resolution = res; n.anchor.set(0, 0.5); n.position.set(x - 2, 1); row.addChild(n); x += n.width + gap;
-        }
-      }
-      if ( terrainLabel ) {
-        const n = new PIXI.Text(terrainLabel, { fontFamily: "Signika, sans-serif", fontWeight: "600", fontSize: 11, fill: 0xd8ccb0 });
-        n.mmKey = "terrain";
-        n.resolution = res; n.anchor.set(0, 0.5); n.position.set(x, 0); row.addChild(n); x += n.width + gap;
-      }
-      x -= gap;
-      back.beginFill(0x15110f, 0.7).drawRoundedRect(-5, -11, x + 10, 22, 8).endFill();
-      row.mmW = x + 10;
-      for ( const c of row.children ) c.x -= x / 2;
+      const it = this.#iconOf(z, M, fa, res);
+      if ( !it ) continue;
+      // the same icons (and the numbers on them) at the same resolution: keep the row (or the one made ahead, prebuildIcons)
+      const kept = old.get(it.key);
+      if ( kept ) old.delete(it.key);
+      const row = kept ? kept.b : this.#iconRow(it, z, M, fa, res);
+      this.#iconCache.set(it.key, { b: row });
       this.badges.addChild(row);
-      this.#iconCache.set(key, { b: row });
       // under the badge when there is one, else on the zone's spot
       this.items.push({ b: row, z, at: null, dy: hasBadge(z.id) ? BADGE_R + 15 : 0, icons: true });
     }
+  }
+
+  /** A zone's icons: what they show and their key (null: none). */
+  #iconOf(z, M, fa, res) {
+    const p = M.zones.get(z.id);
+    if ( !p ) return null;
+    const parts = ICONS.filter(([k]) => p[k]).map(([k, g, e]) => ({ k, s: fa ? g : e }));
+    const terrain = this.editing && p.terrain ? p.terrain : null;
+    // (the numbers beside a terrain: the map's own table, or the one of the combat module that runs the rules - zones.mjs wreckText)
+    const terrainLabel = terrain ? (this.terrainText ? this.terrainText(terrain) : game.i18n.localize(`MOINENMAPS.Zones.terrainShort.${terrain}`)) : "";
+    if ( !parts.length && !terrainLabel ) return null;
+    return { parts, terrainLabel, key: JSON.stringify([z.id, parts.map((it) => it.k), fa, p.floors ?? null, !!p.wrecked, p.fire ?? null, terrainLabel, res, game.i18n?.lang]) };
+  }
+
+  /** A zone's row of icons, made. */
+  #iconRow({ parts, terrainLabel }, z, M, fa, res) {
+    const p = M.zones.get(z.id);
+    const row = new PIXI.Container();
+    const size = 15, gap = 4;
+    let x = 0;
+    const back = new PIXI.Graphics();
+    row.addChild(back);
+    for ( const it of parts ) {
+      const t = new PIXI.Text(it.s, { fontFamily: fa ? `"${fa}"` : "sans-serif", fontWeight: "900", fontSize: size, fill: ICON_COLOR[it.k] ?? 0xf3e7c9 });
+      t.mmKey = it.k;
+      t.resolution = res; t.anchor.set(0, 0.5); t.position.set(x, 0);
+      row.addChild(t); x += t.width + gap;
+      if ( it.k === "building" && p.floors && !p.wrecked ) {
+        const n = new PIXI.Text(`${p.floors + 1}`, { fontFamily: "Signika, sans-serif", fontWeight: "700", fontSize: 12, fill: 0xf3e7c9 });
+        n.resolution = res; n.anchor.set(0, 0.5); n.position.set(x - 2, 1); n.mmKey = "building"; row.addChild(n); x += n.width + gap;
+      }
+      if ( it.k === "fire" ) {
+        const n = new PIXI.Text(String(p.fire), { fontFamily: "Signika, sans-serif", fontWeight: "700", fontSize: 12, fill: 0xffa25a });
+        n.mmKey = "fire";
+        n.resolution = res; n.anchor.set(0, 0.5); n.position.set(x - 2, 1); row.addChild(n); x += n.width + gap;
+      }
+    }
+    if ( terrainLabel ) {
+      const n = new PIXI.Text(terrainLabel, { fontFamily: "Signika, sans-serif", fontWeight: "600", fontSize: 11, fill: 0xd8ccb0 });
+      n.mmKey = "terrain";
+      n.resolution = res; n.anchor.set(0, 0.5); n.position.set(x, 0); row.addChild(n); x += n.width + gap;
+    }
+    x -= gap;
+    back.beginFill(0x15110f, 0.7).drawRoundedRect(-5, -11, x + 10, 22, 8).endFill();
+    row.mmW = x + 10;
+    for ( const c of row.children ) c.x -= x / 2;
+    return row;
+  }
+
+  /**
+   * ICONS MADE AHEAD (stall hunt 3, 2026-12-04): the first drawing of a scene with many zones made every icon row at once (a PIXI.Text
+   * each: 70 ms on ZZ-ultra), in one frame. While the arrival holds the scene, the rows the next render() will show are made here, for
+   * `ms` at most per call, and kept as if a render had made them (render() takes them by their key: the same rows, made by the same
+   * code). `editing` / `terrainText` as render() will get them. -> true when every row is made.
+   */
+  prebuildIcons(Z, M, { editing = false, terrainText = null } = {}, ms = 12) {
+    if ( !Z?.zones.length || !M?.zones.size ) return true;
+    this.editing = editing; this.terrainText = terrainText;
+    const fa = iconFont(), res = Math.min(4, Math.max(2, 2 * (globalThis.devicePixelRatio || 1))), t0 = performance.now();
+    for ( const z of Z.zones ) {
+      const it = this.#iconOf(z, M, fa, res);
+      if ( !it || this.#iconCache.has(it.key) ) continue;
+      if ( performance.now() - t0 > ms ) return false;
+      this.#iconCache.set(it.key, { b: this.#iconRow(it, z, M, fa, res) });
+    }
+    return true;
   }
 
   /** Every zoom / pan step: badges follow at once (cheap), the border lines are drawn again once the zoom moved by ~8 %. */
@@ -990,5 +1017,8 @@ export class ZoneDisplay {
     canvas.app?.ticker?.remove(this.watch);
     if ( !this.root.destroyed ) { this.#softTex(); this.#dropWash(); this.root.destroy({ children: true }); }
     if ( !this.over.destroyed ) this.over.destroy({ children: true });
+    // (rows made ahead that no render showed: prebuildIcons)
+    for ( const v of this.#iconCache.values() ) if ( !v.b.destroyed && !v.b.parent ) v.b.destroy({ children: true });
+    this.#iconCache.clear();
   }
 }

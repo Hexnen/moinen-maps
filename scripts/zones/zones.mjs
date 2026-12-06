@@ -6,6 +6,8 @@ import { ZoneDisplay, numeral } from "./display.mjs";
 import { passageMarks } from "./place.mjs";
 import { preset, presets, zonesText } from "./presets.mjs";
 import * as Editor from "./editor.mjs";
+import { arrivalWork } from "../arrival.mjs";
+import { nextFrame } from "../net/reveal.mjs";
 import * as Styles from "./styles.mjs";
 import * as Marks from "./marks.mjs";
 import * as Link from "./link.mjs";
@@ -207,10 +209,22 @@ function onLayer(kind) {
     const before = mapKey(MAP), Mb = M, vb = ver;
     relink();
     if ( Mb && mapKey(MAP) === before ) { M = Mb; ver = vb; return; }
-    refresh(); tell("linked"); announce("layers");
+    // (the new icon rows first, a slice a frame: a scene's layers coming in gave many zones their state icons at once, 120 ms on
+    // ZZ-ultra; display.mjs ICONS MADE AHEAD)
+    iconsFirst(() => { refresh(); tell("linked"); announce("layers"); });
   }, 150);
 }
 const mapKey = (m) => JSON.stringify([...m]);
+/** fn() once the icon rows the next render shows are made (a slice a frame; at once without a display that shows). */
+function iconsFirst(fn) {
+  const d = display;
+  const step = () => {
+    if ( display !== d ) return;
+    if ( !display || !visibleToMe() || display.prebuildIcons(Z, M, { editing: editing(), terrainText: wreckText }) ) fn();
+    else nextFrame().then(step);
+  };
+  step();
+}
 
 /**
  * Put out the fire painted in ONE zone (the fire layer lets it sink and smoke away), and only there (D205: the fire roll is per zone).
@@ -413,7 +427,12 @@ function onCanvasReady() {
   canvas.app.view.addEventListener("pointermove", onHoverMove, { passive: true });
   canvas.app.view.addEventListener("pointerleave", onHoverLeave);
   canvas.app.view.addEventListener("pointermove", onIconMove, { passive: true });
-  rebuild(); refresh();
+  rebuild();
+  // (stall hunt 3, 2026-12-04: the first drawing - badges, icons, every border: 36-60 ms - was part of the one canvasReady task of all
+  // layers; it is made in a frame of its own while the arrival holds the scene, arrival.mjs ARRIVAL WORK; without a hold: now)
+  // (the icon rows first, a few per frame: display.mjs ICONS MADE AHEAD; the refresh is queued once they are made)
+  const d = display, ahead = () => { if ( display !== d ) return; if ( !visibleToMe() || display.prebuildIcons(Z, M, { editing: editing(), terrainText: wreckText }) ) arrivalWork(() => { if ( display === d ) refresh(); }); else arrivalWork(ahead); };
+  arrivalWork(ahead);
   Editor.onCanvasReady();
   tell("loaded");
   prime();

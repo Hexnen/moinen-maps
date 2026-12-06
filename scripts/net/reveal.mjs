@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../config.mjs";
 import { markOnce } from "./trace.mjs";
+import { Bands } from "../util/bands.mjs";
 
 /**
  * ONE soft reveal of the baked layers when a scene opens. Before: the water came first, then the damage popped in stroke by stroke as
@@ -110,7 +111,7 @@ function go(why) {
  * took its own `slice` ms per task: a scene's holes (one call each) and its destruction areas sent theirs in many tasks between two
  * frames, one 50-200 ms frame. Resolves when this call's textures are on the GPU.
  */
-export const stats = { n: 0, ms: 0, max: 0, mpx: 0, frames: 0 };
+export const stats = { n: 0, ms: 0, max: 0, mpx: 0, frames: 0, bands: 0 };
 const upQ = [];
 let upRun = null;
 export function upload(baseTextures, slice = 16) {
@@ -131,17 +132,70 @@ async function drainUploads() {
     while ( upQ.length && performance.now() - t0 < slice ) {
       const j = upQ[0];
       if ( j.i >= j.list.length ) { upQ.shift(); try { j.r.texture.unbind?.(j.list.at(-1)); } catch { /* fine */ } j.done(); continue; }
-      const t = j.list[j.i++];
-      if ( t.destroyed || !t.valid || t._glTextures?.[j.r.CONTEXT_UID] ) continue;
+      const t = j.list[j.i], B = bandsOf(t, j.r);
+      if ( t.destroyed || !t.valid || (t._glTextures?.[j.r.CONTEXT_UID] && !B?.busy) ) { j.i++; continue; }
       const t1 = performance.now();
-      try { j.r.texture.bind(t, 0); } catch { /* a lost context: the render uploads it */ }
-      const ms = performance.now() - t1;
-      stats.n++; stats.ms += ms; stats.max = Math.max(stats.max, ms); stats.mpx += (t.realWidth ?? 0) * (t.realHeight ?? 0) / 1e6;
+      if ( B ) {
+        // a big image: row bands under what is left of this frame's budget (at least 32 rows: it always moves on; the first band of an
+        // image small, at most BAND_MAX rows: one band of a 7680-row map once took 30-40 ms - the rate learned rises at once, falls slowly)
+        const mbRow = t.realWidth * 4 / 1048576, first = B.busy && B.row === 0;
+        const rows = first ? BAND_FIRST : Math.min(BAND_MAX, Math.max(32, Math.floor((slice - (t1 - t0)) / imgRate / mbRow)));
+        let whole = true, sent = B.busy;
+        try { whole = B.pump(j.r, t, rows); } catch { whole = true; }
+        const ms = performance.now() - t1;
+        // (the rate from the bands only: not the storage allocated by the first pump, the first band (the image read once), the mipmaps)
+        if ( sent && !first && !whole && ms > 0.2 ) { const r = ms / (rows * mbRow); imgRate = Math.max(0.05, Math.min(4, r > imgRate ? r : imgRate * 0.7 + r * 0.3)); }
+        stats.bands++; stats.ms += ms; stats.max = Math.max(stats.max, ms);
+        if ( !whole ) continue;
+        stats.mpx += t.realWidth * t.realHeight / 1e6;
+      } else {
+        try { j.r.texture.bind(t, 0); } catch { /* a lost context: the render uploads it */ }
+        const ms = performance.now() - t1;
+        stats.ms += ms; stats.max = Math.max(stats.max, ms); stats.mpx += (t.realWidth ?? 0) * (t.realHeight ?? 0) / 1e6;
+      }
+      j.i++; stats.n++;
     }
     stats.frames++;
     if ( upQ.length ) await nextFrame();
   }
 }
+
+/**
+ * BIG IMAGES IN BANDS (stall hunt 3, 2026-12-04): an image texture (the scene's map: an ImageBitmap or an <img>) of BAND_MPX megapixels
+ * or more goes up in row bands (util/bands.mjs), each band read straight out of the image (WebGL2: UNPACK_SKIP_ROWS selects its rows),
+ * with the unpack state PIXI's own upload uses (BaseImageResource.upload: premultiplied per alphaMode; ImageBitmapResource first takes its
+ * own alphaMode). Any other bind before the last band sends the rest at once. -> the Bands, or null (plain bind).
+ */
+const BAND_MPX = 4, BAND_FIRST = 64, BAND_MAX = 512;
+let imgRate = 0.4;              // ms per MB sent, learned
+const banded = new WeakMap();   // base texture -> Bands
+function bandsOf(t, r) {
+  if ( banded.has(t) ) return banded.get(t);
+  let B = null;
+  const res = t.resource, src = res?.source, gl = r.gl;
+  // (a resource that sends itself in bands: the destruction atlases, display.mjs SliceResource)
+  if ( res?.bands instanceof Bands && typeof res.pump === "function" ) { banded.set(t, res); return res; }
+  const image = (typeof ImageBitmap !== "undefined" && src instanceof ImageBitmap) || (typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement && src.complete && src.naturalWidth > 0);
+  if ( image && res instanceof PIXI.BaseImageResource && r.context?.webGLVersion === 2 && t.target === gl.TEXTURE_2D && t.realWidth * t.realHeight >= BAND_MPX * 1e6
+    && (t.mipmap === PIXI.MIPMAP_MODES.OFF || t.mipmap === PIXI.MIPMAP_MODES.ON) && !globalThis.CONFIG?.moinenMaps?.noImageBands ) {
+    // (as ImageBitmapResource.upload: its own alpha mode first)
+    if ( PIXI.ImageBitmapResource && res instanceof PIXI.ImageBitmapResource && typeof res.alphaMode === "number" ) t.alphaMode = res.alphaMode;
+    B = new Bands((g, bt, gt, y0, y1) => {
+      g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, bt.alphaMode === PIXI.ALPHA_MODES.UNPACK);
+      g.pixelStorei(g.UNPACK_SKIP_ROWS, y0);
+      try { g.texSubImage2D(bt.target, 0, 0, y0, bt.realWidth, y1 - y0 + 1, bt.format, gt.type, res.source); } finally { g.pixelStorei(g.UNPACK_SKIP_ROWS, 0); }
+    });
+    // (its upload asks the bands first - pump's own bind, the rest of a part-sent texture - then uploads as usual)
+    const own = res.upload;
+    res.upload = function (renderer, bt, gt, source) {
+      if ( !source && bt === t && B.upload(renderer, bt, gt) ) return true;
+      return own.call(this, renderer, bt, gt, source);
+    };
+  }
+  banded.set(t, B);
+  return B;
+}
+export const bandStats = () => ({ imgRate });
 
 Hooks.on("canvasInit", () => {
   life++;

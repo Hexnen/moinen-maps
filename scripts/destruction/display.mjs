@@ -21,6 +21,9 @@ import { dropTime, DROP_MS } from "./timed-core.mjs";
 import { sfxBus } from "../sfx/bus.mjs";
 import { dentOf, rasterDent, OPEN } from "./depth-shape.mjs";
 import { K } from "./model.mjs";
+import { Bands } from "../util/bands.mjs";
+import { arrivalQueues, arrivalWork } from "../arrival.mjs";
+import { upload } from "../net/reveal.mjs";
 
 /** Entering areas draw their pieces as one batched geometry each (piece-batch.mjs); `CONFIG.moinenMaps.noBatchRender = true`: sprites (A/B). */
 const batchOn = () => !globalThis.CONFIG?.moinenMaps?.noBatchRender;
@@ -116,53 +119,26 @@ class RowResource extends PIXI.BufferResource {
  * it current (and builds the mipmaps). Any other bind (a sprite drawing it, Reveal.upload) while it is part-sent just sends the rest in
  * one go, so nothing is ever drawn half-uploaded. `CONFIG.moinenMaps.noSlicedUpload`: one upload as before (A/B).
  */
+const ATLAS_BANDS_PX = 4e6;       // (an atlas this big goes up in bands before it is flattened during the arrival: flatten ATLAS FIRST)
 class SliceResource extends PIXI.BufferResource {
-  constructor(data, o) { super(data, o); this.row = -1; this.pumping = false; this.alloc = false; this.startId = -1; }
-  upload(renderer, bt, gt) {
-    if ( this.pumping ) {                                 // (pump's own bind: the bands are sent by pump)
-      if ( this.alloc ) {
-        // the storage is allocated HERE, inside the bind: PIXI updates the texture style right after upload(), which calls generateMipmap
-        // on a texture that has no storage yet (GL INVALID_OPERATION on every first bind)
-        this.alloc = false;
-        gt.width = bt.realWidth; gt.height = bt.realHeight;
-        renderer.gl.texImage2D(bt.target, 0, gt.internalFormat, gt.width, gt.height, 0, bt.format, gt.type, null);
-      }
-      return true;
-    }
-    if ( this.row >= 0 && this.row < bt.realHeight && this.startId === bt.dirtyId && gt.width === bt.realWidth && gt.height === bt.realHeight ) {
-      this.band(renderer, bt, gt, this.row, bt.realHeight - 1); this.row = -1; return true;   // the rest, at once
-    }
-    this.row = -1;
-    return super.upload(renderer, bt, gt);
+  constructor(data, o) {
+    super(data, o);
+    // (the band machinery is shared with the page's big image uploads: util/bands.mjs)
+    this.bands = new Bands((gl, bt, gt, y0, y1) => {
+      const w = bt.realWidth;
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, this.unpackAlignment);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, bt.alphaMode === PIXI.ALPHA_MODES.UNPACK);
+      gl.texSubImage2D(bt.target, 0, 0, y0, w, y1 - y0 + 1, bt.format, gt.type, this.data.subarray(y0 * w * 4, (y1 + 1) * w * 4));
+    });
   }
-  band(renderer, bt, gt, y0, y1) {
-    const gl = renderer.gl, w = bt.realWidth;
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, this.unpackAlignment);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, bt.alphaMode === PIXI.ALPHA_MODES.UNPACK);
-    gl.texSubImage2D(bt.target, 0, 0, y0, w, y1 - y0 + 1, bt.format, gt.type, this.data.subarray(y0 * w * 4, (y1 + 1) * w * 4));
-    if ( y1 >= bt.realHeight - 1 && bt.mipmap === PIXI.MIPMAP_MODES.ON ) gl.generateMipmap(bt.target);
-  }
+  /** The next row to send (-1: not part-sent). */
+  get row() { return this.bands.row; }
+  get busy() { return this.bands.busy; }
+  upload(renderer, bt, gt) { return this.bands.upload(renderer, bt, gt) || super.upload(renderer, bt, gt); }
   /** Sends up to `rows` more rows; true when the GPU copy is whole and current. */
   pump(renderer, bt, rows) {
-    const R = renderer.texture, h = bt.realHeight, w = bt.realWidth;
-    if ( !this.data || this.data.length < w * h * 4 ) { R.bind(bt, 0); return true; }
-    if ( this.row < 0 || this.startId !== bt.dirtyId ) {      // begin: the texture allocated empty
-      // (the storage is allocated empty inside this bind - upload() - and the style update must not build mipmaps of nothing: the
-      // mode is ON_MANUAL for this bind, the mipmaps are built once, after the last band)
-      const mm = bt.mipmap; this.pumping = true; this.alloc = true;
-      if ( mm === PIXI.MIPMAP_MODES.ON ) bt.mipmap = PIXI.MIPMAP_MODES.ON_MANUAL;
-      try { R.bind(bt, 0); } finally { this.pumping = false; this.alloc = false; bt.mipmap = mm; }
-      const gt = bt._glTextures[renderer.CONTEXT_UID]; if ( !gt ) return true;
-      this.row = 0; this.startId = bt.dirtyId; gt.dirtyId = -1; return false;
-    }
-    this.pumping = true;
-    try { R.bind(bt, 0); } finally { this.pumping = false; }
-    const gt = bt._glTextures[renderer.CONTEXT_UID];
-    const y0 = this.row, y1 = Math.min(h - 1, y0 + Math.max(1, rows) - 1);
-    this.band(renderer, bt, gt, y0, y1);
-    this.row = y1 + 1;
-    if ( this.row >= h ) { this.row = -1; gt.dirtyId = bt.dirtyId; return true; }
-    gt.dirtyId = -1; return false;
+    if ( !this.data || this.data.length < bt.realWidth * bt.realHeight * 4 ) { renderer.texture.bind(bt, 0); return true; }
+    return this.bands.pump(renderer, bt, rows);
   }
 }
 
@@ -546,6 +522,21 @@ export class DestructionDisplay {
     if ( !R || g.flat || g.light || globalThis.CONFIG?.moinenMaps?.noFlatten ) return false;
     const ap = this.ap, o = this.origin, r = g.info.rect, w = Math.max(1, r.x1 - r.x0), h = Math.max(1, r.y1 - r.y0);
     if ( w * h > 16e6 || !g.frame ) return false;
+    // ATLAS FIRST (stall hunt 3, 2026-12-04): drawing the flat texture sent the area's whole atlas to the GPU at once (one texImage2D:
+    // 55 ms for a big one). While the arrival holds the scene, a big atlas goes up in row bands first (the page's upload queue,
+    // net/reveal.mjs) and the area is flattened in a frame of its own after (arrival.mjs ARRIVAL WORK): the same flat texture, drawn
+    // from the same atlas. (Made into shards meanwhile by tick, as any area: flatten gives them back.)
+    if ( !g.flatWait && g.tex.realWidth * g.tex.realHeight >= ATLAS_BANDS_PX && !g.tex._glTextures?.[R.CONTEXT_UID] && arrivalQueues() ) {
+      g.flatWait = true;
+      upload([g.tex], 6);
+      const onGpu = () => !!g.tex._glTextures?.[R.CONTEXT_UID] && !g.tex.resource?.busy;
+      arrivalWork(() => {
+        if ( g.flat || g.anim || g.tex.destroyed || g.cont.destroyed ) { g.flatWait = false; return; }
+        if ( !this.flatten(g) && g.made < g.pieces.length ) this.materialize(g, 300);
+        g.flatWait = false;
+      }, { ready: onGpu });
+      return true;
+    }
     const tmp = this._flatTmp ??= new PIXI.Container(), pool = this._flatPool ??= [];
     const base = this._flatBase ??= new PIXI.Sprite();
     base.texture = g.baseTex; base.anchor.set(0); base.scale.set(ap); base.position.set(o.x + g.info.x * ap, o.y + g.info.y * ap);
