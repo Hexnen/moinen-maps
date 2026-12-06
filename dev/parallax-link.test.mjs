@@ -118,4 +118,47 @@ for (const [f] of want.slice(1)) {
   ok(/set visible\(v\)[^\n]*#splitShow\(\)/.test(disp) && /for \( const c of \[this\.under, this\.washMul\] \) if \( !c\.destroyed \) c\.destroy/.test(disp), "the split parts follow the display's visibility and are destroyed with it");
 }
 
-console.log(`parallax-link: ok (${checks} checks: registry, wiring of ${want.length} elements, the fire's bed, the zones' multiply wash)`);
+// ---------------------------------------------------------------- LETR (world words stand at their ground point; token words follow the token)
+{
+  const R = await import("../scripts/letters-ride.mjs");
+  const word = (opts, more = {}) => ({ space: "world", sprite: new Obj(), opts, alive: true, ...more });
+  // a map effect word: the caller tells the effect it letters; the word stands THERE, not at its own (seat-moved) spot
+  const h1 = R.letrGround(word({ at: { x: 500, y: 400 } }), 620, 330);
+  ok(R.rideWord(h1) && link.stands().get(h1.sprite)?.id === "letr-word", "a map word stands");
+  ok(JSON.stringify(link.stands().get(h1.sprite).at()) === JSON.stringify({ x: 620, y: 330 }), "...at the effect's point (letrGround)");
+  ok(R.letrGround(null, 1, 2) === null && R.letrGround(h1, NaN, 2) === h1, "letrGround passes a missing handle through, ignores a bad point");
+  // other callers: a fixed `at` point; a moving `at` (a function): the point it first showed at, kept for its life (no jump at a roof edge)
+  const h2 = word({ at: { x: 10, y: 20 } }); R.rideWord(h2);
+  ok(link.stands().get(h2.sprite).at().x === 10, "a fixed at: that point");
+  const h3 = word({ at: () => ({ x: 99, y: 98 }) }, { lastP: { x: 70, y: 80 } }); R.rideWord(h3);
+  const g3 = link.stands().get(h3.sprite).at(); h3.lastP = { x: 900, y: 900 };
+  ok(g3.x === 70 && link.stands().get(h3.sprite).at().x === 70, "a travelling word: where it first showed, kept");
+  // a token word follows its token (a Token, a TokenDocument or an id)
+  const h4 = word({ at: { document: { documentName: "Token", id: "T9" } } }); R.rideWord(h4);
+  ok(link.follows().get(h4.sprite)?.token === "T9" && !link.stands().has(h4.sprite), "a token word follows the token");
+  ok(R.tokenIdOf("T1") === "T1" && R.tokenIdOf({ documentName: "Token", id: "T2" }) === "T2" && R.tokenIdOf({ x: 1, y: 2 }) === null, "token references as the engine reads them");
+  // not: a screen word, a caller's own container, the A/B switch off
+  ok(!R.rideWord({ space: "screen", box: {}, opts: { at: { x: 1, y: 1 } } }), "a screen word: nothing");
+  const h5 = word({ at: { x: 1, y: 1 }, parent: { addChild() {} } });
+  ok(!R.rideWord(h5) && !link.stands().has(h5.sprite), "a word in a caller's own container: nothing (the caller places it)");
+  globalThis.CONFIG = { moinenMaps: { letrRide: false } };
+  const h6 = word({ at: { x: 1, y: 1 } }); ok(!R.rideWord(h6), "CONFIG.moinenMaps.letrRide = false: nothing");
+  delete globalThis.CONFIG;
+  // the glow bloom (made a few frames later) joins at the same ground point
+  const h7 = R.letrGround(word({ at: { x: 0, y: 0 } }), 50, 60); R.rideWord(h7);
+  const bloom = new Obj(); h7.glow = { bloom };
+  link.stands().get(h7.sprite).at(); await Promise.resolve(); await Promise.resolve();
+  ok(link.stands().get(bloom)?.at().x === 50, "the glow bloom stands at the word's ground point");
+  // gone with the word
+  h1.sprite.destroy(); ok(!link.stands().has(h1.sprite), "a destroyed word leaves the link");
+  // installed once on the engine's word-start hook (the one tools.mjs uses)
+  const eng = { _ext: { start: [] } };
+  ok(R.installLetrRide(eng) && !R.installLetrRide(eng) && eng._ext.start.filter((f) => f === R.rideWord).length === 1, "hooked once");
+  ok(!R.installLetrRide({}), "an engine without the hook: nothing");
+  const api = src("letters-api.mjs"), has = (f, t) => src(f).includes(t);
+  ok(api.includes('import { installLetrRide } from "./letters-ride.mjs";') && api.includes('Hooks.once("ready", () => { letters().then((L) => installLetrRide(L))'), "WIRING letters-api hooks it at ready");
+  ok(has("sfx/sfx.mjs", "h = letrGround(L.play(w.text, call.o), w.x, w.y);") && has("sfx/sfx-fire.mjs", "letrGround(h, q.x, q.y);"), "WIRING map words and fire lines tell their effect point");
+  ok(has("letters-ride.mjs", 'from "./parallax-link.mjs"'), "letters-ride imports the link");
+}
+
+console.log(`parallax-link: ok (${checks} checks: registry, wiring of ${want.length} elements, the fire's bed, the zones' multiply wash, LETR words)`);

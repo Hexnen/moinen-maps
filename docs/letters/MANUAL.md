@@ -803,6 +803,8 @@ is visible to this user: hidden tokens never to players, tokens out of sight nei
 point this user cannot see; `vision: "none"` always shows it. Plain point words are shown by default, even over fog on `overlay`:
 pass `token` or `vision: "point"` when the spot must not give away where something happened. [C]
 
+**A depth parallax (moinens-map-parallax).** With moinen-maps active, every world word rides the map's depth parallax like a pin (2026-12-06, moinen-maps `scripts/letters-ride.mjs`, no engine change): at its first picture it is registered on moinen-maps' `api.parallaxLink` as a STAND (a billboard: moved rigidly through its sprite's pivot by the shift the map surface is drawn with at its ground point; never bent or filtered), a token word (`at` = a token) as a FOLLOW of that token; the glow bloom rides with it. The ground point is the effect the word letters when the caller says so right after the call (`letrGround(h, x, y)` from moinen-maps `letters-ride.mjs`; the map's sfx words and fire lines do), else the fixed `at` point, else where the word first showed. The engine never reads a sprite's pivot, so placement, keep-in-view, push, footprints and contact times are unchanged; without a parallax nothing is read. Off on one page: `CONFIG.moinenMaps.letrRide = false`. A caller that puts words in its own `parent` container rides them itself. [V node; live on a lane, GM seat: every word displaced by exactly the surface shift at its ground point]
+
 ## 8. Several clients and networking
 Status: stable.
 
@@ -1756,6 +1758,7 @@ Status: planned (the owner ordered all of it on 2026-11-13). Sections that will 
 - 2026-12-06 (PASTMAP, caller side, no engine change): section 5 seat layout - map words may reach past the map's edge (the seat's
   whole view is room) and look for a clean spot at their effect first (NEAR_K), the farther search only where none is near ("far");
   section 14 ruling row.
+- 2026-12-06: section 7: world words ride a depth parallax (moinen-maps `letters-ride.mjs`, map-parallax `maps.mjs` re-writes a stand's pivot when its own rotation / scale changes); no engine change.
 
 ## 21a. Impact frames: `L.impact`
 Status: IMPACT 1.7.2 on `tactics-zones` (inside 1.8.1); FXI-ENGINE 1.8.2 and FIN-ENGINE 1.9.1 `pending merge` (`tactics-zones-fin-engine` holds both). The reference is
