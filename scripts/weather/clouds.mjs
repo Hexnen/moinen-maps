@@ -43,6 +43,23 @@ export function coverThr(c) {
   }
   return COVER_Q.at(-1)[1];
 }
+/** The radius (squares) of the godrays' ring of taps round each pixel (RAYS_FRAG: lit air beside shadowed air), read from the shader. */
+export const RAY_RING = (() => { const m = RAYS_FRAG.match(/L4\(p \+ ([\d.]+) \* vec2\(cos\(t\), sin\(t\)\)\)/); if ( !m ) throw new Error("clouds: the rays' ring of taps not found"); return +m[1]; })();
+/**
+ * The margins (squares) of the field and light grid round the view (clipped to the canvas rect): [left, top, right, bottom]. A read past
+ * the grid lands on texels this frame did not draw: right and below them the textures (which only grow) keep an older frame's values
+ * (another place, another texel size) or 0; left and above, the edge texel. Every read must stay inside:
+ *   the light pass (into the light texture, from the field): the body and its sunlight lift x H down the screen, the shadow S x H and
+ *   the godray loop up to S x H toward the sun (up left): the old margins, 1.6 squares past those, 1 to the right;
+ *   the godrays' stage pass reads the light texture's shafts (its godray loop) on a ring RAY_RING round each pixel: the ring plus that
+ *   loop's reach, + 1 square (at least a texel) for the bilinear reads.
+ * RIGHTGLOW (owner 2026-12-06, "map 3d"): the ring's right taps read past the old right margin (1 square), a bright band 1.5 squares
+ * wide along the right edge of the view or the map that popped in and out as the view panned left.
+ */
+export function gridMargins(lift) {
+  const sx = SUN[0] * H, sy = SUN[1] * H, r = RAY_RING;   // (the ring's radius every way: its taps at 60 degrees reach 0.87 of it)
+  return [Math.max(sx + 1.6, r + sx + 1), Math.max(sy + 1.6, r + sy + 1), Math.max(1, r + 1), Math.max(lift * H + 1.6, r + lift * H + 1)];
+}
 
 let progs = {};
 const prog = (k, v, f) => progs[k] ??= PIXI.Program.from(v, f, `moinen-maps-clouds-${k}`);
@@ -156,11 +173,11 @@ export class CloudDisplay {
       const ox = c * X - s * Y + e[0] * ts, oy = s * X + c * Y + e[1] * ts;
       this.off[k * 2] = ((ox % 256) + 256) % 256; this.off[k * 2 + 1] = ((oy % 256) + 256) % 256;
     }
-    // the grid over the view (+ the margins: the shadow looks S x H toward the sun, the body H x lift down the screen, the light 1.4 sq sunward)
+    // the grid over the view (+ the margins every pass reads: gridMargins)
     const d = canvas.dimensions, R = d.rect;
-    const [vx0, vy0, vx1, vy1] = this.viewSq();
-    const X0 = Math.max(vx0, R.x / g) - SUN[0] * H - 1.6, Y0 = Math.max(vy0, R.y / g) - SUN[1] * H - 1.6;
-    const X1 = Math.min(vx1, (R.x + R.width) / g) + 1, Y1 = Math.min(vy1, (R.y + R.height) / g) + lift * H + 1.6;
+    const [vx0, vy0, vx1, vy1] = this.viewSq(), [mL, mT, mR, mB] = gridMargins(lift);
+    const X0 = Math.max(vx0, R.x / g) - mL, Y0 = Math.max(vy0, R.y / g) - mT;
+    const X1 = Math.min(vx1, (R.x + R.width) / g) + mR, Y1 = Math.min(vy1, (R.y + R.height) / g) + mB;
     if ( X1 <= X0 || Y1 <= Y0 ) { for ( const m of this.meshes ) m.visible = false; return; }
     let tps = TPS * (q >= 0.999 ? 1 : 0.75 + 0.25 * q);
     while ( (X1 - X0) * (Y1 - Y0) * tps * tps > MAX_TEXELS && tps > 1 ) tps /= 2;
