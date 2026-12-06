@@ -15,6 +15,7 @@ import { dampArea, dampLights } from "./rain-damp.mjs";
 import { leanToVortices, tornadoFeet, FRONT_LAYER } from "./vortex-lean.mjs";
 import { G as GUARD, guardQ, guardOff, paceNow } from "../frame-guard.mjs";
 import { fireDetail, levelOf, burstDetail } from "./guard.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * Shows FIRE AND SMOKE: one container in the primary group at sortLayer 256 - above the destruction layer (damage 247, shards 248, its
@@ -106,19 +107,30 @@ export class FireDisplay {
     // ground puffs drawn over it read as grey rocks stuck on the ball)
     this.meshes.sortableChildren = true;
     this.root.addChild(this.meshes, this.parts);
+    // the BED of every area (its MULTIPLY of the map: char, heat tint, smoke shadow) in a container of its own just under `root` (the
+    // areas' beds under every area's flames): a depth parallax lays it with MULTIPLY (parallax-link.mjs "multiply"), which a
+    // multiply child inside `root`'s filter could not do
+    this.beds = new PIXI.Container();
+    this.beds.eventMode = "none"; this.beds.interactiveChildren = false;
+    Object.assign(this.beds, { elevation: 0, sortLayer: 256, sort: -1, _lastSortedIndex: 0 });
+    canvas.primary.addChild(this.beds);
     canvas.primary.addChild(this.root);
+    drape(this.beds, { id: "fire-bed", screen: true, blend: "multiply" });
+    drape(this.root, { id: "fire", screen: true, glow: true });   // (flames: their own light, not shaded by the cursor light)
     // the SMOKE layer: above the tokens (a token under the smoke is veiled by it) and under the weather; the bed, char, coals and flames
     // stay in `root`, under the tokens
     this.above = new PIXI.Container();
     this.above.eventMode = "none"; this.above.interactiveChildren = false;
     Object.assign(this.above, { elevation: 0, sortLayer: 800, sort: 0, _lastSortedIndex: 0 });
     canvas.primary.addChild(this.above);
+    drape(this.above, { id: "fire-smoke", screen: true });
     // the FRONT flames: between the tokens (700) and the smoke - a tongue whose bed lies in front of a token's feet is drawn over that
     // token (art.mjs FRONT); both layers rise to the highest token standing in the fire (a carried or flying one) so they sort above it
     this.front = new PIXI.Container();
     this.front.eventMode = "none"; this.front.interactiveChildren = false;
     Object.assign(this.front, { elevation: 0, sortLayer: 750, sort: 0, _lastSortedIndex: 0 });
     canvas.primary.addChild(this.front);
+    drape(this.front, { id: "fire-front", screen: true, glow: true });
     // (the particles in front of a token's feet over that token: above the front flames, the way every particle is above its flames)
     this.partsFront = new PIXI.Container(); this.partsFront.zIndex = 1; this.front.sortableChildren = true; this.front.addChild(this.partsFront);
     this.tokDirty = true;
@@ -202,7 +214,7 @@ export class FireDisplay {
     // DUST AND GRIT (dust-art.mjs): an art area of its own look, on the same art grid, under the same schedule
     if ( it.field.style === "dust" ) return new DustArt(it.field, it.area.rect, this.geo, { front: this.front, seed: it.area.seed, grid: this.geo.grid / this.geo.ap, speed: this.P.speed, map: mapOf() });
     // THE EXPLOSION FIRE (burst-art.mjs): one burst, its own look, the same schedule
-    if ( it.field.style === "burst" ) return new BurstArt(it.field, it.area.rect, this.geo, { front: this.front, grid: this.geo.grid / this.geo.ap, speed: this.P.speed, map: mapOf(), color: it.area.color });
+    if ( it.field.style === "burst" ) return new BurstArt(it.field, it.area.rect, this.geo, { front: this.front, beds: this.beds, grid: this.geo.grid / this.geo.ap, speed: this.P.speed, map: mapOf(), color: it.area.color });
     const geo = this.geo, { area, field } = it, P = M.areaP(area, this.P), [ux, uy] = field.plume, g = geo.grid / geo.ap, sp = 0.45 * g * P.speed;   // (the smoke drifts ~half a square a second)
     // the tongues lean as the field's envelope does (model.fieldFrom: wind x 0.7 cells per row)
     const lean = Math.max(-0.8, Math.min(0.8, (area.wind?.[0] ?? 0) * 0.7));
@@ -217,7 +229,7 @@ export class FireDisplay {
     const lvTop = rs.length ? [lvFrom, lvTo, (r0 * kS) % 1000, (r0 * kS) % 1000 + (r1 - r0) * kS] : [lvTo, lvTo, 0, 0];
     const rampT = field.rampQ ? [(field.rampQ.ref * kS) % 1000, field.rampQ.span * kS, P.speed] : null, rampP = field.rampQ2 ? [(field.rampQ2.ref * kS) % 1000, field.rampQ2.span * kS] : null;
     return field.style === "fire"
-      ? new FireArt(field, area.rect, geo, { above: this.above, front: this.front, box: area.box, seed: M.hashStr("art:" + (area.color ?? "")), grid: g, lean, wind: area.wind ?? [0, 0], dur: [P.grow, P.out, M.timing(geo, P).outSpan / 1000],
+      ? new FireArt(field, area.rect, geo, { above: this.above, front: this.front, beds: this.beds, box: area.box, seed: M.hashStr("art:" + (area.color ?? "")), grid: g, lean, wind: area.wind ?? [0, 0], dur: [P.grow, P.out, M.timing(geo, P).outSpan / 1000],
         plume: P.plume, lvMax, lvTop, rampT, rampP, lvc: M.areaLvc(area) || CONFIG.moinenMaps?.fireLvcAll === true, smokeTint: P.smokeTint, births: BIRTHS[perfMode()] ?? 8 })
       : new FireMesh(field, area.rect, geo, { flow: [ux * sp, uy * sp], seed: area.seed, grid: g, lean, flameH: M.sizes(geo, P).flameH, dur: [P.grow, P.out], map: mapOf(), smokeTint: P.smokeTint });
   }
@@ -699,6 +711,7 @@ export class FireDisplay {
     if ( !this.root.destroyed ) this.root.destroy({ children: true });
     if ( !this.above.destroyed ) this.above.destroy({ children: true });
     if ( !this.front.destroyed ) this.front.destroy({ children: true });
+    if ( !this.beds.destroyed ) this.beds.destroy({ children: true });
     this._puff?.destroy(true); this._puff = null;
     this.pool.length = 0;
   }

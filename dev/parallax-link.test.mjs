@@ -1,0 +1,94 @@
+// node dev/parallax-link.test.mjs — PXLINK: the map's elements for a depth parallax (scripts/parallax-link.mjs, read by
+// moinens-map-parallax scripts/maps.mjs). REGISTRY: drape / stand / follow entries, their options, rev, a destroyed object leaving by
+// itself, forget(). WIRING: every element the owner asked for (2026-12-06 "pins, zones, districts, ...") registers itself where it is
+// made, with the kind and blend decided in moinens-map-parallax dev/maps-elements.md; the link is published as api.parallaxLink.
+// FIRE: the fire's bed lives in the display's own `beds` container (a MULTIPLY drape), every art class gives it back on destroy.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const src = (f) => fs.readFileSync(path.join(root, "scripts", f), "utf8");
+let checks = 0;
+const ok = (c, m) => { assert.ok(c, m); checks++; };
+
+class Obj {
+  constructor() { this.ev = {}; this.destroyed = false; }
+  once(k, fn) { (this.ev[k] ??= []).push(fn); }
+  destroy() { this.destroyed = true; for (const f of this.ev.destroyed ?? []) f(); }
+}
+const L = await import("../scripts/parallax-link.mjs");
+const link = L.parallaxLink;
+
+// ---------------------------------------------------------------- REGISTRY
+{
+  ok(Object.isFrozen(link) && link.v === 1, "frozen v1");
+  const r0 = link.rev();
+  const a = new Obj(), b = new Obj(), c = new Obj();
+  L.drape(a, { id: "roads", blend: "add", glow: 1, screen: true });
+  const e = link.drapes().get(a);
+  ok(e.id === "roads" && e.blend === "add" && e.glow === true && e.screen === true && e.bounds === null && e.rev === null, "drape options kept");
+  ok(link.rev() > r0, "rev moves");
+  L.stand(b, () => ({ x: 1, y: 2 }), "pin");
+  ok(link.stands().get(b).at().x === 1 && link.stands().get(b).id === "pin", "stand: its point");
+  L.follow(c, { id: "T1" });
+  ok(link.follows().get(c).token === "T1", "follow: a token's id");
+  L.follow(c, "T2");
+  ok(link.follows().get(c).token === "T2" && link.follows().size === 1, "registered again: replaced, not doubled");
+  L.follow(new Obj(), { document: { id: "T3" } });
+  ok([...link.follows().values()].some((x) => x.token === "T3"), "follow: a placeable's document id");
+  const r1 = link.rev();
+  a.destroy();
+  ok(!link.drapes().has(a) && link.rev() > r1, "destroyed: leaves by itself");
+  L.forget(b);
+  ok(!link.stands().has(b), "forget");
+  const d = new Obj(); d.destroyed = true; L.drape(d);
+  ok(!link.drapes().has(d), "a destroyed object is never added");
+}
+
+// ---------------------------------------------------------------- WIRING
+const want = [
+  ["main.mjs", /api\.parallaxLink = parallaxLink/],
+  ["districts.mjs", /drape\(layer, \{ id: "districts" \}\)/],
+  ["lights.mjs", /drape\(coreLayer, \{ id: "window-lights", blend: "add", glow: true \}\)/],
+  ["roads/display.mjs", /drape\(this\.root, \{ id: "roads" \}\)/],
+  ["roads/cars.mjs", /drape\(this\.root, \{ id: "cars", screen: true, blend: "add" \}\)/],
+  ["water/display.mjs", /drape\(this\.root, \{ id: "water" \}\)/],
+  ["water/reflect.mjs", /drape\(root, \{ id: "water-reflections" \}\)/],
+  ["water/ripples.mjs", /drape\(root, \{ id: "water-ripples" \}\)/],
+  ["water/submerge.mjs", /follow\(sprite, id\)[\s\S]*follow\(sp, t\.id\)/],
+  ["fire/display.mjs", /drape\(this\.beds, \{ id: "fire-bed", screen: true, blend: "multiply" \}\)[\s\S]*drape\(this\.root, \{ id: "fire", screen: true, glow: true \}\)[\s\S]*drape\(this\.above, \{ id: "fire-smoke", screen: true \}\)[\s\S]*drape\(this\.front, \{ id: "fire-front", screen: true, glow: true \}\)/],
+  ["weather/steam.mjs", /drape\(this\.root, \{ id: "steam", screen: true \}\)/],
+  ["zones/display.mjs", /drape\(this\.root, \{ id: "zones", blend: "add" \}\)/],
+  ["zones/unlit.mjs", /drape\(this, \{ id: "zones-unlit", screen: true, glow: true \}\)/],
+  ["zones/board-layer.mjs", /follow\(L, c\.parent\.document\.id, "board-pill"\)/],
+  ["zones/orbit-ambience.mjs", /drape\(G, \{ id: "orbit-sky", glow: true \}\)/],
+  ["zones/orbit-clouds.mjs", /drape\(mesh, \{ id: "orbit-clouds" \}\)/],
+  ["presets/accents.mjs", /drape\(root, \{ id: "preset-accents", screen: true, blend: "add", glow: true \}\)/],
+  ...["blast", "lightning", "meteor-art", "rocket"].map((p) => [`presets/${p}.mjs`, new RegExp(`drape\\(root, \\{ id: "preset-${p}", screen: true, glow: true \\}\\)`)]),
+  ["token-drop.mjs", /function sortNextTo[\s\S]*?follow\(obj, token\)/],
+  ["tokens/fx.mjs", /function sortNextTo[\s\S]*?follow\(obj, token\)/],
+  ["tokens/carry.mjs", /function sortNextTo[\s\S]*?follow\(obj, token\)/],
+  ["pin.mjs", /stand\(note, \(\) => note\.document, "pin"\)[\s\S]*forget\(note\)/]
+];
+for (const [f, re] of want) ok(re.test(src(f)), `${f} registers (${re})`);
+// every import of the link resolves to the file
+for (const [f] of want.slice(1)) {
+  const m = src(f).match(/from "(\.\/|(?:\.\.\/)+)parallax-link\.mjs"/);   // a relative path ("./" or "../"), never a bare name
+  ok(m && fs.existsSync(path.join(root, "scripts", path.dirname(f), `${m[1]}parallax-link.mjs`)), `${f} imports the link`);
+}
+
+// ---------------------------------------------------------------- FIRE
+{
+  const art = src("fire/art.mjs"), burst = src("fire/burst-art.mjs"), disp = src("fire/display.mjs");
+  ok(/\(beds \?\? this\)\.addChild\(this\.ground\)/.test(art) && /\(beds \?\? this\)\.addChild\(this\.ground\)/.test(burst), "the bed goes to `beds`");
+  ok(/if \( !ownB \) this\.ground\.destroy\(\)/.test(art) && /if \( !ownB \) this\.ground\.destroy\(\)/.test(burst), "an art gives its bed back");
+  ok(/beds: this\.beds, box: area\.box/.test(disp) && /new BurstArt\([^)]*beds: this\.beds/.test(disp), "the display hands its beds to FireArt and BurstArt");
+  ok(/sortLayer: 256, sort: -1/.test(disp), "beds just under the flames (root: 256, sort 0)");
+  ok(/if \( !this\.beds\.destroyed \) this\.beds\.destroy/.test(disp), "the display destroys its beds");
+  // a bed outside its art draws only while the art is shown (the smoke's rule)
+  ok(/m\._render = \(renderer\) => \{ if \( !this\.worldVisible \|\| !this\.parent \) return;/.test(art), "FireArt's bed follows its area's visibility");
+}
+
+console.log(`parallax-link: ok (${checks} checks: registry, wiring of ${want.length} elements, the fire's bed)`);

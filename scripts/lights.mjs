@@ -23,6 +23,7 @@ import { perfLow } from "./perf-mode.mjs";
 import { escapeHTML as esc } from "./util/html.mjs";
 import { T } from "./util/i18n.mjs";
 import { onSetting } from "./setting-cache.mjs";
+import { drape } from "./parallax-link.mjs";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -249,6 +250,7 @@ function ensureLayers() {
     // just above the district fills (sortLayer 250), below tiles (500), drawings and tokens
     Object.assign(coreLayer, { elevation: 0, sortLayer: 251, sort: 0, _lastSortedIndex: 0 });
     canvas.primary.addChild(coreLayer);
+    drape(coreLayer, { id: "window-lights", blend: "add", glow: true });   // (parallax-link.mjs)
   }
   if ( !haloLayer || haloLayer.destroyed ) {
     haloLayer = new PIXI.Container(); haloLayer.eventMode = "none"; haloLayer.interactiveChildren = false; haloLayer.zIndex = 1e6;

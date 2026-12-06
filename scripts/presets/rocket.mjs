@@ -5,6 +5,7 @@ import { guardQ, guardOff } from "../frame-guard.mjs";
 import { geo as fireGeo } from "../fire/fire.mjs";
 import * as R from "./rocket-core.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * DESTRUCTION PRESETS, the ROCKET / RPG on every client (dev/presets-design.md section 21; the pure rules in rocket-core.mjs). Loaded by
@@ -272,6 +273,7 @@ function mount() {
   Object.assign(root, { elevation: 0, sortLayer: SORT_LAYER, sort: 0, _lastSortedIndex: 0 });
   shadeG = new PIXI.Graphics(); pixG = new PIXI.Graphics(); root.addChild(shadeG, pixG);
   canvas.primary.addChild(root);
+  drape(root, { id: "preset-rocket", screen: true, glow: true });   // (parallax-link.mjs)
   glowBox = new PIXI.Container(); glowBox.eventMode = "none";
   pixE = new PIXI.Graphics(); pixE.blendMode = PIXI.BLEND_MODES.MAX_COLOR; glowBox.addChild(pixE);
   attachGlow();

@@ -14,6 +14,7 @@ import { THEMES, BADGES, BADGE_SCALE, bakeWash } from "./themes.mjs";
 import { drawDots, drawPetals } from "./hover-pattern.mjs";
 import { markOffsets, arc, passGroup } from "./place.mjs";
 import * as Unlit from "./unlit.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /** Zone states as a tint over the zone (colour, alpha). */
 const STATE_TINT = { fire: [0xff5a1f, 0.3], dark: [0x05050a, 0.45], ice: [0xbfe8ff, 0.3], flooded: [0x2f7fd6, 0.32], wrecked: [0x6b5b4b, 0.32], lowgrav: [0xb48cff, 0.2], water: [0x2f7fd6, 0.18] };
@@ -215,6 +216,7 @@ export class ZoneDisplay {
     this.root.addChild(this.fill, this.wash, this.states, this.hi, this.glow, this.lines, this.pass, this.badges);
     this.hoverId = -1;
     canvas.primary.addChild(this.root);
+    drape(this.root, { id: "zones", blend: "add" });   // (the neon glow and an "add" wash are ADD; parallax-link.mjs)
     // the passages' marks (C13): above the scene's light, under the tokens and the fog; without that place, over the badges. (Their
     // lines stay under the badges, lit: above them they ran across the zones' numbers)
     this.over = new PIXI.Container();

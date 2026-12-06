@@ -1,4 +1,5 @@
 import { bakeRoads } from "./art.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * Shows the baked roads: one container in the primary group, between the water (sortLayer 240) and the districts (250), so the
@@ -12,6 +13,7 @@ export class RoadDisplay {
     this.root.interactiveChildren = false;
     Object.assign(this.root, { elevation: 0, sortLayer: 245, sort: 0, _lastSortedIndex: 0 });
     canvas.primary.addChild(this.root);
+    drape(this.root, { id: "roads" });   // (parallax-link.mjs)
     this.sprites = [];
     this.tiles = new Map();     // tile key -> { sig, sprite }
   }

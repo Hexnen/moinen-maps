@@ -29,6 +29,7 @@ import * as C from "./carry-core.mjs";
 import * as X from "./plough-core.mjs";
 import * as Fx from "./carry-fx.mjs";
 import * as Front from "./carry-front.mjs";
+import { follow } from "../parallax-link.mjs";
 
 /** moinen-pixel-vfx's official "visual transform" API (>= 0.2.0: api.visual.version), or null (older / absent: the heuristic carry-fx stays in charge). */
 const VFX_ID = "moinen-pixel-vfx", VIS_SRC = "moinen-maps-carry";
@@ -94,6 +95,7 @@ function sortNextTo(obj, token, step) {
   const m = token.mesh;
   Object.assign(obj, { elevation: m?.elevation ?? token.document.elevation ?? 0, sortLayer: m?.sortLayer ?? 700, sort: (m?.sort ?? 0) + step, _lastSortedIndex: 0 });
   canvas.primary.addChild(obj);
+  follow(obj, token);   // (rides with its token under a depth parallax: parallax-link.mjs)
 }
 
 /** A deterministic phase (0..2pi) from an id: the same wobble on every client. */

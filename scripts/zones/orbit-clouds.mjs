@@ -16,6 +16,7 @@
 import { paintSpace, lastLayout } from "./space.mjs";
 import { cloudLayer } from "./planet-clouds.mjs";
 import { SHARP_SAMPLER_GLSL, BLEND0 } from "../destruction/sharp-sampler.mjs";
+import { drape } from "../parallax-link.mjs";
 
 export const CLOUD_SPEED = 0.5;       // art px per second where the clouds move fastest (the middle of the visible cap)
 const STEPS_PER_PX = 4;               // repaint every quarter art pixel of that motion
@@ -107,6 +108,7 @@ export function startClouds(scene, flag, ART) {
   mesh.eventMode = "none";
   Object.assign(mesh, { elevation: 0, sortLayer: 100, sort: -1, _lastSortedIndex: 0 });
   canvas.primary.addChild(mesh);
+  drape(mesh, { id: "orbit-clouds" });   // (parallax-link.mjs)
 
   const stats = { buildMs: 0, repaints: 0, paintMs: 0, maxPaintMs: 0, changed: 0, pixels: layer.pixels, size: [layer.cw, layer.ch] };
   let lastStep = NaN;

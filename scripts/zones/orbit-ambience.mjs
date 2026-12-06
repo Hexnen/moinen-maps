@@ -10,6 +10,7 @@
  */
 import { rng, paintSpace, lastLayout } from "./space.mjs";
 import { startClouds } from "./orbit-clouds.mjs";
+import { drape } from "../parallax-link.mjs";
 
 const ART = 6;
 let G = null, tick = null, clouds = null;
@@ -40,6 +41,7 @@ export function startAmbience(scene, seed = 1, layout = null, flag = null) {
   G.eventMode = "none";
   Object.assign(G, { elevation: 0, sortLayer: 100, sort: 0, _lastSortedIndex: 0 });
   canvas.primary.addChild(G);
+  drape(G, { id: "orbit-sky", glow: true });   // (parallax-link.mjs)
   try { clouds = startClouds(scene, flag ?? { seed, v: 1, layout }, ART); } catch ( err ) { console.warn("moinen-maps | orbit clouds", err); clouds = null; }
   const px = (x, y, c, a = 1, k = 1) => { if ( a > 0.02 ) G.beginFill(c, Math.min(1, a)).drawRect(snap(x), snap(y), ART * k, ART * k).endFill(); };
   const onScreen = (x, y) => x > -ART * 8 && x < W + ART * 8 && y > -ART * 8 && y < H + ART * 8;

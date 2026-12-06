@@ -17,6 +17,7 @@
 import { sceneConfig, reducedMotion, dbg } from "./config.mjs";
 import { shadowTextures } from "./pin-art.mjs";
 import { fxFor, tokenFxOn, runtime } from "./tokens/settings.mjs";
+import { follow } from "./parallax-link.mjs";
 // The enter / leave styles other than the drop, the classic reveal pop and the puff ghost are drawn by tokens/fx.mjs (through `runtime`);
 // the scene's Tokens settings (and a token's own override) say which style plays (tokens/styles.mjs).
 
@@ -73,6 +74,7 @@ function sortNextTo(obj, token, step) {
   const m = token.mesh;
   Object.assign(obj, { elevation: m.elevation ?? token.document.elevation ?? 0, sortLayer: m.sortLayer ?? 700, sort: (m.sort ?? 0) + step, _lastSortedIndex: 0 });
   canvas.primary.addChild(obj);
+  follow(obj, token);   // (rides with its token under a depth parallax: parallax-link.mjs)
 }
 
 /**

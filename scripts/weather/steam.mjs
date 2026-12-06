@@ -1,4 +1,5 @@
 import { fireWet } from "../wind.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * STEAM where rain or snow meets fire (research D9 / 0.2 #10): white-grey puffs born over the burning cells of each fire area, rising
@@ -104,6 +105,7 @@ export class SteamLayer {
     this.root = new PIXI.Container(); this.root.eventMode = "none";
     Object.assign(this.root, { elevation: 0, sortLayer: 801, sort: 0, _lastSortedIndex: 0 });   // (just above the fire's smoke, 800)
     canvas.primary.addChild(this.root);
+    drape(this.root, { id: "steam", screen: true });   // (parallax-link.mjs)
     this.meshes = new Map();          // fire area id -> { mesh, fm (the fire mesh it reads) }
     this.prog = steamProgram();
     this.stats = { areas: 0, inst: 0 };

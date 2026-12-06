@@ -9,6 +9,7 @@ import { footprintK } from "../fire/shader.mjs";
 import { rampOf, NATURAL } from "../fire/look.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
 import * as M from "./meteor-core.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * DESTRUCTION PRESETS, THE METEOR on every client (dev/presets-design.md section 22; the pure rules: meteor-core.mjs). Loaded by
@@ -406,6 +407,7 @@ function mount() {
   root = new PIXI.Container(); root.eventMode = "none"; root.interactiveChildren = false;
   Object.assign(root, { elevation: 0, sortLayer: SORT_LAYER, sort: 0, _lastSortedIndex: 0 });
   canvas.primary.addChild(root);
+  drape(root, { id: "preset-meteor-art", screen: true, glow: true });   // (parallax-link.mjs)
   glowBox = new PIXI.Container(); glowBox.eventMode = "none";
   attachGlow();
   hookL = Hooks.on("lightingRefresh", attachGlow);

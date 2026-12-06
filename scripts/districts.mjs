@@ -23,6 +23,7 @@ import { escapeHTML as esc } from "./util/html.mjs";
 import { T } from "./util/i18n.mjs";
 import { bake, bboxOf, dotRes, labelSpot, look, pointInRings, readForm } from "./districts-bake.mjs";
 import { brushActive, cancelStroke, clearBrushDraft, drawCursor, endBrush, forgetPoint, lastPoint, onDown, onMove, onUp, opt, stroke, typing, worldPoint } from "./districts-paint.mjs";
+import { drape } from "./parallax-link.mjs";
 
 const SC = 10;                 // Clipper works on integers: world px * SC
 const FLAG = "districts";
@@ -502,6 +503,7 @@ export function onCanvasReady() {
   // districts live in the primary group, between the scene background and tiles/drawings/tokens (sorted by elevation, sortLayer)
   Object.assign(layer, { elevation: 0, sortLayer: 250, sort: 0, _lastSortedIndex: 0 });
   canvas.primary.addChild(layer);
+  drape(layer, { id: "districts" });   // (a depth parallax lays them on the map's surface: parallax-link.mjs)
   // cursor ring and live stroke are UI feedback, above everything
   const host = canvas.interface; host.sortableChildren = true;
   host.addChild(cursor); host.addChild(live); live.zIndex = 899;

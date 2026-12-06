@@ -1618,7 +1618,7 @@ export const BIRTHS = { high: 8, medium: 6, low: 4 };
  * frame. Same contract as shader.mjs FireMesh for the display (anim, visible, destroy).
  */
 export class FireArt extends PIXI.Container {
-  constructor(field, rect, geo, { above = null, front = null, box = null, seed = 1, grid = 32, lean = 0, wind = [0, 0], dur = [1.6, 2.2, 10], plume = 2.5, lvMax = 2, lvTop = null, rampT = null, rampP = null, lvc = false, smokeTint = 0, births = 8 } = {}) {
+  constructor(field, rect, geo, { above = null, front = null, beds = null, box = null, seed = 1, grid = 32, lean = 0, wind = [0, 0], dur = [1.6, 2.2, 10], plume = 2.5, lvMax = 2, lvTop = null, rampT = null, rampP = null, lvc = false, smokeTint = 0, births = 8 } = {}) {
     super();
     this.eventMode = "none"; this.interactiveChildren = false;
     const { ap, ox, oy } = geo, W = field.w, H = field.h, P0 = programs(), P = lvc ? { ...P0, ...lvcPrograms() } : P0;
@@ -1696,9 +1696,11 @@ export class FireArt extends PIXI.Container {
     for ( const m of [this.ground, this.show] ) {
       m.eventMode = "none";
       const r0 = m._render.bind(m);
-      m._render = (renderer) => { const u = m.shader.uniforms; u.uAlpha = this.worldAlpha; u.uK = footprintK(); r0(renderer); };
+      // (the bed may live in the display's `beds`, outside this container: it follows this area's visibility and alpha)
+      m._render = (renderer) => { if ( !this.worldVisible || !this.parent ) return; const u = m.shader.uniforms; u.uAlpha = this.worldAlpha; u.uK = footprintK(); r0(renderer); };
     }
-    this.addChild(this.ground, this.show);
+    (beds ?? this).addChild(this.ground);
+    this.addChild(this.show);
     // the SMOKE lives in a layer above the tokens (`above`, the display's; else on top of this container): it follows this area's
     // visibility and alpha
     this.smoke = new PIXI.Mesh(bg, new PIXI.Shader(P.smoke, common()));
@@ -1946,7 +1948,8 @@ export class FireArt extends PIXI.Container {
     const tx = [this.fieldTex, this.auxTex, this.timesTex, this.auxOldTex, this.puffTex, this.rampTex, this.ramp2Tex];
     this.fieldTex = this.auxTex = this.timesTex = this.auxOldTex = this.puffTex = this.rampTex = this.ramp2Tex = null;
     this.glow.parent?.removeChild(this.glow);
-    const own = this.smoke.parent === this, ownF = this.front.parent === this;
+    const own = this.smoke.parent === this, ownF = this.front.parent === this, ownB = this.ground.parent === this;
+    if ( !ownB ) this.ground.parent?.removeChild(this.ground);
     if ( !own ) this.smoke.parent?.removeChild(this.smoke);
     if ( !ownF ) this.front.parent?.removeChild(this.front);
     for ( const g of new Set([this.pass, this.fuelPass, this.embPass, this.tilePass, this.occPass, this.ground, this.show, this.glow, this.smoke, this.front].map((m) => m.geometry)) ) g?.destroy();
@@ -1956,6 +1959,7 @@ export class FireArt extends PIXI.Container {
     this.passS.destroy(); this.pass.destroy(); this.fuelPass.destroy(); this.embPass.destroy(); this.tilePass.destroy(); this.occPass.destroy(); this.glow.destroy();
     if ( !own ) this.smoke.destroy();
     if ( !ownF ) this.front.destroy();
+    if ( !ownB ) this.ground.destroy();
     super.destroy({ children: true });
     for ( const t of tx ) t?.destroy(true);
     this.back?.destroy(true); this.back = null; this.job = null;

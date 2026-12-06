@@ -3,6 +3,7 @@ import { cfgMemo } from "./cfg-memo.mjs";
 import * as Model from "./model.mjs";
 import { chain, nearest } from "./rods.mjs";
 import { wetAt, anyWet } from "./wet.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * Tokens in the water: rings around a token that stands in water, a splash when one enters or leaves, and a foam wake behind one that
@@ -238,6 +239,7 @@ export function onCanvasReady() {
   // over the water (240), the districts (250) and the destruction (247-249), under tiles and tokens
   Object.assign(root, { elevation: 0, sortLayer: 255, sort: 0, _lastSortedIndex: 0 });
   canvas.primary.addChild(root);
+  drape(root, { id: "water-ripples" });   // (parallax-link.mjs)
   tick = () => onTick();
   canvas.app.ticker.add(tick);
 }

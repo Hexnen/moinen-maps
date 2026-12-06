@@ -2,6 +2,7 @@ import { sceneConfig, pinTypeOf, reducedMotion } from "./config.mjs";
 import { applyPinText } from "./labels.mjs";
 import { enforce, isHidden } from "./filter.mjs";
 import { shadowTextures, burstTexture, pinTextures, PPU, FW, FH, OX, OY, VARIANTS } from "./pin-art.mjs";
+import { stand, forget } from "./parallax-link.mjs";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const easeOutBack = (t) => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
@@ -322,6 +323,8 @@ export function attachPin(note) {
   note.controlIcon.bg.visible = false;
   pin.redraw();
   syncLayout(note, pin);
+  // the pin (with its label and hit area: the whole Note) stands at its point like a token under a depth parallax (parallax-link.mjs)
+  stand(note, () => note.document, "pin");
   return pin;
 }
 
@@ -330,6 +333,8 @@ export function detachPin(note) {
   if ( !pin ) return;
   pin.destroy({ children: true });
   note._mmPin = null;
+  forget(note);
+  if ( note.pivot && !note.destroyed ) note.pivot.set(0, 0);
   const ci = note.controlIcon;
   if ( ci && !ci.destroyed ) { ci.icon.visible = true; ci.bg.visible = true; ci.border.visible = true; ci.scale.set(1); ci.position.set(0, 0); }
   note.renderFlags?.set({ refreshTooltip: true });

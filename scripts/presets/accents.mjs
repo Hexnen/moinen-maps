@@ -9,6 +9,7 @@ import * as A from "./accents-core.mjs";
 import * as X from "./gun-fx.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { sceneRect } from "../destruction/model.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * DESTRUCTION PRESETS, the ACCENTS on every client (the pure drawing rules: accents-core.mjs): tracers, hit flashes and sparks,
@@ -123,6 +124,7 @@ function mount() {
   // blooms of light last: they light what is under them, a shooter's token too)
   root.addChild(softBox, shadeG, spurtBox, colG, addG, bloomBox);
   canvas.primary.addChild(root);
+  drape(root, { id: "preset-accents", screen: true, blend: "add", glow: true });   // (parallax-link.mjs)
   glowBox = new PIXI.Container(); glowBox.eventMode = "none";
   glowG = new PIXI.Graphics(); glowG.blendMode = PIXI.BLEND_MODES.MAX_COLOR; glowBox.addChild(glowG);
   attachGlow();

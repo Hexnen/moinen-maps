@@ -510,7 +510,7 @@ const SOIL_TEX = () => texOf(new Uint8Array([168, 148, 120, 255]), 1, 1);
  * guard: the sparks' share) and setSceneWind.
  */
 export class BurstArt extends PIXI.Container {
-  constructor(field, rect, geo, { front = null, grid = 32, speed = 1, map = null, color = null } = {}) {
+  constructor(field, rect, geo, { front = null, beds = null, grid = 32, speed = 1, map = null, color = null } = {}) {
     super();
     this.eventMode = "none"; this.interactiveChildren = false;
     const { ap, ox, oy } = geo, W = field.w, H = field.h, P = programs();
@@ -545,7 +545,9 @@ export class BurstArt extends PIXI.Container {
     this.ground = new PIXI.Mesh(bg, new PIXI.Shader(P.ground, common())); this.ground.state.blendMode = PIXI.BLEND_MODES.MULTIPLY;
     this.show = new PIXI.Mesh(bg, new PIXI.Shader(P.show, common())); this.show.state.blendMode = PIXI.BLEND_MODES.NORMAL;
     for ( const m of [this.ground, this.show] ) live(m);
-    this.addChild(this.ground, this.show);
+    // (the bed in the display's `beds` when given: fire/display.mjs)
+    (beds ?? this).addChild(this.ground);
+    this.addChild(this.show);
     this.front = new PIXI.Mesh(bg, new PIXI.Shader(P.front, common())); this.front.state.blendMode = PIXI.BLEND_MODES.NORMAL; this.front.visible = false;
     // (over the other areas - the dust's ground puffs - in both containers: the display sorts by zIndex, insertion order otherwise;
     // the front's particles stay on top at zIndex 1)
@@ -682,12 +684,14 @@ export class BurstArt extends PIXI.Container {
   get uploaded() { return true; }
   covers(w) { const a = this.artWin; return !!a && w[0] >= a[0] && w[1] >= a[1] && w[2] <= a[2] && w[3] <= a[3]; }
   destroy() {
-    const ownF = this.front.parent === this;
+    const ownF = this.front.parent === this, ownB = this.ground.parent === this;
     if ( !ownF ) this.front.parent?.removeChild(this.front);
+    if ( !ownB ) this.ground.parent?.removeChild(this.ground);
     this.glow.parent?.removeChild(this.glow);
     for ( const g of new Set([this.dpass, this.tonePass, this.occPass, this.ground].filter(Boolean).map((m) => m.geometry)) ) g?.destroy();
     this.dpass.destroy(); this.tonePass?.destroy(); this.occPass.destroy(); this.glow.destroy();
     if ( !ownF ) this.front.destroy();
+    if ( !ownB ) this.ground.destroy();
     super.destroy({ children: true });
     this.soil?.destroy(true);
     this.back?.destroy(true); this.back = null; this.job = null;

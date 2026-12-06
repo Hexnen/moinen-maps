@@ -4,6 +4,7 @@ import * as Model from "./model.mjs";
 import { wetAt as wetWorld, wetRegions, anyWet } from "./wet.mjs";
 import { perfLow } from "../perf-mode.mjs";
 import { kernelOf, blurPixels } from "./blur.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * Reflections of tokens in the water: a vertical mirror image under every token, drawn only where there is water, on the water's pixel
@@ -305,6 +306,7 @@ export function onCanvasReady() {
   root.addChild(maskSprite);
   root.mask = maskSprite;
   canvas.primary.addChild(root);
+  drape(root, { id: "water-reflections" });   // (parallax-link.mjs)
   dirty = true;
   hook = (kind) => { if ( kind === "loaded" || kind === "edited" || kind === "wet" ) dirty = true; };
   Hooks.on("moinenMapsWater", hook);

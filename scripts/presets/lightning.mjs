@@ -5,6 +5,7 @@ import { guardQ, guardOff } from "../frame-guard.mjs";
 import { clientOpts } from "../director/stage.mjs";
 import { geo as fireGeo } from "../fire/fire.mjs";
 import * as L from "./lightning-core.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * DESTRUCTION PRESETS, the LIGHTNING STRIKE on every client (dev/presets-design.md section 18; the pure rules in lightning-core.mjs).
@@ -196,6 +197,7 @@ function mount() {
   Object.assign(root, { elevation: 0, sortLayer: SORT_LAYER, sort: 0, _lastSortedIndex: 0 });
   sprayG = new PIXI.Graphics(); root.addChild(sprayG);
   canvas.primary.addChild(root);
+  drape(root, { id: "preset-lightning", screen: true, glow: true });   // (parallax-link.mjs)
   glowBox = new PIXI.Container(); glowBox.eventMode = "none";
   viewG = new PIXI.Graphics(); viewG.blendMode = PIXI.BLEND_MODES.MAX_COLOR;
   groundS = new PIXI.Sprite(groundTexture()); groundS.anchor.set(0.5); groundS.blendMode = PIXI.BLEND_MODES.MAX_COLOR; groundS.visible = false;

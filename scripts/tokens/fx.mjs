@@ -18,6 +18,7 @@ import { tokenBusy, restoreExact } from "../token-drop.mjs";
 import { Emitter, artPx, cellsOf, paletteOf, greyOf, drainPools } from "./pixels.mjs";
 import * as St from "./styles.mjs";
 import { fxFor, tokenFxOn, runtime } from "./settings.mjs";
+import { follow } from "../parallax-link.mjs";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const INK = 0x15110f, BONE = 0xf3e6cc;
@@ -86,6 +87,7 @@ function sortNextTo(obj, token, step) {
   const m = token.mesh;
   Object.assign(obj, { elevation: m?.elevation ?? token.document.elevation ?? 0, sortLayer: m?.sortLayer ?? 700, sort: (m?.sort ?? 0) + step, _lastSortedIndex: 0 });
   canvas.primary.addChild(obj);
+  follow(obj, token);   // (rides with its token under a depth parallax: parallax-link.mjs)
 }
 
 /** Offset, scale and tilt a display object about the ground point (gx, gy) from the base transform `b`; x / y of the pose in token units. */

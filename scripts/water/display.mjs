@@ -1,5 +1,6 @@
 import { buildLut, paintFrame } from "./paint.mjs";
 import { cachedSetting } from "../setting-cache.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * Plays the baked water over the map: one sprite in the primary group (between the scene background and the districts, tiles and
@@ -76,6 +77,7 @@ export class WaterDisplay {
     this.sprite.eventMode = "none";
     this.mix = this.root.addChild(new LoopMix()); this.mix.visible = false;
     canvas.primary.addChild(this.root);
+    drape(this.root, { id: "water" });   // (parallax-link.mjs)
     this.set = null;
     this.next = null;
     this.t = 0;

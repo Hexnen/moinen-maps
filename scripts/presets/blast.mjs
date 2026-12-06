@@ -5,6 +5,7 @@ import { guardQ, guardOff } from "../frame-guard.mjs";
 import { geo as fireGeo } from "../fire/fire.mjs";
 import { warmPrograms } from "../gl-warm.mjs";
 import * as B from "./blast-core.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * DESTRUCTION PRESETS, the BLAST on every client (dev/presets-design.md section 24; the pure rules in blast-core.mjs): the first second of
@@ -269,6 +270,7 @@ function mount() {
   root.eventMode = "none"; root.interactiveChildren = false;
   Object.assign(root, { elevation: 0, sortLayer: SORT_LAYER, sort: 0, _lastSortedIndex: 0 });
   canvas.primary.addChild(root);
+  drape(root, { id: "preset-blast", screen: true, glow: true });   // (parallax-link.mjs)
   glowBox = new PIXI.Container(); glowBox.eventMode = "none";
   attachGlow();
   hookL = Hooks.on("lightingRefresh", attachGlow);

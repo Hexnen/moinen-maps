@@ -2,6 +2,7 @@ import * as Water from "./water.mjs";
 import { cfgMemo } from "./cfg-memo.mjs";
 import * as Model from "./model.mjs";
 import { wetAt, anyWet } from "./wet.mjs";
+import { follow } from "../parallax-link.mjs";
 
 /**
  * Tokens under the water: a token whose elevation is below zero and that stands in water is veiled by the water. A silhouette of the
@@ -65,12 +66,13 @@ function ring(r, color) {
 
 /* ---------------------------------------------------------------- one token's veil */
 
-function make() {
+function make(id) {
   const out = document.createElement("canvas"), tmp = document.createElement("canvas");
   out.width = out.height = 2;
   const tex = pixelTexture(out);
   const sprite = new PIXI.Sprite(tex); sprite.eventMode = "none"; sprite.visible = false;
   root.addChild(sprite);
+  follow(sprite, id);   // (rides with its token under a depth parallax: parallax-link.mjs)
   return { out, tmp, tex, sprite, last: -1e9, dims: "", nextBubble: 0 };
 }
 
@@ -122,6 +124,7 @@ function emitBubble(t, depth, W) {
   sp.anchor.set(0.5); sp.eventMode = "none"; sp.scale.set(s.px);
   if ( !big ) sp.tint = parseInt(cols[5] ?? "ffffff", 16);
   root.addChild(sp);
+  follow(sp, t.id);
   bubbles.push({ sp, px: W.px, born: performance.now(), ms: 1100 + Math.random() * 700, wx, wy, drift: (Math.random() - 0.5) * 5 });
 }
 
@@ -152,7 +155,7 @@ function onTick() {
     seen.add(t.id);
     const depth = Math.min(1, Math.max(0.15, -elev / Math.max(1, P.submergeDepth)));
     let st = states.get(t.id);
-    if ( !st ) { st = make(); states.set(t.id, st); }
+    if ( !st ) { st = make(t.id); states.set(t.id, st); }
     drawVeil(t, st, P, depth, now, W);
     if ( P.submergeBubbles && now >= st.nextBubble ) { emitBubble(t, depth, W); st.nextBubble = now + 260 / (0.5 + depth); }
   }

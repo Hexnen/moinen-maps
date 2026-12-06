@@ -19,6 +19,7 @@
  * sprite per visible token, their places copied once per frame from the tokens' own meshes (already placed for this frame).
  */
 
+import { drape } from "../parallax-link.mjs";
 let host = null;
 
 /** The tokens' meshes this user sees now, with the opacity they are drawn at. */
@@ -47,7 +48,10 @@ class Host extends PIXI.Container {
     f.resolution = null;
     try { f.multisample = canvas.app.renderer.multisample ?? PIXI.MSAA_QUALITY.NONE; } catch {}
     this.filters = [f];
+    this.alphaF = f;
     this.filterArea = canvas.app.renderer.screen;
+    // (a depth parallax lays the marks on the map's surface, unshaded: they are above the light; parallax-link.mjs)
+    drape(this, { id: "zones-unlit", screen: true, glow: true });
   }
 
   /** Something of ours shows: only then is the pass made. */
@@ -56,6 +60,9 @@ class Host extends PIXI.Container {
   /** Copy every visible token's picture into the cut (ERASE), placed as its mesh is placed now. */
   syncCut() {
     const meshes = visibleMeshes(), inv = this.worldTransform.clone().invert();
+    // laid on a surface by another filter (a depth parallax): the marks are drawn flat and moved to the surface after, so each token is cut
+    // where it STANDS on the flat map - its drawn place without the shift that parallax gave its mesh (the mesh's pivot)
+    const flat = !!this.filters?.some((x) => x !== this.alphaF);
     while ( this.pool.length < meshes.length ) {
       const s = new PIXI.Sprite(PIXI.Texture.EMPTY);
       s.blendMode = PIXI.BLEND_MODES.ERASE;
@@ -68,7 +75,9 @@ class Host extends PIXI.Container {
       s.texture = m.texture;
       s.anchor.copyFrom(m.anchor);
       s.alpha = m.worldAlpha ?? 1;
-      s.transform.setFromMatrix(inv.clone().append(m.worldTransform));
+      const w = m.worldTransform.clone(), p = m.pivot, L = m.localTransform, P = m.parent?.worldTransform;
+      if ( flat && P && (p.x || p.y) ) { const lx = -(L.a * p.x + L.c * p.y), ly = -(L.b * p.x + L.d * p.y); w.tx -= P.a * lx + P.c * ly; w.ty -= P.b * lx + P.d * ly; }
+      s.transform.setFromMatrix(inv.clone().append(w));
     });
   }
 

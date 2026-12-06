@@ -15,6 +15,7 @@ import { pattern, iconFont } from "./display.mjs";
 import { STATE_MARKS, pullIn, bowed } from "./board-core.mjs";
 import { shortLabel } from "./highlight.mjs";
 import { piecesRow } from "./signs-pixi.mjs";
+import { follow } from "../parallax-link.mjs";
 
 const INK = 0x15110f, PAPER = 0xf3e7c9, DIM = 0x5d5a63;
 const res = () => Math.min(4, Math.max(2, 2 * (globalThis.devicePixelRatio || 1)));
@@ -179,6 +180,7 @@ function liftLabel(c) {
   if ( c.badge ) L.addChild(c.badge);
   if ( c.label ) L.addChild(c.label);
   c.once?.("destroyed", () => dropLift(c));
+  if ( c.parent?.document ) follow(L, c.parent.document.id, "board-pill");   // (rides with its token under a depth parallax: parallax-link.mjs)
   syncLift(c);
 }
 function dropLift(c) {

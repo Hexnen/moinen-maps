@@ -3,6 +3,7 @@ import { serverUptime } from "../shared-clock.mjs";
 import { carTexture, shadowTexture, beamTexture, glowTexture } from "./art.mjs";
 import { reducedMotion } from "../config.mjs";
 import { perfLow } from "../perf-mode.mjs";
+import { drape } from "../parallax-link.mjs";
 
 /**
  * Draws the traffic: pooled sprites in one container (primary group, just above the districts' tint and under tiles and
@@ -73,6 +74,7 @@ export class TrafficView {
     this.carsLayer = this.root.addChild(new PIXI.Container());
     this.beams = this.root.addChild(new PIXI.Container());
     canvas.primary.addChild(this.root);
+    drape(this.root, { id: "cars", screen: true, blend: "add" });   // (tail lights and beams ADD; parallax-link.mjs)
     this.pools = [[], []];         // current epoch, fading epoch
     this.sim = null; this.old = null; this.oldFade = 0;
     this.net = null; this.T = null; this.key = ""; this.build = null;

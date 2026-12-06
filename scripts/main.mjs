@@ -36,6 +36,7 @@ import { registerWarmup } from "./warmup.mjs";
 import { registerLoadWarm } from "./load-warm.mjs";
 import { registerArrival } from "./arrival.mjs";
 import "./debug-api.mjs";   // the console debug handles gathered as api.debug (token drops, token fx, director sources, lights)
+import { parallaxLink } from "./parallax-link.mjs";
 registerRoads();   // roads and their traffic register their own hooks (scripts/roads)
 registerZones();   // zones drawn with a pencil, movement counted in zones (scripts/zones)
 registerOrbit();   // the shared Orbit scene: tokens thrown to orbit from any map, the strip of who is up there (scripts/zones/orbit.mjs)
@@ -76,6 +77,8 @@ Hooks.on("canvasTearDown", () => { removePanel(); WaterSubmerge.teardown(); Wate
 // drawNote too: a new note is not visible yet when createNote fires, only once it is drawn
 for ( const h of ["createNote", "drawNote", "updateNote", "deleteNote", "refreshNote", "sightRefresh", "updateScene", "moinenMapsPanel"] ) Hooks.on(h, () => schedulePanel());
 // macros and other modules: game.modules.get("moinen-maps").api  (+ hook "moinenMaps.districtAttrChanged")
+// the map's elements for a depth parallax (moinens-map-parallax maps.mjs): a read-only link, scripts/parallax-link.mjs
+api.parallaxLink = parallaxLink;
 Hooks.once("ready", () => { game.modules.get(MODULE_ID).api = api; });
 // the GM-only attribute store is a hidden journal entry; follow its changes
 for ( const h of ["createJournalEntry", "updateJournalEntry", "deleteJournalEntry"] ) {
