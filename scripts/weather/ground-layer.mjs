@@ -1,8 +1,8 @@
 /**
  * THE WEATHER'S GROUND LAYER: one container in the primary group (sortLayer 252, elevation 0) holding every weather pass that lies
  * ON the map: the ground (wet ground, puddles, snow cover, sand drifts and streamers, wind combing, every tint; display.mjs, 252),
- * the rain's splashes (253) and the cloud shadows (clouds.mjs, 254), in that order. Nothing else of the primary group sorts between
- * 252 and 254, so the frame is drawn exactly as when they were loose children.
+ * the rain's splashes (253) and the cloud shadows (clouds.mjs, 254), in that order; a tornado's ground (252, after the weather's
+ * ground and puddles) and its marks (252.5; tornado.mjs) too. Nothing else of the primary group sorts between 252 and 254.
  *
  * Why one container: another module may lay the whole layer on its map's surface with ONE filter (moinens-map-parallax drape.mjs, a
  * read-only link: api.weather.depthLink v1, weather.mjs). Such a filter draws the layer into its own texture, where the weather blend

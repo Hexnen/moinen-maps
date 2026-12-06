@@ -6,6 +6,8 @@ import { weatherQ } from "./guard.mjs";
 import { blendMode } from "./display.mjs";
 import { hu, sceneWind, dirVec } from "../wind.mjs";
 import { mapPixels } from "../destruction/source.mjs";
+import { addToGround, leftGround } from "./ground-layer.mjs";
+import { stand } from "../parallax-link.mjs";
 
 /**
  * Shows the scene's TORNADOES (research 3.2; the look in tornado-glsl.mjs, the pure model in tornado-model.mjs).
@@ -18,6 +20,12 @@ import { mapPixels } from "../destruction/source.mjs";
  *   GPU  the art texture back to front (far curtain, skirt, back debris, the debris + wall cloud volumes behind the funnel, column, the
  *        volumes in front of it, front debris, near curtain, deck; the volumes only on their own sub-rects), then two stage meshes and
  *        one quad: the ground (under tokens), the marks on the ground (under tokens), the art (above tokens).
+ * ON A LEANING MAP (moinens-map-parallax): the ground and the marks lie ON the map (storm light, deck and funnel shadows, the scoured
+ * track, scars, inflow streaks): they are passes of the weather's ground layer (ground-layer.mjs), which that module lays on its
+ * surface with the rest of the ground weather (weather.mjs depthLink; the layer switches them to linear writing, uPm, while it is
+ * filtered), so they ride a roof with the roof and a higher roof hides them. The art is a TALL thing (the funnel, the debris cloud,
+ * the wall cloud and the deck above it): bent per pixel at every roof edge it would tear and smear, so it STANDS at its base like a
+ * token (parallax-link.mjs stand: one rigid shift, the map's shift at the base), and its foot stays on the ground drawn under it.
  * The art texture has whole-art-px origin and follows the tornado; it is sized once for the tornado's level-3 extent.
  *
  * COST: no tornado -> this display does not exist. A tornado off screen draws nothing (its CPU tables are skipped too).
@@ -163,7 +171,7 @@ class TornadoView {
     this.debB = vmesh(0, 0); this.debF = vmesh(0, 1); this.wallB = vmesh(1, 0); this.wallF = vmesh(1, 1);
     // debris (art texture: back, front) and marks on the ground (stage)
     const map = mapOf();
-    const pu = (stage) => ({ ...common, uStage: stage, uOrigin: new Float32Array([geo.ox, geo.oy, geo.ap]), uMap: map?.texture ?? PIXI.Texture.WHITE,
+    const pu = (stage) => ({ ...common, uStage: stage, uPm: 0, uOrigin: new Float32Array([geo.ox, geo.oy, geo.ap]), uMap: map?.texture ?? PIXI.Texture.WHITE,
       uMapRect: new Float32Array(map?.rect ?? [0, 0, 1, 1]), uHasMap: map ? 1 : 0 });
     const sx0 = geo.ox, sy0 = geo.oy, sx1 = geo.ox + geo.aw * geo.ap, sy1 = geo.oy + geo.ah * geo.ap;
     this.ib = instGeom(MAX_I, [0, 0, W, 0, W, H, 0, H]); this.ifr = instGeom(MAX_I, [0, 0, W, 0, W, H, 0, H]); this.ig = instGeom(MAX_I, [sx0, sy0, sx1, sy0, sx1, sy1, sx0, sy1]);
@@ -177,7 +185,7 @@ class TornadoView {
     // stage: the ground quad (moves), the marks, the art quad (moves)
     this.gGeom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2).addAttribute("aCell", new Float32Array(8), 2).addIndex([0, 1, 2, 0, 2, 3]);
     this.track = new Float32Array(16 * 4);
-    this.ground = new PIXI.Mesh(this.gGeom, new PIXI.Shader(prog("ground", GROUND_VERT, GROUND_FRAG), { ...common, uAxis: this.axis, uG: new Float32Array(4), uGc: new Float32Array(4), uTrack: this.track, uAlpha: 1 }));
+    this.ground = new PIXI.Mesh(this.gGeom, new PIXI.Shader(prog("ground", GROUND_VERT, GROUND_FRAG), { ...common, uAxis: this.axis, uG: new Float32Array(4), uGc: new Float32Array(4), uTrack: this.track, uAlpha: 1, uPm: 0 }));
     this.sGeom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2).addAttribute("aCell", new Float32Array(8), 2).addIndex([0, 1, 2, 0, 2, 3]);
     this.show = new PIXI.Mesh(this.sGeom, new PIXI.Shader(prog("show", GROUND_VERT, SHOW_FRAG), { uArt: this.art, uRect: this.rect, uWin: this.win, uWinS: this.winS, uAlpha: 1, translationMatrix: new PIXI.Matrix().toArray(true) }));
     const bm = blendMode();
@@ -185,8 +193,11 @@ class TornadoView {
       m.eventMode = "none"; m.state.blendMode = bm; m.state.depthTest = false; m.state.culling = false;
       Object.assign(m, { elevation: 0, sortLayer: layer, sort: 0, _lastSortedIndex: 0 });
       m.visible = false;
-      canvas.primary.addChild(m);
+      // (the ground and the marks lie on the map: the weather's ground layer; the art stands at the base: see the header)
+      if ( m === this.show ) canvas.primary.addChild(m); else addToGround(m);
     }
+    this.base = { x: 0, y: 0 };
+    stand(this.show, () => (this.show.visible ? this.base : null), "tornado");
     // the ground is one value per art cell: zoomed in, computed per cell into a float texture and fetched (cells.mjs)
     this.groundCells = new CellCache(this.ground, prog("groundCell", cellVert("vP"), GROUND_CELL_FRAG), prog("groundShow", GROUND_VERT, showSmooth("vP")), { smooth: true });
     // the art passes back to front, drawn by ONE render call (the same draws in the same order as one call each)
@@ -305,6 +316,7 @@ class TornadoView {
     this.lift = view.lift; this.squash = view.squash;
     const lift = this.lift, sq = this.squash;
     const [bx, by] = this.baseArt(now);
+    this.base.x = g.ox + bx * g.ap; this.base.y = g.oy + by * g.ap;   // (the ground point the art stands at, scene px)
     // the art texture's place: whole art px round the base
     const rx0 = Math.floor(bx - this.W / 2), ry0 = Math.floor(by - this.top);
     this.rect[0] = rx0; this.rect[1] = ry0;
@@ -706,6 +718,7 @@ class TornadoView {
     this.groundCells.destroy();
     this.artRoot.removeChildren(); this.artRoot.destroy();
     for ( const m of [this.ground, this.marks, this.show] ) { m.parent?.removeChild(m); }
+    leftGround();
     for ( const m of [this.curtain, this.curtainF, this.deck, this.column, this.skirt, this.debB, this.debF, this.wallB, this.wallF, this.back, this.front, this.marks, this.ground, this.show] ) { m.geometry?.destroy(); m.destroy(); }
     this.art.destroy(true);
   }

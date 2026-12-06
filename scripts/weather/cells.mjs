@@ -82,7 +82,8 @@ vec4 bspline(sampler2D t, vec2 u, vec2 sz) {
   return mix(mix(texture(t, o.yw), texture(t, o.xw), sx), mix(texture(t, o.yz), texture(t, o.xz), sx), sy);
 }`;
 
-/** The smooth show pass of a pass whose cached value is its final colour (the tornado's ground): a B-spline read of the cells. */
+/** The smooth show pass of a pass whose cached value is its final colour (the tornado's ground): a B-spline read of the cells; while
+ * the weather's ground layer is filtered (uPm, ground-layer.mjs) the weather blend's (add, k) is written as (add, 1 - k). */
 export function showSmooth(v) {
   return `#version 300 es
 precision highp float;
@@ -91,9 +92,10 @@ in vec2 ${v};
 uniform sampler2D uCells;
 uniform vec2 uCellO;
 uniform vec2 uCellSz;
+uniform float uPm;           // 1 while the ground layer is filtered (ground-layer.mjs): (add, 1 - k) for premultiplied "over"
 out vec4 fragColor;
 ${BSP}
-void main() { fragColor = bspline(uCells, ${v} - uCellO, uCellSz); }`;
+void main() { vec4 f = bspline(uCells, ${v} - uCellO, uCellSz); fragColor = vec4(f.rgb, uPm > 0.5 ? 1.0 - f.a : f.a); }`;
 }
 
 const MARGIN = 3;

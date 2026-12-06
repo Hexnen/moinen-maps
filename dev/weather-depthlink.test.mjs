@@ -72,13 +72,32 @@ function cloudEdge(b) {
   return cut(b, "  for ( int k = 0; k < 12; k++ ) {\n    if ( k >= uFireN ) break;\n    float r = length(p - uFire[k].xy) / uFire[k].z;\n"
     + "    a *= 1.0 - 0.95 * uFire[k].w * (1.0 - smoothstep(0.45, 1.0, r + 0.25 * (n + 0.5) * r));\n  }\n  a *= uCl.z * edgeFade(p);\n", "  a *= uCl.z;\n");
 }
-for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs"] ) {
+// TORNADO (2026-12-06): the tornado's ground cache keeps the weather blend's value (its cell pass drops the uPm switch) and the smooth
+// show pass of cells.mjs applies it; these lines (and their comments) besides the uPm switch
+const cutOnce = (tag) => (s, a, by = "") => { assert.equal(s.split(a).length, 2, `${tag} anchor once: ${a.slice(0, 50)}`); return s.replace(a, () => by); };
+function tornadoCells(b) {
+  const cut = cutOnce("TORNADO cells");
+  b = cut(b, "/** The smooth show pass of a pass whose cached value is its final colour (the tornado's ground): a B-spline read of the cells. */",
+    "/** The smooth show pass of a pass whose cached value is its final colour (the tornado's ground): a B-spline read of the cells; while\n"
+    + " * the weather's ground layer is filtered (uPm, ground-layer.mjs) the weather blend's (add, k) is written as (add, 1 - k). */");
+  return cut(b, "void main() { fragColor = bspline(uCells, ${v} - uCellO, uCellSz); }", "void main() { vec4 f = bspline(uCells, ${v} - uCellO, uCellSz); fragColor = vec4(f.rgb, f.a); }");
+}
+function tornadoGround(b) {
+  const cut = cutOnce("TORNADO glsl");
+  const line = 'export const GROUND_CELL_FRAG = GROUND_FRAG.replace("void main() {\\n  vec2 c = vP;", "uniform vec2 uCellO;\\nvoid main() {\\n  vec2 c = uCellO + floor(gl_FragCoord.xy) + 0.5;");';
+  return cut(b, "/** The ground's cell pass (weather/cells.mjs): the same cell function, one fragment per art cell of a float texture. */\n" + line,
+    "/** The ground's cell pass (weather/cells.mjs): the same cell function, one fragment per art cell of a float texture. It always caches\n"
+    + " * the weather blend's (add, k): the ground layer switches uPm when it renders, after the frame's cells were made, so the show pass\n"
+    + " * (cells.mjs showSmooth) applies the switch. */\n" + line.slice(0, -1) + '\n  .replace("fragColor = vec4(add, k);", "fragColor = vec4(add, k);");');
+}
+const BASE_EDITS = { "glsl.mjs": puddleMoves, "clouds-glsl.mjs": cloudEdge, "cells.mjs": tornadoCells, "tornado-glsl.mjs": tornadoGround };
+for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs", "tornado-glsl.mjs"] ) {
   let base = null;
   try { base = execFileSync("git", ["show", `${BASE}:scripts/weather/${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no git here */ }
   if ( base === null ) { console.log(`(PLAIN: no git base ${BASE}, ${f} not compared)`); continue; }
   const cur = fs.readFileSync(path.join(root, "scripts/weather", f), "utf8").replace(/\r\n/g, "\n");
   const b0 = base.replace(/\r\n/g, "\n");
-  eq(strip(f === "clouds-glsl.mjs" ? noNightRays(cur) : cur), strip(f === "glsl.mjs" ? puddleMoves(b0) : f === "clouds-glsl.mjs" ? cloudEdge(b0) : b0), `PLAIN ${f}: only the uPm switch (and the listed puddle moves / cloud edits) differ from ${BASE}`);
+  eq(strip(f === "clouds-glsl.mjs" ? noNightRays(cur) : cur), strip(BASE_EDITS[f]?.(b0) ?? b0), `PLAIN ${f}: only the uPm switch (and the listed puddle moves / cloud / tornado edits) differ from ${BASE}`);
 }
 
 // CLOUDEDGE (clouds.mjs): the bodies and the shafts over the whole canvas rect (sharp to its edge, where Foundry masks the primary
@@ -92,6 +111,26 @@ for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs"] ) {
   ok(has("this.veil = new PIXI.Mesh(this.gAll, new PIXI.Shader(prog(\"body\"") && has("uOcc: new Float32Array([0, 0, 0, 1])") && has("uOcc: new Float32Array(4) })), 996"),
     "CLOUDEDGE: the night veil is the body program in veil mode; the body itself never (uOcc w 0)");
   ok(has("this.nightCover(base);\n    this.nightRays(raysOn, base);"), "CLOUDEDGE: the veil before the moonbeams in the illumination");
+}
+
+// TORNADO (tornado.mjs, 2026-12-06): on a leaning map the ground and the marks lie on it (passes of the weather's ground layer, the
+// marks' and the ground's programs switch to linear with uPm), the art stands at its base (parallax-link stand, a token's rigid shift)
+{
+  const T = fs.readFileSync(path.join(root, "scripts/weather/tornado.mjs"), "utf8");
+  const G = await import("../scripts/weather/tornado-glsl.mjs");
+  ok(T.includes("if ( m === this.show ) canvas.primary.addChild(m); else addToGround(m);") && /for \( const \[m, layer\] of \[\[this\.ground, 252\], \[this\.marks, 252\.5\], \[this\.show, 993\]\] \)/.test(T),
+    "TORNADO the ground and the marks in the ground layer, the art in the primary group");
+  ok(T.includes('stand(this.show, () => (this.show.visible ? this.base : null), "tornado");') && T.includes("this.base.x = g.ox + bx * g.ap; this.base.y = g.oy + by * g.ap;"),
+    "TORNADO the art stands at its base (scene px), nothing while hidden");
+  ok(/m\.parent\?\.removeChild\(m\); \}\n    leftGround\(\);/.test(T), "TORNADO a destroyed view leaves the ground layer");
+  ok(T.includes("uTrack: this.track, uAlpha: 1, uPm: 0 }") && T.includes("uStage: stage, uPm: 0,"), "TORNADO uPm uniforms (ground, marks)");
+  ok(G.GROUND_FRAG.includes("fragColor = vec4(add, uPm > 0.5 ? 1.0 - k : k);") && !G.GROUND_CELL_FRAG.includes("uPm > 0.5") && G.GROUND_CELL_FRAG.includes("fragColor = vec4(add, k);"),
+    "TORNADO the ground switches, its cell pass caches the weather value");
+  ok(G.PART_FRAG.includes("fragColor = uStage == 1 ? vec4(c * a, uPm > 0.5 ? a : 1.0 - a) : vec4(c * a, a);"), "TORNADO the marks switch (the art's debris never)");
+  const { showSmooth } = await import("../scripts/weather/cells.mjs");
+  ok(showSmooth("vP").includes("fragColor = vec4(f.rgb, uPm > 0.5 ? 1.0 - f.a : f.a);"), "TORNADO the cached ground's show pass switches");
+  // the linear write is the weather blend: dst x k + add == dst x (1 - a) + add with a = 1 - k (premultiplied "over")
+  for ( const [dst, k, add] of [[0.6, 0.8, 0.05], [0.2, 0.31, 0], [1, 1, 0.1]] ) ok(Math.abs((dst * k + add) - (dst * (1 - (1 - k)) + add)) < 1e-12, "TORNADO linear = weather blend");
 }
 
 // ---------------------------------------------------------------- stub PIXI / canvas
@@ -260,4 +299,4 @@ ok(air.shader === air.plain && subs.size === 0, "RIDE stop: plain shaders, liste
 frame(surf); ok(air.shader === air.plain, "RIDE after stop: nothing");
 eq(ride.status().swaps, 4, "RIDE swaps only on change");
 
-console.log(`weather-depthlink: ok (${n} checks: plain programs unchanged, variants land / lean / hide, one ground layer, link v1, ride on and off)`);
+console.log(`weather-depthlink: ok (${n} checks: plain programs unchanged, variants land / lean / hide, one ground layer, link v1, ride on and off, tornado ground lies / art stands)`);

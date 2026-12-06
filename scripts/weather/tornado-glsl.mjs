@@ -734,6 +734,7 @@ uniform sampler2D uMap;
 uniform vec4 uMapRect;      // the scene's map: scene x, y, w, h
 uniform vec3 uOrigin;
 uniform int uHasMap;
+uniform float uPm;           // 1 while the weather's ground layer is filtered (the marks; ground-layer.mjs): (add, 1 - k)
 out vec4 fragColor;
 float hu(int x, int y, int s) {
   uint h = uint(x) * 374761393u + uint(y) * 668265263u + uint(s) * 1274126177u;
@@ -751,7 +752,7 @@ float vn2(vec2 p, int s) {
 vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
 void out_(vec3 c, float a) {
   if ( a <= 0.002 ) discard;
-  fragColor = uStage == 1 ? vec4(c * a, 1.0 - a) : vec4(c * a, a);
+  fragColor = uStage == 1 ? vec4(c * a, uPm > 0.5 ? a : 1.0 - a) : vec4(c * a, a);
 }
 // an irregular chunk (3-6 corners, aspect 0.55-1) of radius rr, from its seed: its outline as a signed distance (art px, < 0 inside)
 // at the continuous point q (the debris in the art texture and the scars on the stage, both antialiased)
@@ -928,6 +929,7 @@ uniform vec4 uGc;           // the deck's ground centre x, y; its turning phase;
 uniform vec4 uTrack[16];    // the base's last seconds: x, y (ground art px), age 0..1, width
 uniform int uSd;
 uniform float uAlpha;
+uniform float uPm;           // 1 while the weather's ground layer is filtered (ground-layer.mjs): (add, 1 - k)
 out vec4 fragColor;
 ${TCOMMON}
 void main() {
@@ -967,11 +969,14 @@ void main() {
   vec3 add = vec3(0.0);
   k *= 1.0 - 0.16 * sst(-best, 1.2);
   k = mix(1.0, k, uAlpha);
-  fragColor = vec4(add, k);
+  fragColor = vec4(add, uPm > 0.5 ? 1.0 - k : k);
 }`;
 
-/** The ground's cell pass (weather/cells.mjs): the same cell function, one fragment per art cell of a float texture. */
-export const GROUND_CELL_FRAG = GROUND_FRAG.replace("void main() {\n  vec2 c = vP;", "uniform vec2 uCellO;\nvoid main() {\n  vec2 c = uCellO + floor(gl_FragCoord.xy) + 0.5;");
+/** The ground's cell pass (weather/cells.mjs): the same cell function, one fragment per art cell of a float texture. It always caches
+ * the weather blend's (add, k): the ground layer switches uPm when it renders, after the frame's cells were made, so the show pass
+ * (cells.mjs showSmooth) applies the switch. */
+export const GROUND_CELL_FRAG = GROUND_FRAG.replace("void main() {\n  vec2 c = vP;", "uniform vec2 uCellO;\nvoid main() {\n  vec2 c = uCellO + floor(gl_FragCoord.xy) + 0.5;")
+  .replace("fragColor = vec4(add, uPm > 0.5 ? 1.0 - k : k);", "fragColor = vec4(add, k);");
 
 /* ================================================================== show the art texture (stage, above the tokens) */
 
