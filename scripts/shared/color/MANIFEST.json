@@ -1,0 +1,19 @@
+{
+ "note": "moinen-color: byte-identical copy of dev-shared/moinen-color/src (canonical). Never edit here; run dev-shared/moinen-color/sync.mjs.",
+ "source": "dev-shared/moinen-color/src",
+ "version": "1.4.0",
+ "stamp": "01837cb7e6f60345",
+ "commit": "e342fa60675a0dc4fb64730ab679c09d2fdbee87",
+ "dirty": false,
+ "algo": "sha256",
+ "files": {
+  "index.mjs": "470096a082d80f4d1e554a01f70e9ed01886eca56fe367de70149139b6fbfed8",
+  "palette.mjs": "39e82eddf2eec3dc88fd34f72fcb3d04e319ab1f95f320f36ba3e0e506d77673",
+  "pixels-gpu.mjs": "538d8dcaa869eef855db688379910c4050aad2cd04e9c24e2439530fc228626b",
+  "space.mjs": "fb3e33d4957b28f90a94c90c033f477db1380e9e9bec72b129ed5024c6d37d05",
+  "stamp.mjs": "a26d2b02a2afd2b3a77d7562a7dc8aa929fed1f11f8a2b51e403a0381e3253e2",
+  "stats.mjs": "2ede809a728a51268711d6f0e2a5b08d59dc2942a2411f62aeb0ac1df7eb2256",
+  "tone.mjs": "77e4db1891de04840fc493613b1c9b9ef0ecc3fbacb4ee4d420e67b70f1644fe",
+  "version.mjs": "5880608fdc16f0612bf9f38008aa57ad66c0ad530c0cc6d28385d616f45e78d0"
+ }
+}

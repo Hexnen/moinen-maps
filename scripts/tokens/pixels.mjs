@@ -133,7 +133,12 @@ export function cellsOf(texture, cols, rows) {
   } catch ( err ) { return null; }
 }
 
-/** A few representative colours of a token (for confetti / embers), most saturated first. */
+/**
+ * A few representative colours of a token (for confetti / embers), most saturated first. Deliberately NOT the shared moinen-color
+ * palette (scripts/shared/color, suggest): that one picks the picture's telling colours (share x OKLab chroma, merged by distance),
+ * this one keeps the token's commonest colours on a coarse 3-bit grid for bright confetti over the token's own pixel cells; moving
+ * it to suggest() would change how the confetti look (kept as it is until the owner wants the switch, map-edge-glow plan P3).
+ */
 export function paletteOf(cells, n = 5) {
   if ( !cells ) return [0xf3e6cc, 0xffd04a, 0xff8a24, 0x9c8f7c];
   const seen = new Map();

@@ -37,6 +37,7 @@
 
 import * as SZ from "./sfx-size.mjs";
 import * as FIT from "./sfx-fit.mjs";
+import { rgbToHsl } from "../shared/color/space.mjs";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const area = (b) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
@@ -1229,7 +1230,7 @@ export function groundOfPixels(px, W) {
   const lum = (o) => 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
   const step = Math.max(1, Math.floor(n0 / 4000));
   for ( let i = 0; i < n0; i += step ) {
-    const o = i * 4, [h, s, l] = hsl(px[o], px[o + 1], px[o + 2]);
+    const o = i * 4, [h, s, l] = rgbToHsl([px[o], px[o + 1], px[o + 2]]);
     sr += px[o]; sg += px[o + 1]; sb += px[o + 2]; ssat += s; sl += l; sl2 += l * l;
     hx += Math.cos((h * Math.PI) / 180) * s; hy += Math.sin((h * Math.PI) / 180) * s;
     if ( (i % W) + 1 < W ) gx += Math.abs(lum(o + 4) - lum(o));
@@ -1246,14 +1247,6 @@ export function groundOfPixels(px, W) {
   if ( hue >= 8 && hue < 50 && sat > 0.22 && aniso > 0.16 ) return "wood";
   if ( sat < 0.2 ) return "stone";
   return "earth";
-}
-function hsl(r, g, b) {
-  r /= 255; g /= 255; b /= 255;
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
-  if ( mx === mn ) return [0, 0, l];
-  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
-  const h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [h * 60, s, l];
 }
 
 /* ---------------------------------------------------------------- what every seat counts as an obstacle */
