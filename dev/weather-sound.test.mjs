@@ -149,7 +149,7 @@ const fx = (o) => ({ fx: Object.fromEntries(Object.entries(o).map(([e, v]) => [e
 
 /* F */
 {
-  const root = path.resolve("..", "tabletop-audio-soundpads"), data = path.resolve("..", "..", "tabletop-audio");
+  const root = ["moinens-soundpad", "tabletop-audio-soundpads"].map((id) => path.resolve("..", id)).find((d) => existsSync(d)) ?? path.resolve("..", "moinens-soundpad"), data = path.resolve("..", "..", "tabletop-audio");
   if ( !existsSync(root) ) console.log("(SoundPads not next to this module: files not checked)");
   else {
     let miss = 0, nofile = 0, checked = 0;
