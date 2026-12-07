@@ -148,6 +148,8 @@ export function registerWeatherSound() {
   Hooks.on("canvasTearDown", () => stop(600));
   Hooks.on("moinenMapsWeather", (kind) => { if ( kind !== "state" ) kick(); });
   Hooks.on("tabletopAudioLocalReady", () => { kick(); Wx.tell("sound"); });
+  // (the SoundPads owner switched its local mix off/on in its gear: stop or start now, the bar shows it at once)
+  Hooks.on("tabletopAudioIntegrationsChanged", (keys) => { if ( keys?.includes?.("localApi") ) { kick(); Wx.tell("sound"); } });
   Hooks.once("ready", () => kick());
   // (api.weather.sound: the weather api object is the module api's own, so this is reached as game.modules.get(...).api.weather.sound)
   Wx.weatherApi.sound = soundApi;

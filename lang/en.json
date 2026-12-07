@@ -1554,6 +1554,7 @@
   "MOINENMAPS.Weather.snd.seatHint": "What this screen plays now, read from the sound itself.",
   "MOINENMAPS.Weather.snd.svc.missing": "Tabletop Audio SoundPads is not installed: no weather sounds.",
   "MOINENMAPS.Weather.snd.svc.inactive": "Tabletop Audio SoundPads is not active in this world: no weather sounds.",
+  "MOINENMAPS.Weather.snd.svc.off": "Tabletop Audio SoundPads has its local mix switched off (its window's gear): no weather sounds.",
   "MOINENMAPS.Weather.snd.svc.old": "This Tabletop Audio SoundPads has no local mix service: update it.",
   "MOINENMAPS.Weather.snd.svc.loading": "Tabletop Audio SoundPads is still loading.",
   "MOINENMAPS.Weather.snd.stOff": "Weather sounds are off.",

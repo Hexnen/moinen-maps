@@ -15,11 +15,15 @@ export function soundService() {
   const s = m?.active ? m.api?.local : null;
   return s && Number(s.v) >= SERVICE_V && typeof s.mix === "function" ? s : null;
 }
-/** Why there is no service: "missing" (not installed) | "inactive" | "old" (no api.local: a build before the local mix) | "loading" | null (up). */
+/**
+ * Why there is no service: "missing" (not installed) | "inactive" | "off" (the SoundPads owner switched the service off in its
+ * gear: api.localOff) | "old" (no api.local: a build before the local mix) | "loading" | null (up).
+ */
 export function serviceState() {
   const m = globalThis.game?.modules?.get?.(SOUNDPADS_ID);
   if ( !m ) return "missing";
   if ( !m.active ) return "inactive";
   if ( soundService() ) return null;
+  if ( m.api?.localOff === true ) return "off";
   return m.api ? "old" : "loading";
 }
