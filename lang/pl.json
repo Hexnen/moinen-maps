@@ -1542,6 +1542,8 @@
   "MOINENMAPS.Weather.snd.menuHint": "Dźwięki pogody stołu (gra je Tabletop Audio SoundPads): wł. / wył. i głośność każdej warstwy. Gracze widzą ustawienia MG.",
   "MOINENMAPS.Weather.snd.gmOnly": "Tylko MG ustawia dźwięki pogody dla stołu.",
   "MOINENMAPS.Weather.snd.g.all": "Wszystko",
+  "MOINENMAPS.Weather.snd.vol": "Głośność dźwięków pogody",
+  "MOINENMAPS.Weather.snd.volBarHint": "Głośność dźwięków pogody dla stołu, ta sama co „Wszystko” w oknie Dźwięki (1 = jak zaprojektowano, 2 = podwójnie). Własną głośność każdy gracz ustawia suwakiem Środowisko (zakładka Playlista).",
   "MOINENMAPS.Weather.snd.g.rain": "Deszcz",
   "MOINENMAPS.Weather.snd.g.wind": "Wiatr",
   "MOINENMAPS.Weather.snd.g.thunder": "Grzmot",

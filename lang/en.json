@@ -1542,6 +1542,8 @@
   "MOINENMAPS.Weather.snd.menuHint": "The table's weather sounds (played by Tabletop Audio SoundPads): on / off and each layer's volume. Players see the GM's settings.",
   "MOINENMAPS.Weather.snd.gmOnly": "Only the GM sets the weather sounds for the table.",
   "MOINENMAPS.Weather.snd.g.all": "All",
+  "MOINENMAPS.Weather.snd.vol": "Weather sounds volume",
+  "MOINENMAPS.Weather.snd.volBarHint": "The table's weather sound volume, the same as \"All\" in the Sounds window (1 = as designed, 2 = double). Each player's own loudness is Foundry's Environment volume (Playlists tab).",
   "MOINENMAPS.Weather.snd.g.rain": "Rain",
   "MOINENMAPS.Weather.snd.g.wind": "Wind",
   "MOINENMAPS.Weather.snd.g.thunder": "Thunder",

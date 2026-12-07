@@ -5,6 +5,7 @@ import * as M from "./model.mjs";
 import * as TM from "./tornado-model.mjs";
 import * as Wx from "./weather.mjs";
 import * as Snd from "./sound.mjs";
+import { VOL as SND_VOL } from "./sound-model.mjs";
 import { serviceState } from "../sound/soundpads-link.mjs";
 import { LOOKS } from "./lens-look.mjs";
 import { VIEW_PRESETS } from "../view-angle.mjs";
@@ -118,19 +119,24 @@ function lensChange(kind, value, c) {
 }
 const lensRow = () => {
   const L = Wx.params0().lens;
-  return `<div class="mm-ws-opt mm-wx-lens"><div class="mm-ws-tools" role="group"><button type="button" class="mm-ws-toolbtn" data-wx-lens aria-pressed="${L.on}" aria-label="${esc(T("Weather.lensOn"))}" data-tooltip="${esc(T("Weather.lensOnHint"))}"><i class="fa-solid fa-glasses" inert></i></button>${soundBtns()}</div>${lensLevelHtml(L, "wx")}</div>`;
+  return `<div class="mm-ws-opt mm-wx-lens"><div class="mm-ws-tools" role="group"><button type="button" class="mm-ws-toolbtn" data-wx-lens aria-pressed="${L.on}" aria-label="${esc(T("Weather.lensOn"))}" data-tooltip="${esc(T("Weather.lensOnHint"))}"><i class="fa-solid fa-glasses" inert></i></button></div>${lensLevelHtml(L, "wx")}</div>`;
 };
 /**
- * WEATHER SOUNDS beside the lens switch (sound.mjs; Tabletop Audio SoundPads plays them): a checkbox that turns every weather sound on
- * or off for the table, and a button opening the window with each layer's default volume. Without SoundPads the checkbox is shown
- * unavailable (its tooltip says why); the window still opens and says so.
+ * WEATHER SOUNDS, their own group after the lens's (sound.mjs; Tabletop Audio SoundPads plays them), so the lens controls keep their
+ * place: a switch in the bar's own button style (pressed = on) that turns every weather sound on or off for the table, the master
+ * volume (the window's "All": the same world value, a write on release, either side follows the other at once) and a button opening
+ * the window with each layer's volume. Without SoundPads the switch is shown unavailable (its tooltip says why); the window still
+ * opens and says so. A player's controls are locked (the bar is the GM's; the window reads the GM's settings).
  */
 const soundOn = () => Snd.prefs().on;
-const soundBtns = () => {
-  const why = serviceState(), off = !!why;
+const sndIcon = (on) => `fa-solid ${on ? "fa-volume-high" : "fa-volume-xmark"}`;
+const soundRow = () => {
+  const why = serviceState(), off = !!why, gm = !!game.user?.isGM, lock = gm ? "" : " disabled";
   const hint = off ? `${T("Weather.snd.onHint")} ${T(`Weather.snd.svc.${why}`)}` : T("Weather.snd.onHint");
-  return `<label class="mm-ws-toolbtn mm-wx-sndchk${off ? " mm-wx-sndna" : ""}" data-tooltip="${esc(hint)}"><input type="checkbox" data-wx-sound${soundOn() ? " checked" : ""} aria-label="${esc(T("Weather.snd.on"))}"><i class="fa-solid ${soundOn() ? "fa-volume-high" : "fa-volume-xmark"}" inert></i></label>`
-    + `<button type="button" class="mm-ws-toolbtn" data-wx-sounds aria-label="${esc(T("Weather.snd.open"))}" data-tooltip="${esc(T("Weather.snd.openHint"))}"><i class="fa-solid fa-sliders" inert></i></button>`;
+  return `<div class="mm-ws-opt mm-wx-snd"><div class="mm-ws-tools" role="group" aria-label="${esc(T("Weather.snd.title"))}">`
+    + `<button type="button" class="mm-ws-toolbtn${off ? " mm-wx-sndna" : ""}" data-wx-sound aria-pressed="${soundOn()}" aria-label="${esc(T("Weather.snd.on"))}" data-tooltip="${esc(hint)}"${lock}><i class="${sndIcon(soundOn())}" inert></i></button></div>`
+    + `<range-picker name="wx.sndAll" value="${Snd.prefs().all}" min="${SND_VOL[0]}" max="${SND_VOL[1]}" step="0.05" aria-label="${esc(T("Weather.snd.vol"))}" data-tooltip="${esc(T("Weather.snd.volBarHint"))}"${lock}></range-picker>`
+    + `<div class="mm-ws-tools"><button type="button" class="mm-ws-toolbtn" data-wx-sounds aria-label="${esc(T("Weather.snd.open"))}" data-tooltip="${esc(T("Weather.snd.openHint"))}"><i class="fa-solid fa-sliders" inert></i></button></div></div>`;
 };
 /** A lens block's controls follow the scene (never the focused one). */
 function lensSync(root, pre) {
@@ -154,7 +160,7 @@ function bar(host, ctx) {
       ${optRange({ name: "wx.str", label: T("Weather.windStr"), value: curWind().str, min: 0, max: 1, step: 0.05, hint: T("Weather.windStrHint") })}
       ${optRange({ name: "weatherOver", label: T("Weather.over"), value: setting("weatherOver") ?? 20, min: 0, max: 120, step: 1, hint: T("Weather.overHint") })}
       ${stormRow()}
-      ${lensRow()}
+      ${lensRow()}${soundRow()}
       ${optHint(TOOLS[ctx.tool] === "wind" ? T("Weather.windHint") : TOOLS[ctx.tool] === "tornado" ? T("Weather.tornadoHint") : T("Weather.barHint"))}`;
     live();
   };
@@ -194,6 +200,7 @@ function bar(host, ctx) {
     const d = t.closest?.("[data-wx-dir]"); if ( d ) { const w = curWind(); Wx.change({ wind: { dir: Number(d.dataset.wxDir), str: w.str > 0 ? w.str : 0.4 } }, { over: Math.min(over(), 5000) }); return; }
     if ( t.closest?.("[data-wx-storm]") ) { Wx.setStorm({ on: !stormOn() }); return; }
     if ( t.closest?.("[data-wx-lens]") ) { Wx.setParams({ lens: { on: !Wx.params0().lens.on } }); return; }
+    if ( t.closest?.("[data-wx-sound]") ) { Snd.setPrefs({ on: !soundOn() }); return; }
     if ( t.closest?.("[data-wx-sounds]") ) Snd.soundApi.open();
   };
   // a strength slider writes ONE key when it is let go (a range-picker reports "change" on release, never while dragging)
@@ -209,10 +216,8 @@ function bar(host, ctx) {
     }
     else if ( c.name === "wx.str" ) Wx.change({ wind: { str: Number(c.value) } }, { over: Math.min(over(), 5000) });
     else if ( c.name === "wx.lensMode" || c.name === "wx.lensLevel" ) lensChange(c.name.slice(3), c.value, c);
+    else if ( c.name === "wx.sndAll" && Number.isFinite(Number(c.value)) && Math.abs(Number(c.value) - Snd.prefs().all) > 1e-4 ) Snd.setPrefs({ all: Number(c.value) });
   };
-  // the weather sounds' checkbox (a plain input: its "change" carries no name)
-  const onSound = (ev) => { const c = ev.target.closest?.("[data-wx-sound]"); if ( c ) Snd.setPrefs({ on: c.checked }); };
-  host.addEventListener("change", onSound);
   const onTouch = (ev) => { const e = ev.target.closest?.("[data-wx-str]")?.dataset.wxStr; if ( e ) touch(e); };
   // the slider under the GM's hand (pointer down on it): a change from elsewhere never moves it (focus alone does not hold it: a
   // slider keeps the focus after it is let go, and the keys 0-3 / [ ] must still move it)
@@ -262,7 +267,8 @@ function bar(host, ctx) {
     for ( const b of host.querySelectorAll("[data-wx-rays]") ) b.setAttribute("aria-pressed", String(C.rays));
     for ( const b of host.querySelectorAll("[data-wx-storm]") ) b.setAttribute("aria-pressed", String(stormOn()));
     for ( const b of host.querySelectorAll("[data-wx-lens]") ) b.setAttribute("aria-pressed", String(Wx.params0().lens.on));
-    for ( const c of host.querySelectorAll("[data-wx-sound]") ) { c.checked = soundOn(); c.nextElementSibling?.classList.replace(soundOn() ? "fa-volume-xmark" : "fa-volume-high", soundOn() ? "fa-volume-high" : "fa-volume-xmark"); }
+    for ( const b of host.querySelectorAll("[data-wx-sound]") ) { b.setAttribute("aria-pressed", String(soundOn())); const i = b.querySelector("i"); if ( i ) i.className = sndIcon(soundOn()); }
+    const sv = host.querySelector("[name='wx.sndAll']"); if ( sv && free(sv) ) writeControl(sv, Snd.prefs().all);
     lensSync(host, "wx");
   };
   render();
@@ -291,7 +297,7 @@ function bar(host, ctx) {
   window.addEventListener("keydown", key, true);
   return () => {
     flush(); offS(); clearTimeout(liveTimer);
-    host.removeEventListener("click", onClick); host.removeEventListener("change", onChange); host.removeEventListener("change", onSound);
+    host.removeEventListener("click", onClick); host.removeEventListener("change", onChange);
     host.removeEventListener("pointerdown", onTouch); host.removeEventListener("focusin", onTouch); host.removeEventListener("pointerdown", onDown, true);
     Hooks.off("moinenMapsWeather", id); cancelAnimationFrame(frame); window.removeEventListener("keydown", key, true);
   };

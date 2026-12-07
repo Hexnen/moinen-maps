@@ -345,6 +345,8 @@ body.mm-painting-water #board, body.mm-painting-rods #board { cursor: crosshair;
 .mm-ws-side { grid-area: side; }
 .mm-ws-opts { grid-area: opts; }
 .mm-ws-bar-body[hidden] { display: none; }
+/* a small window: the bar ends above the hotbar / director bar / chat input (shell.mjs #fitBar) and its options scroll inside it */
+.mm-ws-bar.is-tight .mm-ws-opts { box-sizing: border-box; max-height: var(--mm-ws-opts-max); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .mm-ws-tool { font-weight: 700; white-space: nowrap; }
 /* the section's tools: one pressed at a time, each icon in its own ink */
 .mm-ws-tools, .mm-ws-side { flex: none; display: flex; align-items: center; gap: 2px; }
@@ -552,6 +554,8 @@ body.mm-painting-destruction #board { cursor: crosshair; }
 .mm-wx-str range-picker { width: 10rem; }
 .mm-wx-str range-picker input[type="number"] { flex: 0 0 2.8rem; }
 .mm-wx-lens select { max-width: none; }
+/* the lens row (lens, sounds, strength mode, fixed slider) wraps inside the bar instead of running past its right edge at 1024 px */
+.mm-ws-opts > .mm-wx-lens { flex-wrap: wrap; max-width: 100%; row-gap: 0.35rem; }
 .mm-wx-str range-picker input[type="range"] {
   --mm-span: calc(var(--mm-vmax, 3) - var(--mm-vmin, 0));
   --mm-tick: color-mix(in srgb, var(--mm-ws-text) 45%, transparent);
@@ -1273,11 +1277,12 @@ button.mm-z-menu-row:disabled .lb small { color: #f0a08f; opacity: 1; }
 .mm-lenslook .mm-ll-seatbtn { margin-top: 0.4rem; width: auto; }
 @media (max-width: 520px) { .mm-lenslook .mm-ll-opts { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .mm-lenslook .mm-ll-opt { transition: none; } }
-/* WEATHER SOUNDS (weather/sound.mjs, sound-ui.mjs): the bar's checkbox beside the lens switch (a real checkbox + the speaker), unavailable
-   without Tabletop Audio SoundPads; the window in the lettering window's family, the storm's blue as accent, a live meter per layer */
-.mm-wx-sndchk { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0 0.4rem; cursor: pointer; }
-.mm-wx-sndchk input { margin: 0; accent-color: #7fb8e6; cursor: pointer; }
-.mm-wx-sndchk.mm-wx-sndna { opacity: 0.55; }
+/* WEATHER SOUNDS (weather/sound.mjs, sound-ui.mjs): the bar's own group after the lens's - a switch in the bar's button style, the
+   master volume (compact, like the markers slider) and the window button; the switch dimmed without Tabletop Audio SoundPads; the
+   window in the lettering window's family, the storm's blue as accent, a live meter per layer */
+.mm-wx-snd range-picker { width: 7.5rem; }
+.mm-wx-snd range-picker input[type="number"] { flex: 0 0 2.8rem; }
+.mm-wx-snd .mm-wx-sndna { opacity: 0.55; }
 .mm-wxsnd { --mm-sfxt-accent: #5b7fa8; --mm-sfxt-accent-ink: #ffffff; }
 .mm-wxsnd .mm-sfxt-row > label i { width: 1.1rem; text-align: center; color: var(--mm-sfxt-accent); }
 .mm-wxsnd .mm-sfxt-row > .form-fields > input[type="checkbox"] { margin: 0; accent-color: var(--mm-sfxt-accent); }

@@ -63,6 +63,7 @@ class Workspace extends foundry.applications.api.ApplicationV2 {
   tool = "";
   #cleanups = new Map();   // "bar" | panel id -> cleanup
   #observer = null;
+  #moved = null;           // the director's bar is moved by its style (left / bottom), not resized
   #onResize = () => this.layout();
 
   /** Live in #interface, before Foundry's own regions, so chat cards and the hotbar stay above the dock. */
@@ -124,13 +125,16 @@ class Workspace extends foundry.applications.api.ApplicationV2 {
     window.addEventListener("resize", this.#onResize);
     // the sidebar expanding or collapsing, the hotbar or the scene navigation changing size all move our edges
     this.#observer = new ResizeObserver(this.#onResize);
-    for ( const sel of ["#sidebar", "#hotbar", "#scene-navigation", "#scene-controls", "#chat-notifications", ...AVOID] ) { const el = document.querySelector(sel); if ( el ) this.#observer.observe(el); }
+    for ( const sel of ["#sidebar", "#hotbar", "#mm-dir-bar", "#scene-navigation", "#scene-controls", "#chat-notifications", ...AVOID] ) { const el = document.querySelector(sel); if ( el ) this.#observer.observe(el); }
+    const dir = document.getElementById("mm-dir-bar");
+    if ( dir ) { this.#moved = new MutationObserver(this.#onResize); this.#moved.observe(dir, { attributes: true, attributeFilter: ["style"] }); }
   }
 
   _onClose() {
     this.#cleanupAll();
     window.removeEventListener("resize", this.#onResize);
     this.#observer?.disconnect(); this.#observer = null;
+    this.#moved?.disconnect(); this.#moved = null;
   }
 
   /* ------------------------------------------------------------ mounting */
@@ -263,10 +267,16 @@ class Workspace extends foundry.applications.api.ApplicationV2 {
     const widgets = AVOID.map(r).filter((w) => w && w.top < innerHeight / 3 && w.left < innerWidth - right);
     const bar = el.querySelector(".mm-ws-bar");   // offsets, not the box: the entrance animation moves the box for a moment
     let barRight = Math.max(right, ...widgets.map((w) => innerWidth - w.left + GAP)), barTop = 16;
-    // too little room beside them (a narrow window): the bar runs full width below them instead
-    if ( innerWidth - barRight - left < 540 ) { barRight = right; barTop = Math.max(16, ...widgets.map((w) => w.bottom + 8)); }
+    // too little room beside them (a narrow window): the bar runs full width below them instead. "Room" = what the bar's top row
+    // (label, tools, the side's buttons, fold) really needs, at least 540 px: with a fixed 540 the side's buttons of a section with
+    // many panels (weather: ten) hung out of the bar's right edge at 1280 and 1366 px, and its options with them.
+    if ( innerWidth - barRight - left < Math.max(540, bar ? topRowNeed(bar) : 0) ) { barRight = right; barTop = Math.max(16, ...widgets.map((w) => w.bottom + 8)); }
     el.style.setProperty("--mm-ws-bar-right", `${Math.round(barRight)}px`);
     el.style.setProperty("--mm-ws-bar-top", `${Math.round(barTop)}px`);
+    // ... and ends above the hotbar, the director's bar and the chat input when they share its columns: on a small window a tall bar
+    // (weather: presets, a slider per weather, wind, lens) ran down under the hotbar, which covered its last rows and took their
+    // clicks. Then its options scroll inside it (the tools row stays put).
+    if ( bar ) this.#fitBar(bar, left, innerWidth - barRight, barTop, [hot, r("#mm-dir-bar"), r("#chat-notifications #chat-message")]);
     const barBottom = bar ? barTop + bar.offsetHeight : 60;
     // the dock starts below the bar (which grows when its options wrap) ...
     const dock = el.querySelector(".mm-ws-dock"), d = dock?.getBoundingClientRect();
@@ -279,6 +289,43 @@ class Workspace extends foundry.applications.api.ApplicationV2 {
     for ( const b of [hot, r("#chat-notifications #chat-message")] ) if ( b && b.right > dockLeft && b.left < innerWidth - right ) bottom = Math.max(bottom, innerHeight - b.top + GAP);
     el.style.setProperty("--mm-ws-bottom", `${Math.round(bottom)}px`);
   }
+
+  /**
+   * Cap the bar's options so the bar ends above the first box below it in its columns (or the window's bottom edge). The cap is
+   * taken from the options' full height (scrollHeight), so it does not change when the cap itself applies: no resize loop.
+   * @param {HTMLElement} bar
+   * @param {number} x0       the bar's left edge
+   * @param {number} x1       the bar's right edge
+   * @param {number} top      the bar's top
+   * @param {(DOMRect|null)[]} below  boxes the bar must end above when they overlap its columns
+   */
+  #fitBar(bar, x0, x1, top, below) {
+    const opts = bar.querySelector('[data-mm="bar"]:not([hidden]) > .mm-ws-opts');
+    let limit = innerHeight - 16;
+    for ( const b of below ) if ( b && b.right > x0 && b.left < x1 && b.top > top ) limit = Math.min(limit, b.top - GAP);
+    let max = null;
+    if ( opts?.offsetParent === bar ) {
+      const after = bar.offsetHeight - opts.offsetTop - opts.offsetHeight;   // the bar's padding and border under its options
+      const full = opts.scrollHeight + (opts.offsetHeight - opts.clientHeight);
+      if ( top + opts.offsetTop + full + after > limit ) max = Math.max(48, Math.floor(limit - top - opts.offsetTop - after));
+    }
+    bar.classList.toggle("is-tight", max !== null);
+    if ( max !== null ) bar.style.setProperty("--mm-ws-opts-max", `${max}px`); else bar.style.removeProperty("--mm-ws-opts-max");
+  }
+}
+
+/**
+ * The width the bar's top row needs on one line: its padding, label, tools, the side's buttons and the fold, with the gaps between
+ * (the tool's name may shrink to nothing). 0 while the bar is folded. Each part is measured at its own content width (none wraps).
+ * @param {HTMLElement} bar
+ */
+function topRowNeed(bar) {
+  const body = bar.querySelector('[data-mm="bar"]:not([hidden])'); if ( !body ) return 0;
+  const w = (e) => e?.offsetWidth ?? 0, cs = getComputedStyle(bar), bs = getComputedStyle(body);
+  const gap = parseFloat(cs.columnGap) || 0, inner = parseFloat(bs.columnGap) || 0;
+  return Math.ceil(parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)
+    + w(bar.querySelector(":scope > .mm-ws-tag")) + w(bar.querySelector(":scope > .mm-ws-fold")) + 2 * gap
+    + w(body.querySelector(":scope > .mm-ws-tools")) + w(body.querySelector(":scope > .mm-ws-side")) + 2 * inner);
 }
 
 let app = null;
