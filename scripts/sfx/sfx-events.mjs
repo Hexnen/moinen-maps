@@ -86,6 +86,15 @@ export function ploughPage({ hits = [], front = null, D = 0, k = 1, start = 0, d
 
 /** how long after a flash its thunder comes (ms: the light first, then the sound - farther = later) */
 export const THUNDER_LAG = { far: [1200, 2000], mid: [500, 1000], close: [0, 0] };
+/**
+ * WHEN A FLASH'S THUNDER IS HEARD (shared ms): its time plus its kind's lag, hashed per flash from the scene's id (`seed`) - the lettered
+ * word (flashWord) and the weather's thunder SOUND (weather/sound-model.mjs) both read it, so the word lands on the sound on every seat.
+ * A close strike's thunder comes with its light (lag 0).
+ */
+export function thunderAt(ev, seed = "") {
+  const lag = THUNDER_LAG[ev?.kind] ?? THUNDER_LAG.close;
+  return ev.t + Math.round(lag[0] + (lag[1] - lag[0]) * h01(`${seed}|flash|${ev.k}|${ev.t}|lag`));
+}
 /** slots scanned back at most to number the far flashes (6 h of one-second slots); beyond: the slot's own parity */
 export const FAR_SCAN = 21600;
 /**
@@ -209,7 +218,7 @@ export function flashWord(ev, place, view, seed = "", spell = null) {
     return { role: "main", kind: "thunder", wo: { loud: clamp((opens ? 0.6 : 0.5) + 0.12 * lv + 0.04 * restrikes, 0.5, opens ? 1 : 0.85), ...(lv === 3 && opens ? { prefix: true } : {}) }, t: ev.t, x: place.x, y: place.y,
       heard: true, edge: edge(), rank: opens ? 4 : 3, shrink: opens ? THUNDER_SHRINK : 1, ms: 1100, stage: { in: "slam", holdKind: "rattle", glow: "auto" }, seed: sd, storm: true };
   }
-  const far = ev.kind === "far", lag = THUNDER_LAG[ev.kind], t = ev.t + Math.round(lag[0] + (lag[1] - lag[0]) * h01(`${sd}|lag`));
+  const far = ev.kind === "far", t = thunderAt(ev, seed);
   // (MAPTHUNDER: the storm's entrance - stormOnset - rolls in from the edge a notch bigger and longer than a mid flash's rumble, under
   // any fight's word: rank 3, no flash of its own)
   if ( ev.onset ) return { role: "mid", kind: "thunder", wo: { loud: 0.5, long: 0.85 }, t: ev.t, screen: edge(), rank: 3, ms: 1700,

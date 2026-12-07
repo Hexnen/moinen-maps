@@ -1,0 +1,25 @@
+/**
+ * THE SOFT LINK to Tabletop Audio SoundPads (module `tabletop-audio-soundpads`): its local playback service `api.local` (version 1:
+ * layer / mix, see that module's scripts/local-mix.mjs). Both modules work alone; the map's sounds (weather now, destruction later:
+ * Data/dev-shared/proposals/maps-soundpads-audio.md) exist only while SoundPads is active and its service is up. No static import of
+ * the other module: it is read from `game.modules` each time (it appears at its "ready", after an await), so a world without it costs
+ * one property read.
+ */
+export const SOUNDPADS_ID = "tabletop-audio-soundpads";
+/** The lowest service version this build talks to. */
+export const SERVICE_V = 1;
+
+/** The service, or null (SoundPads not installed / not active / an older build without `api.local` / not ready yet). */
+export function soundService() {
+  const m = globalThis.game?.modules?.get?.(SOUNDPADS_ID);
+  const s = m?.active ? m.api?.local : null;
+  return s && Number(s.v) >= SERVICE_V && typeof s.mix === "function" ? s : null;
+}
+/** Why there is no service: "missing" (not installed) | "inactive" | "old" (no api.local: a build before the local mix) | "loading" | null (up). */
+export function serviceState() {
+  const m = globalThis.game?.modules?.get?.(SOUNDPADS_ID);
+  if ( !m ) return "missing";
+  if ( !m.active ) return "inactive";
+  if ( soundService() ) return null;
+  return m.api ? "old" : "loading";
+}

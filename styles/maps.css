@@ -1273,3 +1273,17 @@ button.mm-z-menu-row:disabled .lb small { color: #f0a08f; opacity: 1; }
 .mm-lenslook .mm-ll-seatbtn { margin-top: 0.4rem; width: auto; }
 @media (max-width: 520px) { .mm-lenslook .mm-ll-opts { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .mm-lenslook .mm-ll-opt { transition: none; } }
+/* WEATHER SOUNDS (weather/sound.mjs, sound-ui.mjs): the bar's checkbox beside the lens switch (a real checkbox + the speaker), unavailable
+   without Tabletop Audio SoundPads; the window in the lettering window's family, the storm's blue as accent, a live meter per layer */
+.mm-wx-sndchk { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0 0.4rem; cursor: pointer; }
+.mm-wx-sndchk input { margin: 0; accent-color: #7fb8e6; cursor: pointer; }
+.mm-wx-sndchk.mm-wx-sndna { opacity: 0.55; }
+.mm-wxsnd { --mm-sfxt-accent: #5b7fa8; --mm-sfxt-accent-ink: #ffffff; }
+.mm-wxsnd .mm-sfxt-row > label i { width: 1.1rem; text-align: center; color: var(--mm-sfxt-accent); }
+.mm-wxsnd .mm-sfxt-row > .form-fields > input[type="checkbox"] { margin: 0; accent-color: var(--mm-sfxt-accent); }
+.mm-wxsnd .is-off [data-snd-row] { opacity: 0.5; }
+.mm-wxsnd .mm-wxsnd-warn i { color: #e0a43c; }
+.mm-wxsnd .mm-wxsnd-meter { display: inline-block; width: 6rem; height: 0.45rem; margin-right: 0.35rem; vertical-align: 0.05em; border-radius: 3px;
+  background: var(--mm-sfxt-raise); border: 1px solid var(--mm-sfxt-edge); overflow: hidden; }
+.mm-wxsnd .mm-wxsnd-meter > span { display: block; width: 0; height: 100%; background: var(--mm-sfxt-accent); transition: width 0.22s linear; }
+@media (prefers-reduced-motion: reduce) { .mm-wxsnd .mm-wxsnd-meter > span { transition: none; } }

@@ -686,6 +686,11 @@ export const weatherApi = {
     if ( !storm ) { storm = new StormDisplay(); storm.now = sharedNow; storm.opts = flashOpts; storm.update(P.storm ?? null, P.seed, rainP(), geo(), lastState.view ?? viewOf(), display, clouds, sharedNow()); }
     return storm.preview(SM.KINDS.includes(kind) ? kind : "close", sharedNow());
   },
+  /**
+   * The storm's flashes that show any light in [t0, t1] (shared ms), the WORLD's (no client caps: whether this client draws the storm
+   * or not, every seat gets the same list; [] while the weather is off or hidden from this player). The weather sounds hear them.
+   */
+  flashes(t0, t1) { return P.on && P.storm && !(P.who === "gm" && !game.user.isGM) ? SM.flashes(P.storm, P.seed, t0, t1, rainP()) : []; },
   stormDisplay: () => storm, stormModel: SM,
   display: () => display, lensDisplay: () => lens, cloudDisplay: () => clouds, tornadoDisplay: () => tornado, steamDisplay: () => steam, guard: guardInfo, refresh, model: M, geo,
   tornado: tornadoApi
