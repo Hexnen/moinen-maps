@@ -1,14 +1,14 @@
 /* Moinen Maps. Theme-agnostic: surfaces are mixed from currentColor so they follow light/dark UI themes. */
 @media (prefers-reduced-motion: reduce) {
   #scene-controls button.tool[data-tool^="mm-"]::before, #scene-controls button.mm-section::before { transition: none; }
-  #scene-controls button.tool[data-tool^="mm-"]:hover::before { transform: none; }
+  #scene-controls button.tool[data-tool^="mm-"]:hover::before, #scene-controls button.mm-section:hover::before { transform: none; }
 }
 
 /* ---- scene-controls: each section and tool wears its colour (in v14 the button itself is the icon) ---- */
 #scene-controls button.tool[data-tool^="mm-"], #scene-controls button.mm-section { color: color-mix(in srgb, var(--mm-tool, currentColor) 78%, #fff); }
 #scene-controls button.tool[data-tool^="mm-"]::before, #scene-controls button.mm-section::before { display: inline-block; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.5)); }
-#scene-controls button.tool[data-tool^="mm-"]:hover::before { transform: translateY(-2px) scale(1.12); }
-#scene-controls button.tool[data-tool^="mm-"][aria-pressed="true"]::before { transform: translateY(-1px) scale(1.12); }
+#scene-controls button.tool[data-tool^="mm-"]:hover::before, #scene-controls button.mm-section:hover::before { transform: translateY(-2px) scale(1.12); }
+#scene-controls button.tool[data-tool^="mm-"][aria-pressed="true"]::before, #scene-controls button.mm-section[aria-pressed="true"]::before { transform: translateY(-1px) scale(1.12); }
 /* a section that is still to come: drawn in pencil (dashed), not yet inked */
 #scene-controls button.mm-soon { border-style: dashed; opacity: 0.6; }
 #scene-controls button.mm-soon:hover, #scene-controls button.mm-soon[aria-pressed="true"] { opacity: 1; }

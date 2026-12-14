@@ -294,13 +294,36 @@ export function present(o) {
 /** The look as it is drawn on this client: the look in force with what present() asks on top. */
 const shownLook = () => { const l = look(); return l && PRESENT?.numbers ? { ...l, numbers: PRESENT.numbers } : l; };
 
-/** Who sees the finished zones: always the GM drawing them, else as the scene says. */
+/** A started fight on the viewed scene (a combat tied to no scene counts on every scene, as in Foundry's tracker). */
+export function inCombat() {
+  const id = canvas?.scene?.id;
+  for ( const c of game.combats ?? [] ) if ( c.started && (!c.scene || c.scene.id === id) ) return true;
+  return false;
+}
+/** The scene's visibility switch lets the zones show now ("always", "combat" while a fight runs, "off"). */
+const showsNow = () => S.show === "always" || (S.show !== "off" && inCombat());
+const mayI = () => look().who === "all" || game.user.isGM;
+
+/**
+ * Who sees the finished zones now: always the GM with the zones section open; else the scene's switch (`show`) and its audience
+ * (look `who`). "off" is off for everyone; a combat module's present({ show }) overrides the audience and the "in combat" wait only.
+ */
 export function visibleToMe() {
   if ( !S || !Z ) return false;
   if ( editing() ) return true;
-  if ( PRESENT?.show ) return true;
-  const who = look().who;
-  return who === "all" || (who === "gm" && game.user.isGM);
+  if ( S.show === "off" ) return false;
+  return !!PRESENT?.show || (mayI() && showsNow());
+}
+/** The zones' own controls (the token HUD's altitude picker) do not wait for a fight: only "off" and the audience take them away. */
+export const controlsForMe = () => !!S && !!Z && (editing() || (S.show !== "off" && (!!PRESENT?.show || mayI())));
+/** The players see the zones now (the director: whether a caption may name one). */
+export const shownToPlayers = () => !!S && !!Z && S.show !== "off" && showsNow() && look().who === "all";
+
+/** A fight started, ended or moved to another scene: show or hide at once, on every client. */
+function onFight() {
+  if ( !display || !S || visibleToMe() === display.root.visible ) return;
+  if ( display.root.visible ) { hover = -1; iconTip(null); }
+  refresh(); tell("params");
 }
 
 /** The one token selected (and owned) on this client, or null. */
@@ -482,7 +505,8 @@ const snapshot = () => JSON.stringify(Model.encode(S));
 const restore = (text) => {
   const now = S;
   S = Model.load({ flags: { [MODULE_ID]: { [Model.FLAG]: JSON.parse(text) } } });
-  if ( now ) for ( const k of Model.PLAY_FIELDS ) S[k] = now[k];
+  // (neither is the visibility switch: undoing a line does not show or hide the table's zones)
+  if ( now ) for ( const k of [...Model.PLAY_FIELDS, "show"] ) S[k] = now[k];
 };
 
 /**
@@ -583,7 +607,7 @@ export const clearAll = () => edit((st) => { if ( !st.size ) return false; st.cl
 
 /**
  * Scene settings: preset (movement; null / "" = the world's default), lookFrom (null / "" = world default, a look preset id, "custom"),
- * snap, smooth, look. Changing the look (other than who sees it) while following a preset turns this scene's look into its own copy.
+ * snap, smooth, show ("always" / "combat" / "off"), look. Changing the look (other than who sees it) while following a preset turns this scene's look into its own copy.
  */
 export function setParams(patch) {
   if ( !game.user.isGM || !S ) return;
@@ -594,6 +618,7 @@ export function setParams(patch) {
     if ( patch.lookFrom === "custom" && next.lookFrom !== "custom" ) next.look = Model.cleanLook({ ...look(), who: next.look.who });
     next.lookFrom = patch.lookFrom || null;
   }
+  if ( Model.SHOW.includes(patch.show) ) next.show = patch.show;
   if ( patch.smooth != null ) next.smooth = Math.min(1, Math.max(0, Number(patch.smooth) || 0));
   if ( patch.snap != null ) next.snap = Math.min(Model.LIMITS.snap[1], Math.max(Model.LIMITS.snap[0], Number(patch.snap) || 0));
   if ( patch.look ) {
@@ -961,6 +986,8 @@ export const zonesApi = {
   freeSpot, moveToZone, move, beforeStep, drawsFrames,
   /** Cost confirmation when a token is dragged during tactical play. */
   tactical, tacticalOn: () => !!TACT,
+  /** The players see the zones now (the scene's visibility switch, the fight and the audience). */
+  shownToPlayers,
   /** One language of zones while a combat module runs: numbers on every zone, no distance badges, zones shown to this client. */
   present,
   /** How much the camera follows a fight on this client (the director's combat stage): the user's switch and a combat module's default. */
@@ -993,6 +1020,8 @@ export function registerZones() {
   Hooks.on("canvasReady", onCanvasReady);
   Hooks.on("canvasTearDown", teardown);
   Hooks.on("updateScene", onUpdateScene);
+  // "zones show in combat": follow fights as they start, end or change scene
+  for ( const h of ["createCombat", "updateCombat", "deleteCombat"] ) Hooks.on(h, onFight);
   Hooks.on("controlToken", () => refresh());
   // badges and lines keep their size on screen: badges follow every zoom step, lines are drawn again after ~8 %
   Hooks.on("canvasPan", () => { if ( display?.root.visible ) display.onZoom(canvas.stage?.scale.x ?? 1); });

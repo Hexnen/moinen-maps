@@ -39,6 +39,10 @@
  *   The options of the active tool (`ctx.tool`), shown after the tools; rebuilt whenever the tool changes. Returns a cleanup.
  * @property {WorkspacePanel[]} [panels]              The dock, top to bottom
  * @property {(tool: string, active: boolean) => void} [onToolChange]   Run when a tool of this section (de)activates
+ * @property {boolean} [remember=true]                false: every opening of the section starts with `activeTool`
+ * @property {{name: string, interaction?: boolean, control?: boolean}} [sceneTool]
+ *   What the section's entry in the scene controls is to Foundry's core (default: `mm-sec-<id>`, no interaction). Core reads the
+ *   flags to let placeables be hovered, selected and moved, and box-selects only while the tool's name is "select".
  */
 
 /** The one scene-controls group of the module (its first-column button). */
@@ -76,7 +80,7 @@ export function extendSection(id, { tools, panels = [], bars = null, onToolChang
 export const sections = () => [...SECTIONS.values()].sort((a, b) => a.order - b.order);
 export const sectionById = (id) => SECTIONS.get(id) ?? null;
 /** The scene-controls tool (second column) that stands for a section. */
-export const sectionTool = (s) => `mm-sec-${s.id}`;
+export const sectionTool = (s) => s.sceneTool?.name ?? `mm-sec-${s.id}`;
 export const sectionOfTool = (name) => name ? sections().find((s) => sectionTool(s) === name) ?? null : null;
 
 /** The section open right now (null while another scene-controls group is active). */

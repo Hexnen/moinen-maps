@@ -30,10 +30,20 @@ function watch() {
 
 const Z = (k, d) => t(`Zones.${k}`, d);
 
+const SHOW_ICONS = { always: "fa-solid fa-eye", combat: "fa-solid fa-swords", off: "fa-solid fa-eye-slash" };
+/** The visibility switch of the bar: one button per state, the scene's one pressed. */
+function showSwitch() {
+  const now = Zones.state()?.show ?? Model.SHOW_DEFAULT;
+  const b = (v) => `<button type="button" class="mm-ws-toolbtn mm-d-level" data-act="show" data-show="${v}" aria-pressed="${v === now}" data-tooltip="${esc(Z(`showHint.${v}`))}"><i class="${SHOW_ICONS[v]}" inert></i> ${esc(Z(`show.${v}`))}</button>`;
+  return `<div class="mm-ws-opt mm-z-show"><span class="mm-ws-label">${esc(Z("f.show"))}</span><div class="mm-ws-tools mm-d-levels" role="group" aria-label="${esc(Z("f.show"))}">${Model.SHOW.map(b).join("")}</div></div>`;
+}
+
 function statusText() {
   const z = Zones.zones(), S = Zones.state();
   const n = z?.zones.length ?? 0, lines = S?.strokes.size ?? 0;
-  return Z("status", { zones: n, lines });
+  const text = Z("status", { zones: n, lines });
+  // the GM sees them here either way: say when the table does not
+  return n && S.show !== "off" && S.show !== "always" && !Zones.inCombat() ? `${text} · ${Z("hiddenNow")}` : text;
 }
 
 function bar(host, ctx) {
@@ -49,7 +59,7 @@ function bar(host, ctx) {
     const by = Zones.drivenBy();
     const fire = zs.some((p) => p.fire) && Zones.fireRoundOn(), states = zs.some((p) => p.wrecked || p.fire || p.dark || p.ice || p.flooded || p.lowgrav);
     const smooth = optRange({ name: "smooth", label: Z("f.smooth"), value: S?.smooth ?? 0.3, min: 0, max: 1, step: 0.05, hint: Z("h.smooth") });
-    host.innerHTML = `${btn("undo", "fa-solid fa-rotate-left", "undo", !Zones.canUndo())}${btn("redo", "fa-solid fa-rotate-right", "redo", !Zones.canRedo())}
+    host.innerHTML = `${showSwitch()}${btn("undo", "fa-solid fa-rotate-left", "undo", !Zones.canUndo())}${btn("redo", "fa-solid fa-rotate-right", "redo", !Zones.canRedo())}
       ${btn("trim", "fa-solid fa-scissors", "trimHint", !Zones.zones(), Z("trim"))}
       ${fire ? (by ? btn("fireRound", "fa-solid fa-fire", "act.fireRoundBy", false, "", { by: by.title }) : btn("fireRound", "fa-solid fa-fire", "act.fireRound")) : ""}${states ? btn("endScene", "fa-solid fa-broom", "act.endScene") : ""}
       ${smooth}${size}<span class="mm-ws-hint mm-z-status">${esc(statusText())}</span>
@@ -59,7 +69,8 @@ function bar(host, ctx) {
   const onClick = (ev) => {
     const b = ev.target.closest("[data-act]"); if ( !b ) return;
     const a = b.dataset.act;
-    if ( a === "undo" ) Zones.undoEdit(); else if ( a === "redo" ) Zones.redoEdit(); else if ( a === "trim" ) Zones.trim();
+    if ( a === "show" ) { Zones.setParams({ show: b.dataset.show }); render(); host.querySelector(`[data-show="${b.dataset.show}"]`)?.focus(); }
+    else if ( a === "undo" ) Zones.undoEdit(); else if ( a === "redo" ) Zones.redoEdit(); else if ( a === "trim" ) Zones.trim();
     else if ( a === "fireRound" ) Zones.fireRound(); else if ( a === "endScene" ) Zones.clearStates();
   };
   const onChange = (ev) => {
@@ -99,7 +110,7 @@ function settingsPanel(host) {
       ${row(Z("f.preset"), sel("preset", [["", Z("fromWorld", { name: moveName(wPreset) })], ...moves], S.preset ?? ""), rules)}
       ${row(Z("f.style"), `<div class="mm-z-inline">${sel("lookFrom", [["", Z("fromWorld", { name: styleName(world) })], ...styles.map((x) => [x.id, x.name]), ["custom", Z("style.custom")]], from)}
         ${iconBtn("saveStyle", "fa-solid fa-floppy-disk", Z("style.save"))}${mine ? iconBtn("delStyle", "fa-solid fa-trash", Z("style.delete"), "mm-danger") : ""}</div>`, Z("h.style"))}
-      ${row(Z("f.who"), opts("who", ["all", "gm", "none"], L.who), Z("h.who"))}
+      ${row(Z("f.who"), opts("who", Model.WHO, L.who), Z("h.who"))}
       ${fold("look", Z("grp.look"), "fa-solid fa-draw-polygon", `
         ${row(Z("f.fill"), range("fill", 0, 1))}
         ${row(Z("f.ink"), range("ink", 0, 2))}

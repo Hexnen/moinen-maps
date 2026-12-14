@@ -46,7 +46,8 @@ Zones for Year Zero style movement (counted in zones, not squares). In the **Zon
 area the lines close off becomes a zone. Lines may overshoot and cross; an end that stops just short of another line is joined to it
 ("Join gaps"). **Trim** cuts away every bit of line that does not bound a zone; the eraser rubs lines out; Ctrl+Z / Ctrl+Shift+Z.
 Inside the section the GM sees the raw lines; everywhere else (and for players) only the finished zones show: a soft tint per zone,
-dotted borders and zone numbers (who sees them: everyone / GM / nobody).
+dotted borders and zone numbers. The bar's **Visibility** switch sets when a scene's zones show, for everyone: always, only
+in combat (the default) or off; who may see them (everyone / GM) is in the dock.
 
 The distance between two zones is the number of borders on the shortest route. With one token selected every zone shows its
 distance and what reaching it costs under the scene's movement rules, and the token ruler shows zones instead of squares.

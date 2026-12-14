@@ -46,9 +46,12 @@ const saveState = (patch) => { try { return game.settings.set(MODULE_ID, "worksp
 const panelKey = (s, p) => `${s.id}.${p.id}`;
 const panelOpen = (s, p) => getState().panels[panelKey(s, p)] ?? (p.open !== false);
 const toolsOf = (s) => s.soon ? [] : [...(s.tools?.() ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+// the tool in hand of the sections that do not remember it (`remember: false`): held only while the section stays open
+const held = new Map();
+
 /** The section's tool in hand: the one last used (remembered per user), else the section's default, else its first. */
 function resolveTool(s) {
-  const modes = toolsOf(s).filter((t) => !t.button), want = getState().tools?.[s.id];
+  const modes = toolsOf(s).filter((t) => !t.button), want = s.remember === false ? held.get(s.id) : getState().tools?.[s.id];
   return (modes.find((t) => t.name === want) ?? modes.find((t) => t.name === s.activeTool) ?? modes[0])?.name ?? "";
 }
 
@@ -340,6 +343,7 @@ function apply(section, tool) {
   if ( section === current.section && tool === current.tool ) return false;
   const prev = current;
   current = { section, tool };
+  if ( prev.section && prev.section !== section ) held.delete(prev.section.id);
   try { prev.section?.onToolChange?.(prev.tool, false); section?.onToolChange?.(tool, true); }
   catch ( err ) { console.error(`${MODULE_ID} | workspace tool`, err); }
   Hooks.callAll("moinenMapsTool", tool, prev.tool, section?.id ?? null);
@@ -374,7 +378,8 @@ export function syncWorkspace() {
  */
 export async function useTool(sectionId, tool) {
   const s = sectionById(sectionId); if ( !s ) return;
-  await saveState({ tools: { ...getState().tools, [s.id]: tool } });
+  if ( s.remember === false ) held.set(s.id, tool);
+  else await saveState({ tools: { ...getState().tools, [s.id]: tool } });
   if ( activeSection() !== s ) await ui.controls.activate({ control: GROUP, tool: sectionTool(s) });
   syncWorkspace();
 }

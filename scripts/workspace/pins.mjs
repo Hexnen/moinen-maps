@@ -88,7 +88,10 @@ function lookPanel(host) {
 
 registerSection({
   id: "pins", order: 1, title: "MOINENMAPS.WS.pins", icon: "fa-solid fa-location-dot", color: "#e5322d",
-  activeTool: "select",
+  // every opening starts with the selection tool (the placing tool is picked here or in the palette)
+  activeTool: "select", remember: false,
+  // to core the section is the notes layer's selection tool: pins are hovered, clicked, box-selected and dragged
+  sceneTool: { name: "select", interaction: true, control: true },
   tools: () => [
     { name: "select", order: 1, title: "MOINENMAPS.Tool.select", icon: "fa-solid fa-arrow-pointer", control: true },
     // the placing tool drops the pin picked in the palette and wears its glyph and colour

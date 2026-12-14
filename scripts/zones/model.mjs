@@ -28,6 +28,7 @@ import { replacing, equal, addDeletion } from "../flag-diff.mjs";
  *     m: [[x, y, props], ...]          zone marks (a point inside the zone: features building/tall/water/terrain, attributes empty/tags, states wrecked/fire/...)
  *     k: [[key, x, y], ...]            stable zone keys (a point inside the zone that carries the key; scripts/zones/keys.mjs)
  *     kn: key counter                  the number of the next new key (absent in scenes saved before keys: 1)
+ *     show: "always" | "off",           when the zones show (absent: "combat"); scenes saved with the old look.who "none" read as "off"
  *     look: { who, fill, ink, numbers, color } }     numbers: "always" | "hover" (only the zone under the cursor) | "never"; place: "center" | "corner" (top left);
  *                                       hoverHi: the zone under the cursor lights its border; hoverFx: none | glow | hatch | crosshatch | dots inside it
  *
@@ -40,7 +41,10 @@ export const VERSION = 1;
 
 export const LOOK_DEFAULTS = Object.freeze({ who: "all", fill: 0.35, ink: 1, lineAlpha: 1, hoverAlpha: 1, hoverLineAlpha: 1, numbers: "always", place: "center", hoverHi: false, hoverFx: "glow", color: "#f3e7c9", lineStyle: "dashed", numColor: "", ringColor: "", numShape: "circle", numFormat: "arabic" });
 export const LIMITS = { smooth: [0, 1], snap: [0, 1], fill: [0, 1], ink: [0, 2], lineAlpha: [0, 1], hoverAlpha: [0, 1], hoverLineAlpha: [0, 1] };
-export const WHO = ["all", "gm", "none"];
+export const WHO = ["all", "gm"];
+/** When the finished zones show, for everyone on the scene: always, only while a fight runs on it (the default), or not at all. */
+export const SHOW = ["always", "combat", "off"];
+export const SHOW_DEFAULT = "combat";
 export const NUMBERS = ["always", "hover", "never"];
 export const PLACES = ["center", "corner"];
 /** How a zone border is drawn. */
@@ -79,7 +83,7 @@ export function cleanLook(l = {}) {
 }
 
 // preset null = the world's default movement preset; lookFrom null = the world's default look preset, "custom" = this scene's own look
-export const blank = () => ({ strokes: new Map(), next: 1, preset: null, lookFrom: null, snap: 0.25, smooth: 0.3, look: cleanLook(), walls: [], marks: [], keys: [], keyNext: 1, plays: [], states: [], edges: [], playNext: 1 });
+export const blank = () => ({ strokes: new Map(), next: 1, preset: null, lookFrom: null, snap: 0.25, smooth: 0.3, show: SHOW_DEFAULT, look: cleanLook(), walls: [], marks: [], keys: [], keyNext: 1, plays: [], states: [], edges: [], playNext: 1 });
 /** The play state of a set of zones (what the editor's undo leaves alone). */
 export const PLAY_FIELDS = ["plays", "states", "edges", "playNext"];
 
@@ -100,6 +104,7 @@ export function load(scene) {
   S.snap = num(f.snap, 0.25, ...LIMITS.snap);
   S.smooth = num(f.smooth, 0.3, ...LIMITS.smooth);
   S.look = cleanLook(f.look);
+  S.show = SHOW.includes(f.show) ? f.show : f.look?.who === "none" ? "off" : SHOW_DEFAULT;
   for ( const [x, y, k, ext] of Array.isArray(f.w) ? f.w.filter(Array.isArray) : [] ) {
     if ( !Number.isFinite(x) || !Number.isFinite(y) || !BORDER_KINDS.includes(k) || k === "open" ) continue;
     const e = cleanExt(k, ext);
@@ -125,6 +130,8 @@ export function encode(S) {
     s: [...S.strokes].map(([id, p]) => [id, p.map(r1)]),
     next: S.next, preset: S.preset, lookFrom: S.lookFrom, snap: S.snap, smooth: S.smooth,
     look: { ...S.look },
+    // (only when it is not the default: an older scene encodes as it did)
+    ...(S.show && S.show !== SHOW_DEFAULT ? { show: S.show } : {}),
     w: S.walls.map(([x, y, k, ext]) => (ext ? [r1(x), r1(y), k, JSON.parse(JSON.stringify(ext))] : [r1(x), r1(y), k])),
     m: S.marks.map(([x, y, p]) => [r1(x), r1(y), { ...p }]),
     // (a scene that never got keys keeps the flag it had: nothing new is written until the GM edits its zones)
@@ -141,7 +148,7 @@ export function encode(S) {
  * The parts of the stored set that change together: a save writes a part whole, or leaves it as it is stored. Lines, keys, the
  * scene's settings, walls, marks, the play state (door records, zone states, edges and their id counter).
  */
-export const SAVE_GROUPS = [["s", "next"], ["k", "kn"], ["preset", "lookFrom", "snap", "smooth", "look"], ["w"], ["m"], ["bs", "q", "e", "pn"], ["v"]];
+export const SAVE_GROUPS = [["s", "next"], ["k", "kn"], ["preset", "lookFrom", "snap", "smooth", "look", "show"], ["w"], ["m"], ["bs", "q", "e", "pn"], ["v"]];
 
 /**
  * The scene update that stores `S` on `scene`: the encoded set, with every key of the stored flag it no longer has deleted.

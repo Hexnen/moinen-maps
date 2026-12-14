@@ -574,6 +574,7 @@ await api.setAltitude(m2, "ground");
   const hadEl = globalThis.HTMLElement, mkEl = document.createElement;
   globalThis.HTMLElement = FakeEl; document.createElement = () => new FakeEl();
   // (the zones show here, so the HUD gets its button; the stand-in canvas cannot draw them, which is not looked at here)
+  Zones.state().show = "always";   // (the fixture's old "who: none" reads as visibility "off", which takes the button away)
   try { Zones.present({ show: true }); } catch {}
   const hudBtn = (tok) => {                                          // the altitude button the map puts on this token's HUD
     const root = new FakeEl(), col = new FakeEl(); root.col = col; let btn = null; col.append = (b) => { btn = b; };

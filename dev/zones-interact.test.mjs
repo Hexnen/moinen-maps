@@ -141,7 +141,7 @@ check(HL.cleanPick({}).zones === null && HL.cleanPick({ zones: ["@sky", 3] }) ==
 // wall z3|z4, z4|z5 open
 const flag = {
   v: 1, s: [[1, [200, -20, 200, 220]], [2, [400, -20, 400, 220]], [3, [600, -20, 600, 220]], [4, [800, -20, 800, 220]]], next: 5, preset: null, snap: 0.25, smooth: 0,
-  look: { who: "all", lineStyle: "solid" }, w: [[200, 100, "wall"], [400, 100, "locked"], [600, 100, "outer"]], m: [[500, 100, { building: true, terrain: "office" }]]
+  show: "always", look: { who: "all", lineStyle: "solid" }, w: [[200, 100, "wall"], [400, 100, "locked"], [600, 100, "outer"]], m: [[500, 100, { building: true, terrain: "office" }]]
 };
 const sc = makeScene(JSON.parse(J(flag)), [["t1", 0, 0]]);
 open(sc);

@@ -135,7 +135,7 @@ function onZones(kind) {
   if ( !Z?.zones || !M?.zones ) return;
   const next = new Map(), first = zSnap === null;
   const derived = moduleApi.zones?.mapStates?.() ?? new Map();
-  const look = moduleApi.zones?.look?.() ?? {}, shown = (look.who ?? "all") === "all", at2 = upTime(canvas.scene);
+  const look = moduleApi.zones?.look?.() ?? {}, shown = moduleApi.zones?.shownToPlayers?.() ?? (look.who ?? "all") === "all", at2 = upTime(canvas.scene);
   for ( const z of Z.zones ) {
     const p = M.zones.get(z.id) ?? {}, key = zKey(z), before = zSnap?.get(key) ?? {};
     next.set(key, { ...p });

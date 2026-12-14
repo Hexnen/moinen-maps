@@ -49,7 +49,7 @@ export function onGetSceneControlButtons(controls) {
   const tools = {};
   for ( const s of sections() ) {
     const name = sectionTool(s);
-    tools[name] = { name, order: s.order, icon: s.icon,
+    tools[name] = { ...s.sceneTool, name, order: s.order, icon: s.icon,
       title: s.soon ? game.i18n.format("MOINENMAPS.WS.soonTitle", { section: game.i18n.localize(s.title) }) : s.title };
   }
   controls[GROUP] = {
@@ -123,6 +123,13 @@ function onNoteDblClick(wrapped, event) {
   return wrapped(event);
 }
 
+/** Core refuses a double-click on a note without a journal entry (Note#_canView), so the pin editor above was never reached. */
+function onCanViewNote(wrapped, user, event) {
+  const doc = this.document;
+  if ( user.isGM && !doc.entryId && pinTypeOf(doc) ) return this.layer.active;
+  return wrapped(user, event);
+}
+
 let patched = false;
 export function installPatches() {
   if ( patched ) return;
@@ -132,8 +139,9 @@ export function installPatches() {
   if ( lw ) {
     lw.register(MODULE_ID, "foundry.canvas.layers.NotesLayer.prototype._onClickLeft", function(w, ...a) { return onLayerClick.call(this, w, ...a); }, "MIXED");
     lw.register(MODULE_ID, "foundry.canvas.placeables.Note.prototype._onClickLeft2", function(w, ...a) { return onNoteDblClick.call(this, w, ...a); }, "MIXED");
+    lw.register(MODULE_ID, "foundry.canvas.placeables.Note.prototype._canView", function(w, ...a) { return onCanViewNote.call(this, w, ...a); }, "MIXED");
   } else {
-    for ( const [proto, name, fn] of [[NotesLayer.prototype, "_onClickLeft", onLayerClick], [Note.prototype, "_onClickLeft2", onNoteDblClick]] ) {
+    for ( const [proto, name, fn] of [[NotesLayer.prototype, "_onClickLeft", onLayerClick], [Note.prototype, "_onClickLeft2", onNoteDblClick], [Note.prototype, "_canView", onCanViewNote]] ) {
       if ( proto[name].__mm ) continue;
       const orig = proto[name];
       proto[name] = Object.assign(function(...a) { return fn.call(this, orig.bind(this), ...a); }, { __mm: true });

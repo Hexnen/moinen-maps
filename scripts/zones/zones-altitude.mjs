@@ -6,7 +6,7 @@ import * as Marks from "./marks.mjs";
 import * as Places from "./places.mjs";
 import { esc } from "../util/html.mjs";
 import { del } from "../flag-diff.mjs";
-import { M, Z, tokenCenter, visibleToMe } from "./zones.mjs";
+import { M, Z, controlsForMe, tokenCenter, visibleToMe } from "./zones.mjs";
 import { askLevel, byHud, levelHeld } from "./zones-move.mjs";
 
 /*
@@ -88,11 +88,11 @@ export async function setFloor(token, f) {
   return doc.update({ [`${k}.floor`]: f, ...del(`${k}.alt`), ...del(`${k}.air`) });
 }
 
-/** Token HUD: a button that cycles the altitude (only where the zones show). */
+/** Token HUD: a button that cycles the altitude (not where the zones are off or not this user's; out of combat it stays). */
 function onTokenHUD(hud, html) {
   const root = html instanceof HTMLElement ? html : html?.[0];
   const t = hud.object;
-  if ( !root || !t?.document?.isOwner || !Z || !visibleToMe() ) return;
+  if ( !root || !t?.document?.isOwner || !Z || !controlsForMe() ) return;
   const col = root.querySelector(".col.right") ?? root.querySelector(".right");
   if ( !col ) return;
   const icon = { ground: "fa-person", elevated: "fa-building-user", sky: "fa-cloud", orbit: "fa-earth-americas" };

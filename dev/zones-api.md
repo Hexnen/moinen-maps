@@ -1186,7 +1186,8 @@ api.present({ numbers: "always", distances: false, show: true });   api.present(
 Per client until reload, on top of the scene's look: `numbers: "always"` every zone carries its number badge;
 `distances: false` no distance badges or bands around a selected token (a badge is always the zone's number, so a label on
 the map, a chat line and a tooltip all name the same thing: `api.zoneName(key)`, section 22); `show: true` the zones show on
-this client even where the scene keeps them to the GM. A combat module calls it on every client when a fight starts and
+this client even where the scene keeps them to the GM or shows them only in combat (not where the scene's visibility
+switch is off; `api.shownToPlayers()` -> do the players see the zones now). A combat module calls it on every client when a fight starts and
 `present(null)` when it ends.
 
 ## 32. What a user has armed, for the GMs (M3)
