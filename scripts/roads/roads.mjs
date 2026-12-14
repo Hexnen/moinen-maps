@@ -11,6 +11,7 @@ import * as Editor from "./editor.mjs";
 import { openRoadsPanel, mountRoadControls } from "./panel.mjs";
 import { roadsSection } from "./section.mjs";
 import { saveGate } from "../own-write.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * Roads of the open scene: loads them from the scene flag, shows the baked roads and the traffic, takes the GM's edits (undo,
@@ -65,7 +66,7 @@ export async function setBrush(patch) {
 
 function onCanvasReady() {
   teardown();
-  if ( !canvas.scene ) return;
+  if ( !canvas.scene || onTheatre() ) return;
   R = Model.load(canvas.scene);
   lastSaved = JSON.stringify(Model.encode(R));
   display = new RoadDisplay();

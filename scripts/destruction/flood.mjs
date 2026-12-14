@@ -15,6 +15,7 @@ import { addDeletion, touched } from "../flag-diff.mjs";
 import { markOnce } from "../net/trace.mjs";
 import { isActiveGM, onBecomeWriter } from "../util/writer.mjs";
 import { LoopMix, loopMix } from "../water/display.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * FLOODED HOLES: the water of the module's water engine in every flooded area of the destruction (damage kind "flood").
@@ -753,7 +754,7 @@ function onWater(kind) {
 }
 
 function onUpdateScene(scene, changed) {
-  if ( scene.id !== canvas.scene?.id ) return;
+  if ( scene.id !== canvas.scene?.id || onTheatre() ) return;
   const f = changed.flags?.[MODULE_ID];
   if ( !f ) return;
   if ( touched(f, FLAG) ) {
@@ -912,7 +913,7 @@ export function registerFlood() {
   Hooks.on("moinenMapsWater", onWater);
   Hooks.on("updateScene", onUpdateScene);
   Hooks.on("canvasTearDown", teardown);
-  Hooks.on("canvasInit", () => readAhead(canvas.scene));
+  Hooks.on("canvasInit", () => readAhead(onTheatre() ? null : canvas.scene));
   // while a scene's reveal is held back, look for new flooded areas every 25 ms: the damage goes on screen (hidden) without a hook of
   // its own, and the reveal waits for the holes (without this they were listed only at the next "status", after the reveal)
   Hooks.on("canvasReady", () => {

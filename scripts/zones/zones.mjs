@@ -33,6 +33,7 @@ import { altBadge, altBadges, altCost, altOf, floorOf, hasLifeSupport, onTokenHU
 import { announce, borderBetween, bordersOf, cache, dropPlaces, dropToken, keyOfId, nameOf, placeOf, prime, setLevel, syncToken, titleOf, tokensInZone, zoneAtNow, zoneInfo, zonesWithin } from "./zones-places.mjs";
 import { activeGmName, addEdge, addZoneState, apply, buildBorder, canWrite, copy, drawsFrames, dropGraph, edgeList, edgesOf, graph, pairOf, play, r1, refusalText, removeEdge, removeZoneState, restoreBorders, setBorderState, updateZoneState, zoneState, zoneStates } from "./zones-play.mjs";
 import { FREE, TACT, beforeStep, forcedChain, freeSpot, move, moveCost, moveToZone, onFreePlaced, onPreUpdateToken, plan, planAlong, reach, tactical, trackAlt } from "./zones-move.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * Zones of the open scene. The GM draws loose pencil lines (scripts/zones/editor.mjs); every area the lines close off is a zone
@@ -442,7 +443,7 @@ function spotText(spot) {
 
 function onCanvasReady() {
   teardown();
-  if ( !canvas.scene ) return;
+  if ( !canvas.scene || onTheatre() ) return;
   S = Model.load(canvas.scene);
   lastSaved = JSON.stringify(Model.encode(S));
   display = new ZoneDisplay();

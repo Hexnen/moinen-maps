@@ -4,6 +4,7 @@ import { registerMarkerSettings, markerOpacity, previewMarkerOpacity, setMarkerO
 import { isEcho, writeControl } from "./ui.mjs";
 import { escapeHTML as esc } from "../util/html.mjs";
 import { T } from "../util/i18n.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * The workspace on screen while one of our sections is picked in the second column of the scene controls (GM only):
@@ -352,7 +353,7 @@ function apply(section, tool) {
 
 /** Show, update or hide the workspace to match the scene controls. Cheap to call often (every controls render and tool change). */
 export function syncWorkspace() {
-  const s = game.user?.isGM && canvas?.ready ? activeSection() : null;
+  const s = game.user?.isGM && canvas?.ready && !onTheatre() ? activeSection() : null;
   if ( !s ) {
     lastSig = "";
     apply(null, "");

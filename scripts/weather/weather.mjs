@@ -27,6 +27,7 @@ import * as LookUI from "./lens-look-ui.mjs";
 import { saveGate } from "../own-write.mjs";
 import { isActiveGM } from "../util/writer.mjs";
 import { cachedSetting, dropCachedSettings } from "../setting-cache.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * WEATHER, the engine: the scene's weather flag (model.mjs), the display (display.mjs) and the lens (lens.mjs), the GM's changes
@@ -117,7 +118,7 @@ const saves = saveGate({ reload: () => { if ( !canvas.scene ) return; const stor
 let tornadoLater = false;
 function onCanvasReady() {
   teardown();
-  if ( !canvas.scene ) return;
+  if ( !canvas.scene || onTheatre() ) return;
   load();
   if ( P.tornadoes?.length && shown() && arrivalQueues() ) {
     tornadoLater = true;
@@ -184,7 +185,7 @@ export function teardown() {
 }
 
 function onUpdateScene(scene, changed, options) {
-  if ( scene.id !== canvas.scene?.id ) return;
+  if ( scene.id !== canvas.scene?.id || onTheatre() ) return;
   const f = changed?.flags?.[MODULE_ID]; if ( !f ) return;
   if ( !touched(f, M.FLAG, VIEW_FLAG) ) return;
   // (a later save of this page is still on its way: read the scene once it is back - own-write.mjs)

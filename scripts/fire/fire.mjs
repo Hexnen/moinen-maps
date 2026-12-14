@@ -18,6 +18,7 @@ import { fireballProgram } from "./shader.mjs";
 import { damperProgram } from "./rain-damp.mjs";
 import { fireWet } from "../wind.mjs";
 import { saveGate } from "../own-write.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * FIRE AND SMOKE, the engine: the strokes of the open scene (scene flags, model.mjs), the display (display.mjs), the GM's edits
@@ -73,7 +74,7 @@ function load(scene = canvas.scene) {
 
 function onCanvasReady() {
   teardown();
-  if ( !canvas.scene ) return;
+  if ( !canvas.scene || onTheatre() ) return;
   load();
   prewarm();
   if ( !warming ) idleWarm();
@@ -188,7 +189,7 @@ function teardown() {
 }
 
 function onUpdateScene(scene, changed, options) {
-  if ( scene.id !== canvas.scene?.id ) return;
+  if ( scene.id !== canvas.scene?.id || onTheatre() ) return;
   const f = changed?.flags?.[MODULE_ID]; if ( !f ) return;
   if ( !touched(f, M.FLAG, M.STROKES) ) return;
   // (a later save of this page is still on its way: read the scene once it is back - own-write.mjs)

@@ -59,6 +59,7 @@ import { bridge, engineMenu, letrTable, servingModule, fixWords, get, groupShown
 import { FIRE_EVENT, clearBurnOrder, clearLinesUp, fireTypeOf, offFlames, pageFireWords, rimEvent, rimMemo, scheduleBurn, shapeMemo, stageAsk, stageSkip, stopAt, stopBurn } from "./sfx-fire.mjs";
 import { clearUi, mapView, pinBoxes, pinRects, sharedPins, sharedTokens, uiBoxes, uiCache, view } from "./sfx-ui.mjs";
 import { letrGround } from "../letters-ride.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 const MAX_AHEAD = 120000;      // events further ahead than this (a preset timed minutes ahead) are not scheduled
 const CLOCK_OK = 30, CLOCK_WAIT = 20000;  // ms: a seat's shared clock error a run joins on; how long after load a run waits for it
@@ -1395,7 +1396,7 @@ export function registerSfx() {
     if ( game.user?.isActiveGM ) await bridge("in");
   });
   // (canvasTearDown cleared the old scene; at canvasReady the new scene's fire may already have shown its flames: kept)
-  Hooks.on("canvasReady", () => { teardown(false); refresh(); });
+  Hooks.on("canvasReady", () => { teardown(false); if ( !onTheatre() ) refresh(); });
   Hooks.on("canvasTearDown", () => teardown(true));
   // hook-veto: guardWrite refuses a player's write of an sfx world setting
   Hooks.on("preCreateSetting", guardWrite);

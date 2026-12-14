@@ -24,6 +24,7 @@ import { T } from "./util/i18n.mjs";
 import { bake, bboxOf, dotRes, labelSpot, look, pointInRings, readForm } from "./districts-bake.mjs";
 import { brushActive, cancelStroke, clearBrushDraft, drawCursor, endBrush, forgetPoint, lastPoint, onDown, onMove, onUp, opt, stroke, typing, worldPoint } from "./districts-paint.mjs";
 import { drape } from "./parallax-link.mjs";
+import { onTheatre } from "./util/theatre.mjs";
 
 const SC = 10;                 // Clipper works on integers: world px * SC
 const FLAG = "districts";
@@ -498,6 +499,7 @@ export function registerDistrictSettings() {
 let listeners = null;
 export function onCanvasReady() {
   teardown();
+  if ( onTheatre() ) return;
   layer = new PIXI.Container(); layer.zIndex = 700; layer.eventMode = "none"; layer.sortableChildren = false;
   live = new PIXI.Graphics(); cursor = new PIXI.Graphics(); cursor.eventMode = "none"; cursor.zIndex = 900;
   // districts live in the primary group, between the scene background and tiles/drawings/tokens (sorted by elevation, sortLayer)
@@ -556,7 +558,7 @@ export function teardown() {
 }
 
 export function onUpdateSceneDistricts(scene, changed) {
-  if ( scene.id !== canvas.scene?.id ) return;
+  if ( scene.id !== canvas.scene?.id || onTheatre() ) return;
   if ( foundry.utils.hasProperty(changed, `flags.${MODULE_ID}`) ) { sync(true); for ( const v of VIEWS.values() ) v.applyHover(); Hooks.callAll("moinenMapsDistrictsChanged"); }
 }
 

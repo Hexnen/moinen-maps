@@ -7,6 +7,7 @@ import * as U from "./ui-core.mjs";
 import * as S from "./store.mjs";
 import * as Aim from "./aim.mjs";
 import { scope } from "../util/scope.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * DESTRUCTION PRESETS, the soundboard (P7 of dev/presets-design.md): "something like a soundboard, but for destruction - a set of
@@ -385,6 +386,6 @@ if ( !OFF ) {
       panels: [{ id: "presets", title: "MOINENMAPS.DPreset.panel", icon: "fa-solid fa-table-cells-large", open: false, mount: mountPanel }]
     });
   });
-  Hooks.on("canvasReady", () => Aim.onCanvasReady());
+  Hooks.on("canvasReady", () => { if ( !onTheatre() ) Aim.onCanvasReady(); });
   Hooks.on("canvasTearDown", () => Aim.onTearDown());
 }

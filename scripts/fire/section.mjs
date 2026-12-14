@@ -6,6 +6,7 @@ import * as Fire from "./fire.mjs";
 import * as Editor from "./editor.mjs";
 import { PRESETS } from "./look.mjs";
 import { sharedNow as sharedNowMs } from "../shared-clock.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * FIRE AND SMOKE in the Destruction workspace (added with extendSection: section.mjs is unchanged):
@@ -253,7 +254,7 @@ const OFF = (() => { try { return globalThis.localStorage?.getItem("mm-destructi
 if ( !OFF ) {
   Fire.registerFire();
   Hooks.once("init", () => Editor.registerFireSettings(() => Fire.tell("brush")));
-  Hooks.on("canvasReady", () => Editor.onCanvasReady());
+  Hooks.on("canvasReady", () => { if ( !onTheatre() ) Editor.onCanvasReady(); });
   Hooks.on("canvasTearDown", () => Editor.teardown());
   Hooks.once("init", () => extendSection("destruction", {
     tools: () => [

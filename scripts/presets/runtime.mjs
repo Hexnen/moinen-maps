@@ -2,6 +2,7 @@ import { MODULE_ID } from "../config.mjs";
 import { sharedNow } from "../shared-clock.mjs";
 import * as R from "./runtime-core.mjs";
 import { addDeletion } from "../flag-diff.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * DESTRUCTION PRESETS, the firings runtime on EVERY client (P6 of dev/presets-design.md, G9; the pure rules in runtime-core.mjs).
@@ -115,7 +116,7 @@ async function purge() {
 /* ---------------------------------------------------------------- wiring */
 
 function onUpdateScene(scene, changed) {
-  if ( scene.id !== canvas?.scene?.id ) return;
+  if ( scene.id !== canvas?.scene?.id || onTheatre() ) return;
   const f = changed?.flags?.[MODULE_ID]; if ( !f ) return;
   const recs = FLAG in f || `-=${FLAG}` in f;
   if ( recs ) sync(scene);
@@ -125,6 +126,7 @@ function onCanvasReady() {
   reset();
   const scene = canvas?.scene;
   if ( !recordsOf(scene).length ) return;
+  if ( onTheatre() ) return;
   sync(scene);
   schedulePurge(1000);
 }

@@ -13,6 +13,7 @@ import { CODES } from "./codes-table.mjs";
 import * as Progress from "../progress.mjs";
 import { saveGate } from "../own-write.mjs";
 import { snapshot, mergeSet } from "./merge.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * The water of the open scene: loads its masks and settings from the scene flag, bakes them in the worker, plays the result, and
@@ -48,7 +49,7 @@ export const waterStatus = () => status;
 
 export async function onCanvasReady() {
   teardown();
-  const scene = canvas.scene;
+  const scene = onTheatre() ? null : canvas.scene;
   S = scene ? Model.load(scene) : null;
   base = snapshot(S);
   const my = life;
@@ -82,13 +83,13 @@ export function teardown() {
  * ours still waiting for its save (or on its way) is kept, and the scene read once it is back (own-write.mjs).
  */
 export async function onUpdateScene(scene, changed, options) {
-  if ( scene.id !== canvas.scene?.id ) return;
+  if ( scene.id !== canvas.scene?.id || onTheatre() ) return;
   if ( !foundry.utils.hasProperty(changed, `flags.${MODULE_ID}.${Model.FLAG}`) ) return;
   if ( saves.echo(options) !== "load" ) return;
   await reloadWater(scene);
 }
 async function reloadWater(scene = canvas.scene) {
-  if ( !scene ) return;
+  if ( !scene || onTheatre() ) return;
   S = Model.load(scene); base = snapshot(S);
   if ( S?.enabled && Model.hasPaint(S) ) { await start(); } else { stopBake(); display?.clear(); }
   tell("loaded");

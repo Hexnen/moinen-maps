@@ -37,6 +37,7 @@ import { registerLoadWarm } from "./load-warm.mjs";
 import { registerArrival } from "./arrival.mjs";
 import "./debug-api.mjs";   // the console debug handles gathered as api.debug (token drops, token fx, director sources, lights)
 import { parallaxLink } from "./parallax-link.mjs";
+import { onTheatre } from "./util/theatre.mjs";
 registerRoads();   // roads and their traffic register their own hooks (scripts/roads)
 registerZones();   // zones drawn with a pencil, movement counted in zones (scripts/zones)
 registerOrbit();   // the shared Orbit scene: tokens thrown to orbit from any map, the strip of who is up there (scripts/zones/orbit.mjs)
@@ -71,7 +72,7 @@ registerTokenFx();
 
 Hooks.once("init", () => { syncLib(); registerCoreSettings(); registerTokenFxSetting(); registerSettings(); registerFilterSettings(); });
 // the floating pin filter follows what is on the map
-Hooks.on("canvasReady", () => { refreshPanel(); WaterScene.onCanvasReady(); WaterEditor.onCanvasReady(); WaterRods.onCanvasReady(); WaterReflect.onCanvasReady(); WaterRipples.onCanvasReady(); WaterSubmerge.onCanvasReady(); });
+Hooks.on("canvasReady", () => { refreshPanel(); WaterScene.onCanvasReady(); if ( onTheatre() ) return; WaterEditor.onCanvasReady(); WaterRods.onCanvasReady(); WaterReflect.onCanvasReady(); WaterRipples.onCanvasReady(); WaterSubmerge.onCanvasReady(); });
 Hooks.on("updateScene", WaterScene.onUpdateScene);
 Hooks.on("canvasTearDown", () => { removePanel(); WaterSubmerge.teardown(); WaterRipples.teardown(); WaterReflect.teardown(); WaterRods.teardown(); WaterEditor.teardown(); WaterScene.teardown(); });
 // drawNote too: a new note is not visible yet when createNote fires, only once it is drawn

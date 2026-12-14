@@ -37,6 +37,7 @@ import { entryStart } from "./entry-join.mjs";
 import { tagged, fromHere } from "../own-write.mjs";
 import { bakeLanes, flushRebaked, pauseBaking, persisting, rebakeMode, scheduleIdleRebake, schedulePartial, schedulePersist, stopPublish, warmCheck, warmHold, warmTimer } from "./publish-warm.mjs";
 import { applyParams, backups, clearAll, detonate, edited, flushSave, newVariation, paintStroke, redoLast, removeStrokes, restoreBackup, save, saveTimer, savesInFlight, scheduleSave, setObjectCause, setParams, stopSave, undoLast } from "./edit-io.mjs";
+import { onTheatre } from "../util/theatre.mjs";
 
 /**
  * The destruction of the open scene: loads the mask from the scene flag, bakes it (worker) or takes a cached or published bake,
@@ -118,7 +119,7 @@ function netStart() { netAbort ??= new AbortController(); }
 
 function onCanvasReady() {
   teardown();
-  if ( !canvas.scene ) return;
+  if ( !canvas.scene || onTheatre() ) return;
   S = Store.attachPaths(Model.load(canvas.scene), canvas.scene);
   integrity(canvas.scene);
   // the active GM copies paths kept only in destructionPaths into their strokes' own keys, once (an old-code tab cannot lose them then)
@@ -197,7 +198,7 @@ function teardown(_canvas, options) {
 }
 
 function onUpdateScene(scene, changed, options, _userId) {
-  if ( scene.id !== canvas.scene?.id ) return;
+  if ( scene.id !== canvas.scene?.id || onTheatre() ) return;
   const f = changed.flags?.[MODULE_ID];
   // the main flag, a stroke (layout 3: one key per stroke) or a path changed (a deletion arrives under the key itself in v14)
   if ( !f || !touched(f, Model.FLAG, Model.OBJS, Store.PATHS) ) return;
