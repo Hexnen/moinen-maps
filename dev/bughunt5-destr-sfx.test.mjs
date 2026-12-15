@@ -107,7 +107,9 @@ const ok = (c, msg) => { n++; if ( !c ) { fails++; console.log(`FAIL ${msg}`); }
   ok(JSON.stringify(PF.changedKeys(v, table1)) === JSON.stringify([kEdit]), "D: after the rebase only the GM's own row is unsaved");
   const ui = src("scripts/sfx/sfx-table-ui.mjs");
   ok(/this\.v = PF\.rebaseForm\(this\.values\(\), this\.base \?\? table, table\); this\.base = table;/.test(ui) && /const mine = PF\.changedKeys\(next, this\.base \?\? this\.current\(\)\);/.test(ui)
-    && /for \( const k of mine \) if \( next\[k\] !== get\(k\) \)/.test(ui), "D: follow rebases a dirty form; Save writes only the GM's rows");
+    // (bughunt6 S1: the rows go through PF.saveWrites(next, mine, ...): the edited keys only, each where it differs from the stored value -
+    // dev/sfx-table-save.test.mjs runs it)
+    && /Object\.entries\(PF\.saveWrites\(next, mine, raw\)\)/.test(ui), "D: follow rebases a dirty form; Save writes only the GM's rows");
 }
 
 /* E. fire hidden on this seat */

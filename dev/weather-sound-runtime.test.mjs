@@ -67,6 +67,17 @@ Hooks.callAll("init");
   const after = await Snd.setPrefs({ wind: 0.9 });
   ok(threw && after.wind === 0.9, "a failed write rejects its caller and the next write still goes through");
 }
+// W2 (bughunt6): the switch clicked twice before the first write is back goes off and on again (a function patch, asked at its turn)
+{
+  const on0 = Snd.prefs().on;
+  const a = Snd.soundApi.toggle(), b = Snd.soundApi.toggle();
+  await Promise.all([a, b]);
+  ok(Snd.prefs().on === on0, `W2 two quick toggles end where they began (${on0} -> ${Snd.prefs().on})`);
+  await Snd.soundApi.toggle();
+  ok(Snd.prefs().on === !on0, "W2 one toggle flips the switch");
+  await Snd.soundApi.toggle(on0);
+  ok(Snd.prefs().on === on0, "W2 toggle(value) sets that value");
+}
 // a player's write is refused
 {
   game.user.isGM = false; const w0 = writes, warn0 = warned;

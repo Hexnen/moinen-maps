@@ -200,7 +200,7 @@ function bar(host, ctx) {
     const d = t.closest?.("[data-wx-dir]"); if ( d ) { const w = curWind(); Wx.change({ wind: { dir: Number(d.dataset.wxDir), str: w.str > 0 ? w.str : 0.4 } }, { over: Math.min(over(), 5000) }); return; }
     if ( t.closest?.("[data-wx-storm]") ) { Wx.setStorm({ on: !stormOn() }); return; }
     if ( t.closest?.("[data-wx-lens]") ) { Wx.setParams({ lens: { on: !Wx.params0().lens.on } }); return; }
-    if ( t.closest?.("[data-wx-sound]") ) { Snd.setPrefs({ on: !soundOn() }); return; }
+    if ( t.closest?.("[data-wx-sound]") ) { Snd.setPrefs((p) => ({ on: !p.on })); return; }   // (at its turn: a quick second click switches back - bughunt6 W2)
     if ( t.closest?.("[data-wx-sounds]") ) Snd.soundApi.open();
   };
   // a strength slider writes ONE key when it is let go (a range-picker reports "change" on release, never while dragging)

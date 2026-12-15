@@ -38,7 +38,9 @@ let writing = Promise.resolve();
 export function setPrefs(patch = {}) {
   if ( !game.user?.isGM ) { ui.notifications?.warn(game.i18n.localize("MOINENMAPS.Weather.snd.gmOnly")); return Promise.resolve(prefs()); }
   const run = async () => {
-    const cur = prefs(), next = SND.cleanPrefs({ ...cur, ...patch });
+    // (a function patch is asked at its turn with the settings as stored then: a toggle clicked twice before the first write is back
+    // goes off and on again - built from the value at the click, both clicks wrote "off"; bughunt6 W2)
+    const cur = prefs(), next = SND.cleanPrefs({ ...cur, ...(typeof patch === "function" ? patch(cur) : patch) });
     if ( JSON.stringify(next) !== JSON.stringify(cur) ) await game.settings.set(MODULE_ID, SND.PREFS_KEY, next);
     return prefs();
   };
@@ -140,7 +142,7 @@ export const soundApi = {
   /** Change them (GM): a patch; returns the settings in force. */
   set: setPrefs,
   /** Switch every weather sound on / off (GM). */
-  toggle: (on) => setPrefs({ on: on ?? !prefs().on }),
+  toggle: (on) => setPrefs(on === undefined || on === null ? (p) => ({ on: !p.on }) : { on: !!on }),
   /** Open the weather sounds window (players read the table's settings). */
   open: () => UI.open(),
   status,
