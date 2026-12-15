@@ -14,7 +14,7 @@
    MIGRATION once per world, by the first GM seat after the update (marker sfxTableMigrated): a value the world does not hold yet is taken
    from that GM's own old client value (localStorage "moinen-maps.<key>"); the old world switch "for everyone" off wins (lettering off);
    a GM's own word set (not "game language") becomes the table's. Players' old values are not taken (each is told once if his differed). */
-import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, SIZE_DEFAULT, stepOf, stepWith, drawWith, shownPair, codeOf } from "./sfx-size.mjs";
+import { SIZE_GROUPS, SIZE_SETTING, ON_SETTING, SIZE_DEFAULT, stepOf, stepWith, drawWith, shownPair, codeOf, pairWrites } from "./sfx-size.mjs";
 
 /** The engine's world layers (LETR contract v3), bottom to top. */
 export const LAYER_IDS = ["ground", "tokens", "weather", "overlay", "top"];
@@ -48,6 +48,24 @@ export const rebaseForm = (edited, base, table) => {
   for ( const k of changedKeys(edited, base) ) v[k] = edited[k];
   return v;
 };
+
+/** BUGHUNT6 S1: what the window's Save writes: the keys the GM edited (`mine`, against the table the form was filled from), each only
+    where it differs from the STORED value (`get` = the raw stored value of a key). A group's switch and size go through sfx-size
+    pairWrites, as the tabs' controls do: a stored size 0 (the older "none") shows switched off at today's size, so ticking "on" must
+    write the size too - comparing the switch alone wrote nothing and the group stayed off. -> { key: value } */
+export function saveWrites(next, mine, get) {
+  const out = {}, done = new Set();
+  for ( const g of SIZE_GROUPS ) {
+    const on = ON_SETTING[g], sz = SIZE_SETTING[g];
+    if ( !mine.includes(on) && !mine.includes(sz) ) continue;
+    done.add(on); done.add(sz);
+    const w = pairWrites({ on: clean(on, get(on)), size: get(sz) }, { ...(mine.includes(on) ? { on: next[on] } : {}), ...(mine.includes(sz) ? { size: next[sz] } : {}) }, g);
+    if ( w.size !== undefined ) out[sz] = w.size;
+    if ( w.on !== undefined ) out[on] = w.on;
+  }
+  for ( const k of mine ) if ( !done.has(k) && next[k] !== clean(k, get(k)) ) out[k] = next[k];
+  return out;
+}
 
 /** every table key of the map lettering with its default and its legal values (the window's rows, in order) */
 export const TABLE = {

@@ -6,7 +6,7 @@ import * as States from "./states.mjs";
 import * as FireMod from "../fire/fire.mjs";
 import { isActiveGM } from "../util/writer.mjs";
 import { addDeletion, touched } from "../flag-diff.mjs";
-import { ED, K, M, M0, MAP, RS, S, Z, pairAt, pinKeys, putOutStrokes, putState, redo, refresh, remark, save, scheduleSave, setZone, state, sx, sy, takeSave, tell, undo, ver, writeZones, zonePoint } from "./zones.mjs";
+import { ED, K, M, M0, MAP, RS, S, Z, loadId, pairAt, pinKeys, putOutStrokes, putState, redo, refresh, remark, save, scheduleSave, setZone, state, sx, sy, takeSave, tell, undo, ver, writeZones, zonePoint } from "./zones.mjs";
 import { announce, borderBetween, cache, keyOfId, placeOf, placeOfDoc, zoneAtNow, zoneInfo } from "./zones-places.mjs";
 
 /*
@@ -59,6 +59,8 @@ function play(fn) {
   return true;
 }
 function playDone() { refresh(); scheduleSave(); tell("edited"); announce("play"); }
+/** (zones.mjs teardown) play writes of a batch still waiting to be told and saved: taken now (bughunt6 Z1) -> whether there were any */
+function takePlayPending() { if ( !playDirty ) return false; playDirty = false; return true; }
 
 /** A border named by its key ("z1|z2"), a border object, or two places: { a, b, pk, key } (ids) - null when they are not neighbours. */
 function pairOf(b) {
@@ -278,7 +280,10 @@ async function writeTokens(rows, options = {}, { skipMissing = false } = {}) {
   if ( !docs.every(mayMove) ) return fail("notOwner");
   const before = docs.map(tokenRow);
   if ( rows.length ) {
-    try { await canvas.scene.updateEmbeddedDocuments("Token", rows.map(tokenUpdate), await drawOptions(options)); }
+    // (bughunt6 Z1: the scene of the rows, not whatever the canvas shows once drawOptions has waited for a frame)
+    const scene = canvas.scene, opts = await drawOptions(options);
+    if ( canvas.scene !== scene ) return fail("sceneChanged");
+    try { await scene.updateEmbeddedDocuments("Token", rows.map(tokenUpdate), opts); }
     catch ( err ) { console.warn(`${MODULE_ID} | zones: token write`, err); return fail("error"); }
   }
   return { ok: true, changed: rows.length > 0, inverse: { op: "tokens", rows: before, skipMissing: true }, result: docs.map((d) => placeOfDoc(d)), ...(missing.length ? { missing } : {}) };
@@ -293,10 +298,17 @@ async function applyOne(op) {
   if ( !op || typeof op !== "object" ) return fail("badOp");
   if ( op.op === "batch" ) {
     if ( !Array.isArray(op.ops) ) return fail("badOp");
-    const inv = [], results = [];
+    const inv = [], results = [], gen = loadId();
     let changed = false;
     for ( let i = 0; i < op.ops.length; i++ ) {
       const r = await applyOne(op.ops[i]);
+      // (bughunt6 Z1: a token write awaits; the GM may have gone to another scene meanwhile. The rest of the batch would land in THAT
+      // scene's zones (the same keys z1, z2... exist there), and an undo of what was done would too: stop, and hand back the inverse
+      // of what was written - the earlier play writes were saved to their own scene when it was torn down)
+      if ( loadId() !== gen ) {
+        if ( r.ok ) inv.push(r.inverse);
+        return fail("sceneChanged", { at: i, partial: inv.length > 0, inverse: { op: "batch", ops: inv.reverse() } });
+      }
       if ( !r.ok ) {
         // all or nothing: what was done is taken back, last first
         for ( const u of inv.reverse() ) await applyOne(u);
@@ -404,4 +416,4 @@ export function graph() {
 }
 
 // (for zones.mjs and its other parts)
-export { r1, copy, fail, dropGraph, play, pairOf, tokenRow, tokenUpdate, drawOptions, mayMove, tokenDoc, writeTokens };
+export { r1, copy, fail, dropGraph, takePlayPending, play, pairOf, tokenRow, tokenUpdate, drawOptions, mayMove, tokenDoc, writeTokens };

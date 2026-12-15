@@ -48,9 +48,10 @@ function statusText() {
 
 function bar(host, ctx) {
   const mode = TOOLS[ctx?.tool] ?? null;
-  const S = Zones.state();
   const btn = (act, icon, title, disabled = false, label = "", d = null) => `<button type="button" class="mm-ws-btn" data-act="${act}" aria-label="${esc(Z(title, d))}" data-tooltip="${esc(Z(title, d))}"${disabled ? " disabled" : ""}><i class="${icon}" inert></i>${label ? ` ${esc(label)}` : ""}</button>`;
   const render = () => {
+    // (the scene's set as it is NOW: every change - a slider, another client's save, another scene - replaces it; bughunt6 Z2)
+    const S = Zones.state();
     const size = mode === "erase"
       ? optRange({ name: "eraser", label: Z("f.eraser"), value: setting("zonesEraser") ?? 0.5, min: 0.1, max: 4, step: 0.1, hint: Z("h.eraser") })
       : mode === "draw" ? optRange({ name: "snap", label: Z("f.snap"), value: S?.snap ?? 0.25, min: 0, max: 1, step: 0.05, hint: Z("h.snap") }) : "";

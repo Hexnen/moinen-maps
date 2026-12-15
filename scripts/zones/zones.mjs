@@ -31,7 +31,7 @@ import { del, addDeletion, touched } from "../flag-diff.mjs";
 import { getSetting } from "../setting-cache.mjs";
 import { altBadge, altBadges, altCost, altOf, floorOf, hasLifeSupport, onTokenHUD, rawAlt, setAltitude, setFloor, zoneOfToken } from "./zones-altitude.mjs";
 import { announce, borderBetween, bordersOf, cache, dropPlaces, dropToken, keyOfId, nameOf, placeOf, prime, setLevel, syncToken, titleOf, tokensInZone, zoneAtNow, zoneInfo, zonesWithin } from "./zones-places.mjs";
-import { activeGmName, addEdge, addZoneState, apply, buildBorder, canWrite, copy, drawsFrames, dropGraph, edgeList, edgesOf, graph, pairOf, play, r1, refusalText, removeEdge, removeZoneState, restoreBorders, setBorderState, updateZoneState, zoneState, zoneStates } from "./zones-play.mjs";
+import { activeGmName, addEdge, addZoneState, apply, buildBorder, canWrite, copy, drawsFrames, dropGraph, edgeList, edgesOf, graph, pairOf, play, r1, refusalText, removeEdge, removeZoneState, restoreBorders, setBorderState, takePlayPending, updateZoneState, zoneState, zoneStates } from "./zones-play.mjs";
 import { FREE, TACT, beforeStep, forcedChain, freeSpot, move, moveCost, moveToZone, onFreePlaced, onPreUpdateToken, plan, planAlong, reach, tactical, trackAlt } from "./zones-move.mjs";
 import { onTheatre } from "../util/theatre.mjs";
 
@@ -58,6 +58,9 @@ import { onTheatre } from "../util/theatre.mjs";
 let wreckedBefore = null;   // the zones wrecked at the last relink (null: just loaded - nothing quakes)
 let S = null, Z = null, M = null, M0 = null, LS = null, MAP = new Map(), linkTimer = 0, display = null, saveTimer = 0, inSection = false, hover = -1, hoverRaf = 0, hoverAt = null;
 let saveSceneId = null, lastSaved = "";
+// (bughunt6 Z1) counts every load of the zones (a canvasReady): an async play write sees by it that the scene changed under it
+let loadGen = 0, loadedSceneId = null;
+export const loadId = () => loadGen;
 // K: the zones' stable keys now (keys.mjs resolve); ver: counts every change of the zones or their marks (what caches hang on);
 // TP: token id -> { stamp, place }; LAST: token id -> the place last told (QC, SNAP: zones-places.mjs; GR: zones-play.mjs)
 // RS: the registry's states laid onto the zones (zone id -> [state]); ED: the temporary edges that join zones now ({ live, links })
@@ -444,6 +447,7 @@ function spotText(spot) {
 function onCanvasReady() {
   teardown();
   if ( !canvas.scene || onTheatre() ) return;
+  loadGen++; loadedSceneId = canvas.scene.id;
   S = Model.load(canvas.scene);
   lastSaved = JSON.stringify(Model.encode(S));
   display = new ZoneDisplay();
@@ -463,6 +467,10 @@ function onCanvasReady() {
 }
 
 function teardown() {
+  loadGen++;
+  // (bughunt6 Z1: play writes of a batch that was still running are told and saved only when it ends - by then S is another scene's:
+  // they are saved to their own scene now)
+  if ( takePlayPending() && S ) { clearTimeout(saveTimer); saveTimer = 0; saveSceneId = loadedSceneId; save(); }
   flushSave();
   clearTimeout(saveTimer); saveTimer = 0;
   saves.reset();

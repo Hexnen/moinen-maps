@@ -206,8 +206,10 @@ class TableWindow extends ApplicationV2 {
     /* BUGFIX5: only the rows the GM edited (against the table the form was filled from), never every row of the form */
     const mine = PF.changedKeys(next, this.base ?? this.current());
     this.dirty = false; this.v = null; this.lv = null;
-    // (the stored value, not the shown one: a word set no GM named yet is written even when the form shows the shared set)
-    for ( const k of mine ) if ( next[k] !== get(k) ) await game.settings.set(MODULE_ID, k, next[k]);
+    // (the stored value, not the shown one: a word set no GM named yet is written even when the form shows the shared set; BUGHUNT6 S1:
+    // a group's switch and size as the tabs write them - sfx-prefs saveWrites / sfx-size pairWrites: a stored size 0 switched on gets its size)
+    const raw = (k) => { try { return game.settings.get(MODULE_ID, k); } catch { return PF.TABLE[k]?.def; } };
+    for ( const [k, val] of Object.entries(PF.saveWrites(next, mine, raw)) ) await game.settings.set(MODULE_ID, k, val);
     if ( E && Object.keys(lw).length && (await E.L.setTable(lw)) === false ) ui.notifications?.warn(tL(LR.REFUSED));
     ui.notifications?.info(T("table.saved"));
     this.render();

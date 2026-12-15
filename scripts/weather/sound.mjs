@@ -28,12 +28,23 @@ const stats = { ticks: 0, thunders: 0, dropped: 0, missing: [], last: null };
 
 /** The table's settings (cleaned). */
 export function prefs() { try { return SND.cleanPrefs(game.settings.get(MODULE_ID, SND.PREFS_KEY)); } catch { return SND.cleanPrefs(null); } }
-/** Change the table's settings (GM): a patch of { on, all, rain, wind, thunder }; a player's write is refused. */
-export async function setPrefs(patch = {}) {
-  if ( !game.user?.isGM ) { ui.notifications?.warn(game.i18n.localize("MOINENMAPS.Weather.snd.gmOnly")); return prefs(); }
-  const next = SND.cleanPrefs({ ...prefs(), ...patch });
-  if ( JSON.stringify(next) !== JSON.stringify(prefs()) ) await game.settings.set(MODULE_ID, SND.PREFS_KEY, next);
-  return prefs();
+/**
+ * Change the table's settings (GM): a patch of { on, all, rain, wind, thunder }; a player's write is refused. The writes of this page run
+ * one after another and each merges its patch onto the setting AS STORED at its turn: two patches asked before the first write is back
+ * (a slider let go right after the switch, a macro's set() calls without await) both land; built on the value read at the call, the
+ * second wrote the first's key back to its old value (bughunt6 W1).
+ */
+let writing = Promise.resolve();
+export function setPrefs(patch = {}) {
+  if ( !game.user?.isGM ) { ui.notifications?.warn(game.i18n.localize("MOINENMAPS.Weather.snd.gmOnly")); return Promise.resolve(prefs()); }
+  const run = async () => {
+    const cur = prefs(), next = SND.cleanPrefs({ ...cur, ...patch });
+    if ( JSON.stringify(next) !== JSON.stringify(cur) ) await game.settings.set(MODULE_ID, SND.PREFS_KEY, next);
+    return prefs();
+  };
+  const p = writing.then(run, run);
+  writing = p.catch(() => {});
+  return p;
 }
 
 /** The pad layers' local files (src + the pad's gain), resolved once per service: { "pad/layer": { src, gain } | null }. */
