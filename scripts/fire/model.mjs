@@ -1424,7 +1424,7 @@ export function particleAt(field, seed, k, now, speed = 1, wind = [0, 0], g = 32
   const em = field.emit, puff = field.style !== "fire" && em.smoke.length && (k % 4 === 3 || !em.fire.length);   // (the fire style's smoke is all in the shader)
   const list = puff ? em.smoke : em.fire; if ( !list.length ) return null;
   const life = puff ? 1500 + hash4(seed, k, 1) * 1100 : 600 + hash4(seed, k, 1) * 800, period = life + hash4(seed, k, 2) * 900;
-  const tt = now * speed + hash4(seed, k, 3) * period, cyc = Math.floor(tt / period), age = tt - cyc * period;
+  const tt = now * speed + hash4(seed, k, 3) * period, cyc = Math.floor(tt / period), age = Math.max(0, tt - cyc * period);   // (on a period's edge tt / period rounds up: a hair below 0 gave colour [-1] and PIXI threw)
   if ( age >= life ) return null;
   const f = age / life, src = list[Math.floor(hash4(seed, k, cyc, 4) * list.length)], j = hash4(seed, k, cyc, 5), sec = age / 1000;
   if ( (src[2] !== null && src[2] !== undefined && now < src[2] + (field.tGrow ?? 0) * 0.3) || (src[3] !== null && src[3] !== undefined && now > src[3] + (field.tOut ?? 0) * (puff ? 0.8 : 0.4)) ) return null;

@@ -409,5 +409,12 @@ ok(M.shaderTime(1000) === M.shaderTime(1050), "shader time stepped (12 fps)");
   ok(p1 < p2 && p2 < p3 && p3 - p1 < 3, `a gust reaches the lights in turn (${[p1, p2, p3].map((v) => v.toFixed(2)).join(" < ")} s)`);
 }
 
+// a particle on the very edge of its period: the age came out a hair below 0, the colour was [-1] and PIXI threw in the ticker (seen live 2026-12-15)
+{
+  const field = { style: "fire", emit: { fire: [[10, 10, null, null]], smoke: [] } };
+  const p = M.particleAt(field, 1000, 0, 1797370000640.0042, 1, [0, 0], 32);
+  ok(p === null || Number.isFinite(p.color), `a particle on its period's edge has a colour (${p?.color})`);
+}
+
 console.log(`${fails ? "FAIL" : "ok"} fire model: ${n - fails}/${n} checks`);
 process.exit(fails ? 1 : 0);
