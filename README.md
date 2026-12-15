@@ -9,7 +9,7 @@ paints it all by hand from one toolbar; every player sees the same animated resu
 mostly small scene flags.
 
 ![The Water workspace: brushes and options in the bar at the top, water settings in the dock](docs/images/workspace.webp)
-<sub>Every section opens a workspace: its tools and their options in a bar across the top, its panels in a dock beside the sidebar. Here a painted pond and river, with the marker opacity turned down.</sub>
+<sub>Every section opens a workspace: its tools and their options in a bar across the top, its panels in a dock beside the sidebar. Here a pond and a river painted along the edge of a village map, with the marker opacity turned down.</sub>
 
 ## Contents
 
@@ -47,7 +47,7 @@ hides pins by type. **Districts** are painted freehand: inked outlines, hatch or
 hover card, lights in their windows at night, and a list players can read once you reveal a district.
 
 ![Pins and painted districts on a village map, with a district's hover card](docs/images/pins-districts.webp)
-<sub>Fantasy pins and two painted districts (hatching, dots). Hovering a district shows its card; the italic attribute is the GM's only. The village is a sample map made for these screenshots.</sub>
+<sub>Fantasy pins and two painted districts (hatching, dots). Hovering a district shows its card; the italic attribute is the GM's only.</sub>
 
 ## Water
 
@@ -67,7 +67,7 @@ frost) that changes its shape, colours and entry animation. Overlapping strokes 
 crater tears the crater.
 
 ![Damage strokes with different causes, and fire and smoke, on the village map](docs/images/destruction.webp)
-<sub>A blast through a roof, a collapse caused by time and rot, an acid blast, lightning cracks by the pond, claw tears and a fire with smoke.</sub>
+<sub>A blast through a roof and a crater in the road, a hut collapsing from time and rot, an acid blast, lightning cracks by the well, claw tears, a chapel caved in by an impact and a fire with smoke.</sub>
 
 - **Fire and smoke** brushes: three fire levels, smoke levels, colours (natural, blue gas, arcane...), wind; fire lights
   the scene through Foundry's own light sources and goes out with embers.
@@ -82,7 +82,7 @@ tornadoes that travel along a path, ground that gets wet or snowed on, and drops
 Changes blend over a transition time; everyone sees the same frame.
 
 ![Rain with cloud shadows over the village map](docs/images/weather.webp)
-<sub>Rain at level 3 with cloud shadows: streaks, wet ground and drops on the lens (Pixel art look).</sub>
+<sub>Rain at level 3 with cloud shadows: streaks, wet ground and drops on the lens.</sub>
 
 Each player can cap the weather detail and the lens effects for their own computer.
 
@@ -92,8 +92,8 @@ Paint a road freehand or point by point; ends snap to other roads and crossings 
 dirt road or footpath, from 0.05 to 3 squares wide. On a map that already has roads, trace them with a **Guide line**:
 it is never painted, only driven on.
 
-![Painted roads with cars and the Roads workspace](docs/images/roads.webp)
-<sub>Asphalt roads and a cobbled lane with junctions and crossings, painted in a few strokes; the cars keep their lanes, take turns at junctions and switch their lights on at night.</sub>
+![Painted roads with cars on a city alleys map, and the Roads workspace](docs/images/roads.webp)
+<sub>A wide asphalt road and two cobbled lanes with junctions, painted in a few strokes on a city alleys map; the cars keep their lanes, take turns at junctions and switch their lights on at night.</sub>
 
 ## Zones
 
@@ -102,7 +102,7 @@ With a token selected, every zone shows its distance and what reaching it costs,
 Look presets (Classic, Subtle, Sketch, Bold) and movement presets; zones show always, only in combat, or never.
 
 ![Zones on the village map with distances from the selected token](docs/images/zones.webp)
-<sub>Twelve zones from five loose pencil lines; each zone shows its number and its distance from the selected token.</sub>
+<sub>Nine zones from a few loose pencil lines; each zone shows its number and its distance from the selected token.</sub>
 
 ## Tokens and the director
 
@@ -114,7 +114,7 @@ Look presets (Classic, Subtle, Sketch, Bold) and movement presets; zones show al
   chooses full, soft or off.
 
 ![The Tokens dock and the Director panel](docs/images/tokens-director.webp)
-<sub>Left: entering, leaving, idle and death styles of the scene. Right: the director's preset, look and sources.</sub>
+<sub>Left: the Tokens workspace with the entering and reveal styles of the scene. Right: the director's preset, look and sources.</sub>
 
 ## Installation
 
