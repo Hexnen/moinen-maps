@@ -32,18 +32,23 @@ export const isCustom = (def) => !!def && !BUILTIN.some((b) => b.id === def.id);
 export const nameOf = (def) => (def?.name && game.i18n.has(def.name) ? game.i18n.localize(def.name) : String(def?.name || def?.id || ""));
 export const hintOf = (def) => (def?.hint && game.i18n.has(def.hint) ? game.i18n.localize(def.hint) : "");
 
-/** Store a custom preset (replaced by id). */
-export async function saveCustom(def) {
-  const s = store(), custom = s.custom.filter((d) => d.id !== def.id);
-  custom.push(def);
-  return setStore({ ...s, custom });
+/**
+ * A change of the stored presets (`fn`: the store as it is -> the next one), one at a time: a world setting changes here only when the
+ * server answers, so a change built before the one ahead of it is stored would write that one away.
+ */
+let writes = Promise.resolve();
+export function updateStore(fn) {
+  const run = writes.then(() => setStore(fn(store())));
+  writes = run.catch(() => {});
+  return run;
 }
+/** Store a custom preset (replaced by id). */
+export const saveCustom = (def) => updateStore((s) => ({ ...s, custom: [...s.custom.filter((d) => d.id !== def.id), def] }));
 export async function deleteCustom(id) {
-  const s = store();
-  await setStore({ ...s, custom: s.custom.filter((d) => d.id !== id), order: s.order.filter((x) => x !== id) });
+  await updateStore((s) => ({ ...s, custom: s.custom.filter((d) => d.id !== id), order: s.order.filter((x) => x !== id) }));
   if ( bar().pad === id ) await setBar({ pad: pads()[0]?.id ?? "bomb" });
 }
-export const setOrder = (ids) => setStore({ ...store(), order: ids });
+export const setOrder = (ids) => updateStore((s) => ({ ...s, order: ids }));
 
 /* ---------------------------------------------------------------- the shooter (a firearm's source token, this client's choice) */
 

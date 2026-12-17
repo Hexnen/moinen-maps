@@ -242,11 +242,23 @@ function mountPanel(host) {
   render();
   const refreshFirings = () => { const w = host.querySelector(".mm-pr-firewrap"); if ( w && !w.contains(document.activeElement) ) { w.innerHTML = firingsHtml(); redoState(); } };
 
-  // the editor writes a draft at once (the panel shows it) and stores it a moment after the last change
+  // the editor writes a draft at once (the panel shows it) and stores it a moment after the last change. The draft stays until the world
+  // has it: a change made while the save is on its way builds on the draft, not on the stored preset (which is still the old one)
+  let gone = false;
+  const save = () => {
+    clearTimeout(saveTimer); saveTimer = 0;
+    const d = draft; if ( !d ) return;
+    S.saveCustom(d).catch((err) => console.error(`${MODULE_ID} | preset save`, err)).then(() => {
+      if ( draft !== d ) return;
+      draft = null;
+      if ( !gone && (!host.contains(document.activeElement) || document.activeElement === document.body) ) render();
+    });
+  };
   const commit = (next) => {
+    if ( saveTimer && draft && draft.id !== next.id ) save();     // (another preset's change still waiting: stored now, not dropped)
     draft = next;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { const d = draft; draft = null; if ( d ) S.saveCustom(d); }, 350);
+    saveTimer = setTimeout(save, 350);
   };
   const current = () => { const d = S.armed(); return draft?.id === d?.id ? draft : d; };
 
@@ -264,9 +276,11 @@ function mountPanel(host) {
       case "duplicate": {
         if ( !def ) break;
         const ids = S.pads().map((d) => d.id), copy = U.duplicate(current(), fmt("DPreset.copyName", { name: S.nameOf(def) }).slice(0, 40), ids);
-        const s = S.store(), order = S.pads().map((d) => d.id), at = order.indexOf(def.id);
-        order.splice(at + 1, 0, copy.id);
-        await S.setStore({ ...s, custom: [...s.custom, copy], order });
+        await S.updateStore((s) => {
+          const order = S.pads().map((d) => d.id), at = order.indexOf(def.id);
+          order.splice(at + 1, 0, copy.id);
+          return { ...s, custom: [...s.custom, copy], order };
+        });
         editing = copy.id; folds.add("armed");
         await S.setBar({ pad: copy.id });
         break;
@@ -368,7 +382,8 @@ function mountPanel(host) {
   return () => {
     sc.dispose();
     Aim.outline(null);
-    if ( draft ) { clearTimeout(saveTimer); const d = draft; draft = null; S.saveCustom(d); }
+    gone = true;
+    if ( saveTimer ) save();
   };
 }
 
