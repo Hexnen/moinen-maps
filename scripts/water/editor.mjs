@@ -242,6 +242,7 @@ function onWaterEvent(kind) {
 }
 
 export function teardown() {
+  const cut = stroke;                        // a stroke under the button at a scene change: kept, saved to its own scene below
   if ( listeners ) {
     const v = canvas.app?.view;
     v?.removeEventListener("pointerdown", listeners.down, true); v?.removeEventListener("pointermove", listeners.move);
@@ -251,6 +252,7 @@ export function teardown() {
     listeners = null;
     Hooks.off("moinenMapsWater", onWaterEvent);
   }
+  if ( cut?.changed ) { stroke = null; Water.edited(); }   // (runs before water.mjs teardown, whose flushSave writes it)
   destroyOverlay();
   if ( cursor && !cursor.destroyed ) cursor.destroy({ children: true });
   cursor = null; stroke = null; starting = null; lastPoint = null; undo.length = 0; redo.length = 0;

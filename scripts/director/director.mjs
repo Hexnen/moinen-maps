@@ -10,7 +10,7 @@ import * as Ov from "./overlay.mjs";
 import { PAGE } from "../own-write.mjs";
 import { syncLib } from "../sync-local.mjs";
 import { T } from "../util/i18n.mjs";
-import { onWorldSetting } from "../setting-cache.mjs";
+import { onWorldSetting, updateSetting } from "../setting-cache.mjs";
 import { listen, sendTo } from "../net/socket.mjs";
 
 /**
@@ -53,8 +53,8 @@ export const isOn = () => setting("directorOn") === true;
 /** GM: switch the director on / off for the world (on also drops an old "enabled: false" override so on means on). */
 export async function setOn(on) {
   if ( !game.user.isGM ) return;
-  if ( on ) { const b = Dir.sanitize(setting("director")); if ( b.over.enabled === false ) { delete b.over.enabled; await game.settings.set(MODULE_ID, "director", b); } }
-  await game.settings.set(MODULE_ID, "directorOn", !!on);
+  if ( on ) await updateSetting("director", (raw) => { const b = Dir.sanitize(raw); if ( b.over.enabled !== false ) return undefined; const over = { ...b.over }; delete over.enabled; return { ...b, over }; });
+  await updateSetting("directorOn", () => !!on);
 }
 
 /* ---------------------------------------------------------------- settings */
@@ -824,8 +824,8 @@ function skipHere(id, why = "skip") {
   watched.clear();
   if ( why === "skip" ) Hooks.callAll(HOOK, "skip", { id });
 }
-export async function setPaused(paused) { if ( game.user.isGM ) await game.settings.set(MODULE_ID, "directorGm", { ...gmState(), paused: !!paused }); }
-export async function setGmIntensity(k) { if ( game.user.isGM ) await game.settings.set(MODULE_ID, "directorGm", { ...gmState(), k: Dir.clamp(Number(k), 0, 1) }); }
+export async function setPaused(paused) { if ( game.user.isGM ) await updateSetting("directorGm", (s) => ({ paused: false, k: 1, ...(s ?? {}), paused: !!paused })); }
+export async function setGmIntensity(k) { if ( game.user.isGM ) await updateSetting("directorGm", (s) => ({ paused: false, k: 1, ...(s ?? {}), k: Dir.clamp(Number(k), 0, 1) })); }
 
 /**
  * Cut to (GM): a forced take-over of a token ({ token: id }), a spot ({ x, y }) or "last" (the last event the director got). It plays

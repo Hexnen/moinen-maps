@@ -5,6 +5,7 @@ import { extendSection } from "../workspace/registry.mjs";
 import { esc, T, optRange, optSelect, optCheck, optHint, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
 import { settings, testArrival } from "./source-scene.mjs";
 import { killed } from "./director.mjs";
+import { inTurn, updateSetting } from "../setting-cache.mjs";
 
 /**
  * The Director section's "Scene transitions" panel (GM): the world's arrival settings (dip, title card, establishing shot, which name
@@ -51,15 +52,17 @@ export function renderArrivalPanel(host) {
     const c = ev.target.closest?.("[name]"); if ( !c ) return;
     if ( c.name.startsWith("s_") ) {
       const sc = canvas?.scene; if ( !sc ) return;
-      const f = SC.cleanSceneFlag(sc.getFlag(MODULE_ID, FLAG)), key = c.name.slice(2), next = SC.cleanSceneFlag({ ...f, [key]: read(c) });
-      if ( JSON.stringify(next) === JSON.stringify(f) ) return;
-      await sc.update(put({}, `flags.${MODULE_ID}.${FLAG}`, sc.flags?.[MODULE_ID]?.[FLAG], next));
+      const key = c.name.slice(2), v = read(c);
+      // (a title typed, then the box clicked: the second change is built once the first is on the scene)
+      await inTurn(`${FLAG}.${sc.id}`, async () => {
+        const f = SC.cleanSceneFlag(sc.getFlag(MODULE_ID, FLAG)), next = SC.cleanSceneFlag({ ...f, [key]: v });
+        if ( JSON.stringify(next) !== JSON.stringify(f) ) await sc.update(put({}, `flags.${MODULE_ID}.${FLAG}`, sc.flags?.[MODULE_ID]?.[FLAG], next));
+      });
       return;
     }
     if ( !(c.name in SC.DEFAULTS) ) return;
-    const s = settings(), next = SC.cleanSettings({ ...s, [c.name]: read(c) });
-    if ( next[c.name] === s[c.name] ) { refresh(); return; }
-    await game.settings.set(MODULE_ID, SKEY, next);
+    const name = c.name, v = read(c);
+    if ( !(await updateSetting(SKEY, (raw) => SC.cleanSettings({ ...SC.cleanSettings(raw), [name]: v }))) ) refresh();
   };
   const onClick = (ev) => {
     const a = ev.target.closest?.("[data-act]")?.dataset.act; if ( !a ) return;

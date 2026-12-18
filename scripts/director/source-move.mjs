@@ -9,6 +9,7 @@ import { restyle } from "./screen.mjs";
 import { extendSection } from "../workspace/registry.mjs";
 import { esc, optRange, optSelect, optCheck, optHint, isEcho, writeControl, onWorldSetting } from "../workspace/ui.mjs";
 import { T, F } from "../util/i18n.mjs";
+import { updateSetting } from "../setting-cache.mjs";
 
 /**
  * DIRECTOR SOURCE: TOKEN MOVEMENT AND COMBAT TURNS.
@@ -362,9 +363,8 @@ function renderPanel(hostEl) {
     if ( isEcho() || !game.user.isGM ) return;
     const c = ev.target.closest?.("[name]"); if ( !c || !(c.name in M.SET_DEFAULTS) ) return;
     const v = c.matches("input[type=checkbox]") ? c.checked : c.name === "moveSq" ? Number(c.value) : c.value;
-    const next = M.sanitizeSet({ ...moveSettings(), [c.name]: v });
-    if ( JSON.stringify(next) === JSON.stringify(moveSettings()) ) { refresh(); return; }
-    game.settings.set(MODULE_ID, KEY, next);
+    const name = c.name;   // (read at its turn: two quick changes must not write each other away)
+    updateSetting(KEY, (raw) => M.sanitizeSet({ ...M.sanitizeSet(raw), [name]: v })).then((wrote) => { if ( !wrote ) refresh(); });
   };
   hostEl.addEventListener("change", onChange);
   // (create / update / delete: the first write in a world creates the Setting document, a reset deletes it)

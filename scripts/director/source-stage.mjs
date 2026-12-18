@@ -11,6 +11,7 @@ import { esc, optRange, optSelect, optCheck, optHint, isEcho, writeControl, onWo
 import { FOLLOW, followOf } from "../zones/board-core.mjs";
 import { chipSpot } from "../zones/room.mjs";
 import { T } from "../util/i18n.mjs";
+import { updateSetting } from "../setting-cache.mjs";
 
 /**
  * COMBAT STAGE (every client; the leader's events and shots are the director's as before: turn, the active combatant's move, its attack,
@@ -300,7 +301,7 @@ function keepOwnInFrame(shot) {
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const idOf = (w) => (typeof w === "string" ? w.split(".").pop() : w?.document?.id ?? w?.id ?? null);
-let frameSeq = 0, lingerT = 0, glides = 0;
+let frameSeq = 0, lingerT = 0, glides = 0, sceneSeq = 0;
 const frames = [];                       // the last frame decisions here (checks): [ms, why, answer]
 /** The scene box of a zone's label point (a zone is framed by where its badge stands), or null. */
 function zoneBox(key) {
@@ -395,8 +396,9 @@ export async function frame(spec = {}) {
     st.combat ??= c?.id ?? "frame";
     if ( c && st.turn === null ) st.turn = turnKey(c);
     SC.frameStart(st, v, hand);
-    const seq0 = beginSeq;
+    const seq0 = beginSeq, scene0 = sceneSeq;
     const arrived = await glideTo(to, plan.ms);
+    if ( scene0 !== sceneSeq ) return no("replaced");                            // (the scene changed: its cut-off move is not the user's)
     if ( seq0 !== beginSeq ) return no("replaced");                              // (a shot took the screen meanwhile: its own end settles the view)
     if ( mine === frameSeq || arrived ) SC.frameEnd(st, to, arrived, hand, performance.now());
     clearTimeout(lingerT); lingerT = 0;
@@ -672,6 +674,7 @@ function onUpdateCombat(combat, changed) {
 }
 function onDeleteCombat(combat) { if ( st.combat === combat?.id ) endStage(); }
 function onTearDown() {
+  sceneSeq++;
   clearTimeout(resync); resync = 0;
   if ( act ) leave(act, "scene");
   dropRest();
@@ -780,9 +783,8 @@ function renderPanel(hostEl) {
     if ( isEcho() || !game.user.isGM ) return;
     const c = ev.target.closest?.("[name]"); if ( !c || !(c.name in SC.STAGE_DEFAULTS) ) return;
     const v = c.matches("input[type=checkbox]") ? c.checked : c.name === "back" ? Number(c.value) : c.value;
-    const next = SC.sanitizeStage({ ...stageSettings(), [c.name]: v });
-    if ( JSON.stringify(next) === JSON.stringify(stageSettings()) ) { refresh(); return; }
-    game.settings.set(MODULE_ID, KEY, next);
+    const name = c.name;   // (read at its turn: two quick changes must not write each other away)
+    updateSetting(KEY, (raw) => SC.sanitizeStage({ ...SC.sanitizeStage(raw), [name]: v })).then((wrote) => { if ( !wrote ) refresh(); });
   };
   hostEl.addEventListener("change", onChange);
   // (create / update / delete: the first write in a world creates the Setting document, a reset deletes it)

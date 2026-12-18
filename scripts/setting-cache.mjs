@@ -67,3 +67,23 @@ export function onWorldSetting(keys, fn, { module = MODULE, hooks = ["createSett
   const ids = hooks.map((h) => [h, Hooks.on(h, on)]);
   return () => { for ( const [h, id] of ids ) Hooks.off(h, id); };
 }
+
+/**
+ * READ-MODIFY-WRITE, one at a time per `key`: a world setting or a scene flag changes here only when the server answers, so a change
+ * built while the one ahead is still on its way would write that one away (two quick clicks in a panel). -> run()'s promise
+ */
+const turns = new Map();
+export function inTurn(key, run) {
+  const p = (turns.get(key) ?? Promise.resolve()).then(run);
+  turns.set(key, p.catch(() => {}));
+  return p;
+}
+/** A world object setting edited: `fn(the value stored when its turn comes)` -> the next one (undefined or equal: no write). -> Promise<wrote> */
+export function updateSetting(key, fn) {
+  return inTurn(key, async () => {
+    const cur = globalThis.game.settings.get(MODULE, key), next = fn(cur);
+    if ( next === undefined || JSON.stringify(next) === JSON.stringify(cur) ) return false;
+    await globalThis.game.settings.set(MODULE, key, next);
+    return true;
+  });
+}

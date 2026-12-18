@@ -5,6 +5,7 @@ import { registerSection } from "../workspace/registry.mjs";
 import { esc, T, optRange, optSelect, optCheck, optHint, optFold, keepFolds, isEcho, writeControl, onWorldSetting, bindSettings } from "../workspace/ui.mjs";
 import { renderCinematicPanel } from "../destruction/cinematic-panel.mjs";
 import * as D from "./director.mjs";
+import { updateSetting } from "../setting-cache.mjs";
 
 /**
  * The DIRECTOR section of the workspace (GM): the director's settings (world: on/off, preset, the look of the take-overs, the sources,
@@ -29,7 +30,8 @@ const HINT = {
 const folds = new Set();
 
 const block = () => Dir.sanitize(game.settings.get(MODULE_ID, "director"));
-const setBlock = (b) => game.settings.set(MODULE_ID, "director", b);
+// (`fn`: the block as stored when this write's turn comes -> the next one; two quick changes would else write each other away)
+const editBlock = (fn) => updateSetting("director", (raw) => fn(Dir.sanitize(raw)));
 const userPresets = () => game.settings.get(MODULE_ID, "cinUserPresets") ?? {};
 const lookOptions = () => [...Cin.PRESET_IDS.map((id) => [id, T(`Destr.cin.pn.${id}`)]), ...Object.entries(userPresets()).map(([id, u]) => [id, u?.name ?? id])];
 
@@ -78,21 +80,20 @@ export function renderDirectorPanel(host) {
   const onChange = (ev) => {
     if ( isEcho() ) return;
     const c = ev.target.closest?.("[name]"); if ( !c ) return;
-    const b = block(), r = Dir.resolve(b);
-    if ( c.name === "directorOn" ) { if ( c.checked !== D.isOn() ) D.setOn(c.checked); return; }
+    if ( c.name === "directorOn" ) { D.setOn(c.checked); return; }
     if ( c.name === "preset" ) {
-      if ( c.value === b.preset ) return;
-      setBlock({ ...b, preset: c.value, over: c.value === "custom" ? Dir.cleanPartial(r) : {} });
+      const id = c.value;
+      editBlock((b) => (id === b.preset ? undefined : { ...b, preset: id, over: id === "custom" ? Dir.cleanPartial(Dir.resolve(b)) : {} }));
     } else if ( Dir.KEYS.includes(c.name) ) {
-      const v = Dir.cleanValue(c.name, read(c));
-      if ( v === undefined || v === r[c.name] ) { refresh(); return; }
-      setBlock({ ...b, over: { ...b.over, [c.name]: v } });
+      const name = c.name, v = Dir.cleanValue(name, read(c));
+      if ( v === undefined ) { refresh(); return; }
+      editBlock((b) => (v === Dir.resolve(b)[name] ? undefined : { ...b, over: { ...b.over, [name]: v } })).then((wrote) => { if ( !wrote ) refresh(); });
     }
   };
   const onClick = (ev) => {
     const a = ev.target.closest?.("[data-act]")?.dataset.act; if ( !a ) return;
     if ( a === "test" ) { if ( !D.preview() ) ui.notifications?.info(T("Dir.testNo")); }
-    else if ( a === "reset" ) setBlock({ ...block(), over: {} });
+    else if ( a === "reset" ) editBlock((b) => ({ ...b, over: {} }));
   };
   host.addEventListener("change", onChange);
   host.addEventListener("click", onClick);

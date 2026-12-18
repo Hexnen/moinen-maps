@@ -134,10 +134,12 @@ export const cleanAttrs = (attrs) => attrs.map((a) => ({ id: a.id || foundry.uti
  * an edit of ONE value must be read inside the queue, or two quick edits (two steps, a chip typed then another stepped) build their
  * lists from the same old store and the second writes the first one's change away.
  */
-export function writeAttrs(districtId, attrs) {
+export function writeAttrs(districtId, attrs, scene = canvas.scene) {
   if ( !game.user.isGM ) return Promise.resolve(false);
+  // (`scene`: the one shown when the edit was made - its turn in the queue and the store's answer may come after a scene change)
+  const inScene = () => listOf(scene?.flags?.[MODULE_ID]).find((x) => x.id === districtId);
   return queued(async () => {
-    const scene = canvas.scene, d = districtById(districtId);
+    const d = inScene();
     if ( !scene || !d ) return false;
     const before = attrsOf(d).map((a) => ({ ...a }));
     const next = typeof attrs === "function" ? attrs(before.map((a) => ({ ...a }))) : attrs;
@@ -146,7 +148,7 @@ export function writeAttrs(districtId, attrs) {
     if ( JSON.stringify(before) === JSON.stringify(clean) ) return true;
     const store = await ensureStore();
     await store.update({ [`flags.${MODULE_ID}.store.${scene.id}.${districtId}`]: clean });
-    const cur = sceneList().find((x) => x.id === districtId);
+    const cur = inScene();
     if ( cur ) {
       const pub = clean.filter((a) => a.players).map(({ id, name, value }) => ({ id, name, value }));
       // (only this district's `attrs` key: another GM's edits of other districts are not touched)

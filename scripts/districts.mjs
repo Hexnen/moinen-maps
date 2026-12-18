@@ -459,8 +459,9 @@ export async function openEditor(id) {
     if ( cur ) {
       if ( result === "delete" ) list.splice(list.indexOf(cur), 1);
       else Object.assign(cur, patchOf(result, cur));
+      const scene = canvas.scene;
       await save(list);   // a single update; the draft stays until it has landed, so the map does not flick back
-      if ( result !== "delete" ) await writeAttrs(id, result.attrs);
+      if ( result !== "delete" ) await writeAttrs(id, result.attrs, scene);
     }
   }
   } finally {

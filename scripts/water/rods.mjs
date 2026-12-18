@@ -383,6 +383,7 @@ export function onCanvasReady() {
 }
 
 export function teardown() {
+  onUp();                                    // a drag under the button at a scene change: released here, saved to its own scene
   if ( listeners ) {
     const v = canvas.app?.view;
     v?.removeEventListener("pointerdown", listeners.down, true); v?.removeEventListener("pointermove", listeners.move);
