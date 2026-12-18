@@ -835,11 +835,23 @@ function onCtxDown(ev) {
   CTX = { ctx, got, x: ev.clientX, y: ev.clientY, drag: false, id: ev.pointerId };
   window.addEventListener("pointermove", onCtxMove, true);
   window.addEventListener("pointerup", onCtxUp, true);
+  window.addEventListener("pointercancel", endCtx, true);
+  window.addEventListener("blur", endCtx);
+}
+/** The claimed right press is over: released, or (bh10) its release will never reach the page - nothing follows the pointer. */
+function endCtx() {
+  CTX = null;
+  window.removeEventListener("pointermove", onCtxMove, true);
+  window.removeEventListener("pointerup", onCtxUp, true);
+  window.removeEventListener("pointercancel", endCtx, true);
+  window.removeEventListener("blur", endCtx);
 }
 /** (a right press that turns into a drag still moves the map, as everywhere else) */
 function onCtxMove(ev) {
   const c = CTX;
   if ( !c ) return;
+  // (bh10: Alt+Tab or a button let go over another window: the right button is up, the map does not follow a pointer with none held)
+  if ( typeof ev.buttons === "number" && !(ev.buttons & 2) ) { endCtx(); return; }
   const dx = ev.clientX - c.x, dy = ev.clientY - c.y;
   if ( !c.drag && Math.hypot(dx, dy) < 5 ) return;
   c.drag = true;
@@ -850,9 +862,7 @@ function onCtxMove(ev) {
 function onCtxUp(ev) {
   const c = CTX;
   if ( !c || ev.button !== 2 ) return;
-  CTX = null;
-  window.removeEventListener("pointermove", onCtxMove, true);
-  window.removeEventListener("pointerup", onCtxUp, true);
+  endCtx();
   ev.stopImmediatePropagation?.(); ev.preventDefault?.();
   if ( c.drag || c.got === true ) return;
   const ep = epoch;
@@ -985,7 +995,7 @@ function dropFrom(uid, keep = undefined, only = undefined) {
 
 function onTearDown() {
   epoch++;
-  if ( CTX ) { CTX = null; window.removeEventListener("pointermove", onCtxMove, true); window.removeEventListener("pointerup", onCtxUp, true); }
+  if ( CTX ) endCtx();
   closeMenu("sceneChanged");
   MARKS.drop(); LINKS.drop();
   for ( const r of INTENTS.values() ) clearTimeout(r.timer);

@@ -578,6 +578,22 @@ api.cancelPick(); await pr;
 off();
 check(downs(860, 60) === false && (window.ls.get("pointerdown") ?? []).length === wd0, "taken back: nothing listens");
 
+// (bh10: a release that never reaches the page - Alt+Tab, the button let go elsewhere - ends the drag of a claimed right press)
+{
+  const offLost = api.onContext(() => true);
+  const moves = () => (window.ls.get("pointermove") ?? []).length, idle = moves();
+  pans.length = 0;
+  downs(860, 60);
+  window.fire("pointermove", { clientX: 900, clientY: 60, buttons: 2 });
+  window.fire("pointermove", { clientX: 940, clientY: 60, buttons: 0 });
+  window.fire("pointermove", { clientX: 980, clientY: 60, buttons: 0 });
+  check(pans.length === 1 && moves() === idle, "bh10: with no button held the map no longer follows the pointer");
+  downs(860, 60);
+  window.fire("blur", {});
+  check(moves() === idle, "bh10: the window losing focus ends the right drag too");
+  offLost();
+}
+
 /* ---- one language of zones */
 check(api.present() === null, "nothing asked: the zones show as the scene says");
 const refreshes = []; Hooks.on("moinenMapsZones", (k) => refreshes.push(k));
