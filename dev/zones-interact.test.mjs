@@ -948,6 +948,16 @@ await api.removeZoneState(sm.result.id); await api.removeEdge(ed.result.id);
     window.fire("pointermove", { buttons: 2, clientX: 700, clientY: 300 });
     check(cam.pivot.x === y0 - 20, `the drag ends at the first move with the right button up, also without blur (${y0} -> ${cam.pivot.x})`);
     api.cancelPick(); await pk;
+    pk = api.pick({ zones: all5 });
+    await wait(20);
+    const z0 = cam.pivot.x;
+    window.fire("pointerdown", { button: 2, buttons: 2, clientX: 500, clientY: 300, target: view });
+    window.fire("pointermove", { buttons: 2, clientX: 520, clientY: 300 });
+    window.fire("pointermove", { buttons: 0, clientX: 520, clientY: 300, isTrusted: false });   // Foundry's emulated move after the pan
+    window.fire("pointermove", { buttons: 2, clientX: 540, clientY: 300 });
+    check(cam.pivot.x === z0 - 40, `bh10: Foundry's emulated move after a pan does not end the pick's right drag (${z0} -> ${cam.pivot.x})`);
+    window.fire("blur", {});
+    api.cancelPick(); await pk;
   }
   globalThis.requestAnimationFrame = (fn) => { fn(); return 0; }; globalThis.cancelAnimationFrame = () => {};
 }

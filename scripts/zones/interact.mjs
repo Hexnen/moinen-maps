@@ -722,7 +722,8 @@ function onGuardDown(ev) {
   if ( guard ) guard.off();
   const g = guard = { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, drag: false, off: null };
   const move = (e) => {
-    if ( guard !== g ) return;
+    // (Foundry sends an emulated pointermove, no buttons held, after every canvas.pan: after this drag's own first step too)
+    if ( guard !== g || e.isTrusted === false ) return;
     // bh4 (BH4-5): a release that never reached the page (Alt+Tab, the button let go over another window) - the right button is up: the
     // drag is over, the map does not follow a pointer with no button held
     if ( typeof e.buttons === "number" && !(e.buttons & 2) ) { g.off(); return; }
