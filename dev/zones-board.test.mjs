@@ -588,6 +588,13 @@ check(downs(860, 60) === false && (window.ls.get("pointerdown") ?? []).length ==
   window.fire("pointermove", { clientX: 940, clientY: 60, buttons: 0 });
   window.fire("pointermove", { clientX: 980, clientY: 60, buttons: 0 });
   check(pans.length === 1 && moves() === idle, "bh10: with no button held the map no longer follows the pointer");
+  pans.length = 0;
+  downs(860, 60);
+  window.fire("pointermove", { clientX: 900, clientY: 60, buttons: 2 });
+  window.fire("pointermove", { clientX: 900, clientY: 60, buttons: 0, isTrusted: false });   // Foundry's emulated move after the pan
+  window.fire("pointermove", { clientX: 940, clientY: 60, buttons: 2 });
+  check(pans.length === 2, "bh10: Foundry's emulated move after a pan does not end the right drag");
+  window.fire("pointerup", { button: 2, clientX: 940, clientY: 60, target: view });
   downs(860, 60);
   window.fire("blur", {});
   check(moves() === idle, "bh10: the window losing focus ends the right drag too");

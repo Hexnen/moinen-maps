@@ -849,7 +849,8 @@ function endCtx() {
 /** (a right press that turns into a drag still moves the map, as everywhere else) */
 function onCtxMove(ev) {
   const c = CTX;
-  if ( !c ) return;
+  // Foundry sends an emulated pointermove (no buttons held) after every canvas.pan, so after this drag's own first step too
+  if ( !c || ev.isTrusted === false ) return;
   // (bh10: Alt+Tab or a button let go over another window: the right button is up, the map does not follow a pointer with none held)
   if ( typeof ev.buttons === "number" && !(ev.buttons & 2) ) { endCtx(); return; }
   const dx = ev.clientX - c.x, dy = ev.clientY - c.y;
