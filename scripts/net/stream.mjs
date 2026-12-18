@@ -475,7 +475,8 @@ async function ensureDir(dir) {
 async function uploadOne(dir, id, bytes) {
   const FP = picker();
   const file = new File([bytes], `${id}.png`, { type: "image/png" });
-  const res = await FP.upload("data", dir, file, {}, { notify: false });
+  // skipOptimize: local-media-optimizer would re-encode and rename these (the chunk is named by its id)
+  const res = await FP.upload("data", dir, file, {}, { notify: false, skipOptimize: true });
   if ( !res || res.status === "error" || (!res.path && res.status !== "success") ) throw new Error(res?.message ?? "upload failed");
   stats.uploads++; stats.bytesUp += bytes.length;
   known(dir).add(id);
@@ -559,7 +560,7 @@ async function sweep(dir, accept, { grace, cap, max, left = null }) {
       // re-check right before: a manifest written meanwhile may name it again
       if ( referenced().out.has(f) ) continue;
       try {
-        const res = await picker().upload("data", dir, new File([TOMB], name, { type: "image/png" }), {}, { notify: false });
+        const res = await picker().upload("data", dir, new File([TOMB], name, { type: "image/png" }), {}, { notify: false, skipOptimize: true });
         // (v14 FilePicker.upload never says "error": a failure is false / undefined / {} - no path. Taken as done, the file was booked
         // dead and never tried again, and every other file of the batch failed on, each with its own error toast)
         if ( !res?.path ) throw new Error(res?.message ?? "tombstone upload failed");

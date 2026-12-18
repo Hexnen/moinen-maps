@@ -50,7 +50,7 @@ async function makeBackground(seed) {
   const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
   const dir = `worlds/${game.world.id}/moinen-maps`, FP = picker();
   try { await FP.createDirectory("data", dir, {}); } catch { /* it exists already */ }
-  const res = await FP.upload("data", dir, new File([blob], `orbit-space-${seed}.png`, { type: "image/png" }), {}, { notify: false });
+  const res = await FP.upload("data", dir, new File([blob], `orbit-space-${seed}.png`, { type: "image/png" }), {}, { notify: false, skipOptimize: true });
   if ( !res?.path ) throw new Error(res?.message ?? "upload failed");
   return res.path;
 }
