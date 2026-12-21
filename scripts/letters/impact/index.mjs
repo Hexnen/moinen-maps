@@ -988,6 +988,9 @@ export function createImpact(L, tools = null) {
   } catch {}
   try { if ( globalThis.canvas?.ready && globalThis.Hooks ) { card(); rehearse(); } } catch {}   // an engine loaded after the scene was drawn
   function stopAll() { for ( const h of [...lives] ) finish(h, "stopped"); setStop(false); }
+  /* ANIME: a token put on the scene after it opened (a reinforcement, a summon) has its figure ready too: worked out in the same idle queue
+     a moment later, when its picture is loaded */
+  try { globalThis.Hooks?.on?.("createToken", (doc) => setTimeout(() => { try { const t = doc?.object; if ( t && !t.destroyed && t.visible && modeFor(prefs(), { osReduced: osReduced() }) !== "off" ) { idleQ.push(t); idleGo(); } } catch {} }, 600)); } catch {}
   try { globalThis.Hooks?.on?.("canvasTearDown", stopAll); } catch {}
 
   const api = {

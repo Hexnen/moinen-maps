@@ -120,6 +120,26 @@ A picture that cannot be read (another origin) falls back to its alpha and a fil
 
 Every ink shape carries a keyline of the opposite value: speed and focus lines too (1.8.2), so they read on a dark busy map.
 
+## The drawn cut (1.9.43 ANIME): the critical and the knock-down
+
+`crit` (every step) and `ko` from step 3 are no longer comic drawings on the token. They are one short cut over the whole view, drawn on the
+graphics card: `wind` (up to 3 ticks: the board darkens and is pulled in) -> `crack` (black, a white split) -> `flare` (white; the figures as
+ink, thick brush lines, long shadows) -> `hold` (black; one white brush stroke through the struck one, standing still) -> `nega` (black on blue)
+-> `recoil` (the board itself bends away from the blow and settles). No stars, dots, splats, rings or token recolouring. The strongest is 24
+ticks. It ends on the clean scene.
+
+- **Any picture.** The figures are the tokens' own pictures turned to two tones (`cutout.mjs`), whatever is on them: a cut-out, a round
+  portrait, a vehicle from above, rotated or several squares wide. Nothing is recognised and no file is needed: it works from what the seat sees.
+- **Where it is.** `anime.mjs` (pure: what each drawing is made of), `anime-gl.mjs` (the card: four programs, an own canvas over `#board`, under
+  the words and the interface), `cutout.mjs`. Plans, times, seeds, hidden attackers and safety are the engine's own, as for every kind.
+- **Never waits.** The programs compile in the background after the scene opens (3-4 s) and are rehearsed small; nothing is read back from the
+  card. Until then, with no WebGL2, or after a lost context the blow is painted by the 2D twins (`twinPlan`) at the same ticks. `I.card` tells:
+  `none booting compiling ready lost off`; `I.stats.anime` has the times.
+- **Flashes.** A white drawing directly after another full-view one carries the same light (`carry`) and is not a new flash; every other one is.
+  At most two in any second. Gentle and local seats see calm types, reduced motion one still.
+- **A series.** While an impact still shows, the next blow's tension is shortened (`trimWind`), never its contact. A second beat of one event
+  is `jolt`: the bend alone.
+
 ## The figures (1.9.20 IMPACT3)
 
 The tokens themselves take part. On every drawing of a kind's ladder (and of a caller's own `frames`) the struck `subject`, the attacker
@@ -257,7 +277,7 @@ window (`window`) at the view's size, as part of the flash: round a 60 px token 
 - A subject that is no token (a point, an element) keeps 1.9.27's screen-sized star and window. Plans, flash classes, the guard,
   timings and seat equality are unchanged (check-figures 3c measures the star and the window on a recording context).
 
-### On the token, not on the screen (1.9.27 SAKUGATOKEN; replaces the cut-in above)
+### On the token, not on the screen (1.9.27 SAKUGATOKEN; replaces the cut-in above; since 1.9.43 not the crit and strong ko, which are the drawn cut)
 
 The owner on the impact frames at full strength (the 1.9.23-1.9.26 cut-in, called "sakuga mad" at the table): «robi efekty tokenowe na
 cały ekran a powinno być tylko na tokenie. na cały ekran błysk i efekty ale nie naklejki» (it puts token effects over the whole screen,
@@ -296,9 +316,8 @@ of the screen. Now:
 
 ## Kinds
 
-`hit` (hero yellow), `heavy` (fire; cracks, a shock ring), `crit` (hero; chromatic split after the slam, a colour frame, the torn window at
-the top), `blast` (fire; radial, a white frame first), `slash` (blood; smear, the frame torn along the cut), `landing` (dust; lines from
-above, flattened rings, cracks), `ko` (blood; the longest hold on the struck figure), `shock` (volt; chromatic split first), `word` (behind
+`hit` (hero yellow), `heavy` (fire; cracks, a shock ring), `crit` (the drawn cut, see above), `blast` (fire; radial, a white frame first), `slash` (blood; smear, the frame torn along the cut), `landing` (dust; lines from
+above, flattened rings, cracks), `ko` (the drawn cut from step 3), `shock` (volt; chromatic split first), `word` (behind
 a lettered word). Each has SIX strengths (`KINDS[kind].steps`; `tiers` is kept as a view of four of them); no two strengths of a kind
 draw the same, and the strongest are longer and hold longer. `I.gallery()` plays them all.
 
@@ -309,11 +328,11 @@ tokens, accents on their edges, more effects, more dynamic). Ticks / flash drawi
 |---|---|---|---|---|---|---|
 | hit | 2/0/0 | 4/0/0 | 6/1/0 | 11/2/4 | 17/2/5 | 24/2/7 |
 | heavy | 3/0/0 | 5/0/0 | 6/2/0 | 11/2/4 | 16/2/5 | 24/2/7 |
-| crit | 4/1/0 | 6/1/0 | 7/1/0 | 11/2/4 | 18/2/5 | 24/2/7 |
+| crit | 6/1/2 | 8/1/3 | 10/2/5 | 17/2/7 | 19/2/8 | 24/2/8 |
 | blast | 3/0/0 | 4/0/0 | 5/2/0 | 11/2/2 | 15/2/2 | 22/2/5 |
 | slash | 2/0/0 | 4/0/0 | 7/0/0 | 11/1/4 | 15/2/5 | 22/2/6 |
 | landing | 2/0/0 | 4/0/0 | 5/1/0 | 11/1/2 | 15/2/2 | 21/2/4 |
-| ko | 4/1/0 | 6/1/0 | 7/1/0 | 11/2/5 | 17/2/5 | 24/2/7 |
+| ko | 6/0/0 | 8/0/0 | 10/0/0 | 15/2/7 | 19/2/8 | 24/2/8 |
 | shock | 2/0/0 | 4/0/0 | 5/1/0 | 10/1/2 | 15/2/2 | 21/2/4 |
 
 (1.9.21 IMPACT4; 1.9.20 had 9-12 ticks at steps 3-5 with a 4-tick hold. Still at most 2 flash drawings at every step: the longer cut adds
@@ -338,7 +357,7 @@ stays 10-11 ticks (a rapid series, blows 0.48 s apart, must still play); `word` 
   splash or a colour split on a kick back; rims fade. 1.9.19: the same frames without the figures, shorter, one shove.
 - step 4 (heavy): as 3, plus two palette jumps on ones under the hit-stop (negative, posterised) with the frame shaking, a colour split,
   a ring or halftone, the posterised figure held.
-- step 5 (the whole set): 12 ticks, 3 or 4 of them held; the critical's: lines, the torn window with the figure in colour (held), the
+- step 5 (the whole set): 12 ticks, 3 or 4 of them held; the critical's until 1.9.42: lines, the torn window with the figure in colour (held), the
   negative slam, the negative then posterised figure (held, shaking), the colour split, the figure back in its own colours, halftone,
   the ring, rims fading. Pinned as the most spectacular rung of all (`check-figures.mjs`).
 Every ladder is designed with at most two flash drawings, so on a lone impact the guard never has to thin it (a series may still be
@@ -352,7 +371,7 @@ The ladder the owner named, as `I.pick` gives it (check-impact.mjs pins it: ever
 | a solid hit (20 %) | hit 0.69 | the panel round the figure goes hard black and white, star, halftone fan, residue |
 | a heavy hit (45 %) | heavy 1.24 | black frame with the inked figure, the scene's negative, cracks, a fire shock ring |
 | a knock-down | ko 1.6 | speed lines, the figure held three ticks on black, the negative twice as long, colour split, blood splash |
-| a critical | crit 1.73+ | lines, the torn black window, the figure, a colour frame, the negative, colour split, halftone |
+| a critical | crit 1.73+ | the drawn cut (1.9.43): crack, flare, hold, negative, the board bending back |
 
 ## Safety (the limits enforced)
 
