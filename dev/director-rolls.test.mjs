@@ -80,6 +80,11 @@ const hit = R.rollFacts({ successCount: 2, options: { damage: 3, attackType: "sl
   const f = R.damageFacts(c1, { from: 5, to: 0, max: 8 });
   ok(f.broken && f.max === 8, "plus ultra flags: broken at 0");
   ok(R.damageFacts("<p><strong>7</strong> took <strong>2</strong> damage.</p>").dmg === 2, "a numeric name does not fool it");
+  // system 2.2.0: the sentence ends "(attack damage: X | armor: Y)", unbolded; old cards stay in the chat logs
+  const c3 = "<p><strong>Robot</strong> took <strong>3</strong> damage (attack damage: 5 | armor: 2).</p>";
+  eq(R.damageFacts(c3), { dmg: 3, from: null, to: null, max: null, crit: false, broken: false }, "system 2.2.0 card");
+  ok(R.damageFacts(c3 + "<p>They also took <strong>Bruised!</strong> critical injury.</p>").crit, "system 2.2.0 card + critical injury");
+  ok(!R.isDamageFlavor("Attacked, but no damage taken"), "the 2.2.0 no-damage card is no damage event");
   const e = R.damageEvent(f, { id: "g", who: "all", t: T });
   ok(e.kind === "damage" && e.caption.key === "Dir.cap.dmgBroken" && e.weight >= D.resolve(null).takeAt && e.strict, "damage event");
   ok(R.damageEvent(R.damageFacts("<p>?</p>"), { id: "g", who: "all", t: T }).caption.key === "Dir.cap.dmgAny", "unknown damage");
