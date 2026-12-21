@@ -1256,6 +1256,8 @@ export function paintFrame(ctx, e0, f) {
   ctx.restore();
   return true;
 }
+/* ANIME (1.9.43): the hand-drawn critical's drawings are the graphics card's (anime-gl.mjs); painted here each is its 2D twin */
+for ( const t in FRAMES ) if ( FRAMES[t].twin ) PAINT[t] = PAINT[FRAMES[t].twin];
 export const PAINTERS = Object.keys(PAINT);
 
 /* ---------- LEADSTEP (1.9.30): a drawing's calls written down in one step, rastered in the next ----------

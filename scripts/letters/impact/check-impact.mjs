@@ -9,10 +9,14 @@ import { bigTone, dotsReach, burstR, flashR, nearR, nearFit, floorOf, paintFrame
 
 export async function run(ok) {
   const P0 = { enabled: true, motion: "full", flashes: true, photosafe: true, impact: "full" };
-  const fullN = (p) => p.frames.filter((f) => f.full).length;
+  /* ANIME (1.9.43): the hand-drawn critical's white drawings follow its black one with no scene in between: one flash, not one each (WCAG: a
+     flash = a pair of opposing changes). A `carry` drawing is left out of the count only when the drawing before it fills the view too, read
+     from the frames here, not from the engine; check-anime counts the light's real swings */
+  const opens = (f, i, all) => !(f.carry && all[i - 1]?.full);
+  const fullN = (p) => p.frames.filter((f, i, all) => f.full && opens(f, i, all)).length;
   /* counted here on its own (not through plan.mjs isFlash): a drawing that is full-field or changes the scene's brightness behind it */
   const changesScene = (f) => !!f.full || f.back === "bw" || f.back === "bwinv" || f.back === "split";
-  const flashN = (p) => p.frames.filter(changesScene).length;
+  const flashN = (p) => p.frames.filter((f, i, all) => changesScene(f) && opens(f, i, all)).length;
   const shown = (p) => p.frames.filter((f) => f.type !== "rest");
 
   /* 1. the tables are whole */
@@ -251,7 +255,7 @@ export async function run(ok) {
       ok(ctx.log.depth === 0, `impact: ${type} leaves the context saved (dir ${dir})`);
       ok(ctx.log.pts.every(Number.isFinite), `impact: ${type} draws a non-finite point (dir ${dir})`);
       const field = ctx.log.rects.find((r) => r[0] === 0 && r[1] === 0 && r[2] === 1600 && r[3] === 900);
-      if ( ["shadow", "glare", "swap", "window"].includes(type) ) ok(!!field, `impact: ${type} does not fill the frame`);
+      if ( ["shadow", "glare", "swap", "window", "crack", "flare", "hold"].includes(type) ) ok(!!field, `impact: ${type} does not fill the frame`);
       else ok(!field, `impact: ${type} fills the frame but is not listed for it`);
       if ( field ) ok(!isRed(field[4]), `impact: ${type} fills the frame with saturated red under the guard (${field[4]})`);
       /* FXI-ENGINE (ADVI 9): where a drawing changes the scene: a full-field frame anywhere; any other drawing only inside a panel of at
@@ -366,6 +370,7 @@ export async function run(ok) {
     for ( const l of (r.stdout ?? "").split("\n").filter((x) => x.startsWith("FAIL")) ) console.log(l);
     ok(r.status === 0, `impact life: ${(r.stdout ?? "").trim().split("\n").at(-1)} ${r.stderr ? r.stderr.slice(0, 400) : ""}`);
     /* 10. KEEPBOX: seats with different frame timing, clocks, delays and private words draw the same pictures from the same calls */
+    await (await import("./check-anime.mjs")).run(ok);
     await (await import("./check-seats.mjs")).run(ok);
     /* 11. IMPACT3: the figures take part (ladders, safety of every new effect, seats, settings, cost) */
     await (await import("./check-figures.mjs")).run(ok);
@@ -396,7 +401,7 @@ async function life(ok) {
   /* a critical: runs its ticks, then everything is gone */
   let h = I.play({ kind: "crit", magnitude: 2, seed: 1, dir: 0, subject: { x: 800, y: 450 } });
   ok(h.alive && h.plan.frames.length >= 5 && I.busy, "impact life: a critical starts");
-  ok(h.plan.frames.filter((f) => f.full).length <= 2 && tools.state.flashLog.length === h.plan.frames.filter((f) => f.full).length, "impact life: the guard ran on the engine's own flash log");
+  ok(h.plan.frames.filter((f) => f.full && !f.carry).length === 2 && tools.state.flashLog.length === 2, "impact life: the guard ran on the engine's own flash log");
   await E.tick(60);
   ok(h.isReady && h.idx >= 0 && kids() === 1, "impact life: the first drawing is up");
   let sawStop = false, sawPunch = false, maxCv = 0;
