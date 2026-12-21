@@ -90,7 +90,8 @@ void main(){
   if(uMode!=1){if(uHasT>.5)f=thrown(p,uTc,uRT,1.);if(uHasA>.5&&uMode!=3)f=max(f,thrown(p,uAc,uRA,-1.));f*=I.g;}
 #define LIT(lo,sl) max(T*smoothstep(lo-.05,lo+.05,t.x-sl*r),A*smoothstep(lo-.05,lo+.05,o.x-sl*r))
   if(uMode==1){c=mix(ink,pap,k);c=mix(c,ink,F);c=mix(c,pap,ring(p,2.2*uK)*(1.-F));c=mix(c,pap,LIT(.44,.0022));}
-  else if(uMode==2){float m=lum(textureLod(uMap,p/uView,1.5).rgb)*uGain;
+  else if(uMode==2){                                     // the map's own darks as ink, measured against the board's mean light (its smallest mip)
+    float m=uGain<.5?9.:lum(textureLod(uMap,p/uView,1.5).rgb)*clamp(.42/max(.04,lum(textureLod(uMap,vec2(.5),20.).rgb)),.5,5.);
     k=max(max(k,f),1.-smoothstep(-.02,.02,m-mix(-.1,.34,smoothstep(260.,900.,r))));c=mix(pap,ink,k);
     c=mix(c,pap,ring(p,3.2*uK));c=mix(c,ink,F);c=mix(c,pap,LIT(.42,.0016));}
   else if(uMode==3){k*=1.-f;c=mix(ink,pap,k);c=mix(c,ink,ring(p,2.4*uK));c=mix(c,pap,LIT(.42,0.));}
@@ -102,13 +103,13 @@ void main(){
 /* the live scene, bent */
 const FS_SCENE = HEAD + `
 uniform sampler2D uI,uMap;uniform vec2 uShove,uTc,uAc,uMT,uMA;uniform float uZoom,uPinch,uRingR,uRingA,uRingW,uStretch,uSat,uDim,uInk,uSplit,uRT,uRA,uBend;
-uniform vec4 uBox[${MAX_BOX}];uniform int uBoxN;
+uniform vec4 uBox[${MAX_BOX}];uniform int uBoxN,uBodyN;
 vec4 at(vec2 p){return texture(uMap,p/uView);}
 /* a body moved away leaves the ground, not a second body: what would be read from its old place is read from round it */
 vec2 off(vec2 s,vec2 c,float R,float d){vec2 v=s-c;float l=length(v)/R;return l<1.7?mix(s,c+v/max(l,.02)*mix(1.12,1.7,l/1.7),smoothstep(1.,1.12,d)):s;}
 void main(){
-  vec2 p=(frag()-uShove-uC)/uZoom+uC,q=p-uC,n=vec2(-uD.y,uD.x),q1=q/uK;float r=length(q1),keep=1.;
-  for(int i=0;i<${MAX_BOX};i++){if(i>=uBoxN)break;vec2 e=max(abs(p-uBox[i].xy)-uBox[i].zw,0.);float w=max(24.*uK,min(uBox[i].z,uBox[i].w)*.9);keep=min(keep,smoothstep(0.,w,length(e)));}
+  vec2 p=(frag()-uShove-uC)/uZoom+uC,q=p-uC,n=vec2(-uD.y,uD.x),q1=q/uK;float r=length(q1),keep=1.,word=1.;
+  for(int i=0;i<${MAX_BOX};i++){if(i>=uBoxN)break;vec2 e=max(abs(p-uBox[i].xy)-uBox[i].zw,0.);float w=max(24.*uK,min(uBox[i].z,uBox[i].w)*.9);keep=min(keep,smoothstep(0.,w,length(e)));if(i>=uBodyN)word=min(word,smoothstep(0.,14.*uK,length(e)));}
   vec2 s=p;                                               // the bodies are moved whole; the ground round them gives
   float dT=uRT>0.?length(p-uTc-uMT)/uRT:99.,dA=uRA>0.?length(p-uAc-uMA)/uRA:99.;
   if(uRT>0.){vec2 v=p-uTc-uMT;float a=dot(v,n)/uRT,g=smoothstep(2.7,1.1,dT)*smoothstep(1.02,1.3,dA);s-=(uMT+uD*uBend*(1.-1.9*a*a)*smoothstep(1.5,.6,length(v)/uRT))*g;}
@@ -117,6 +118,7 @@ void main(){
   s-=uD*uStretch*dot(q,uD)*exp(-abs(dot(q1,n))/320.)*keep;
   float x=(r*uK-uRingR)/uRingW,lens=exp(-x*x)*keep;s+=q/max(length(q),1.)*uRingA*lens*(x*1.6+.55);
   if(uRT>0.)s=off(s,uTc,uRT,dT);if(uRA>0.)s=off(s,uAc,uRA,min(dA,dT*step(.01,uRT)+99.*step(uRT,.01)));
+  s=mix(p,s,word);                                        // under a kept word nothing moves, a body neither: its copy on top stands still
   vec2 o=q/max(length(q),1.)*uSplit*smoothstep(20.,600.,r)*keep;vec4 c=at(s);
   if(uSplit>.3){c.r=at(s+o).r;c.b=at(s-o).b;}
   c.rgb=mix(vec3(lum(c.rgb)),c.rgb,uSat);c.rgb+=lens*(-x)*.16*min(uRingA/(30.*uK),1.)*c.a;
@@ -205,13 +207,19 @@ export function createAnime(stats = {}) {
     };
     idle(next);
   }
-  /* the first drawing of a program builds its last part in the driver: done here, at 8 px, nothing shown */
+  /* the first drawing of a program builds its last part in the driver (live: 420 ms in the first blow of a page): every program is drawn
+     here the way a blow draws it (the same targets, picture formats, mips and blending), small, nothing shown */
   function first(name) {
-    const t = tex(8, 8, name === "ink" ? gl.RG8 : gl.RGBA8, false), one = tex(1, 1, gl.RGBA8, false);
-    target(t); use(name, { uRes: [8, 8], uView: [8, 8], uC: [4, 4], uD: [1, 0], uK: 1, uSz: [8, 8], uB: [4, 4, 0, 1], uZoom: 1, uRingW: 1 }, { uI: one, uT: one, uO: one, uMap: one, uF: one });
-    if ( name === "art" || name === "scene" ) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, 8, 8); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    const a = tex(8, 8, name === "ink" ? gl.RG8 : gl.RGBA8, name === "fig"), one = tex(4, 4, gl.RGBA8, true), rg = tex(8, 8, gl.RG8, false);
+    gl.bindTexture(gl.TEXTURE_2D, one.t); gl.generateMipmap(gl.TEXTURE_2D);
+    const v = { uRes: [8, 8], uView: [8, 8], uC: [4, 4], uD: [1, 0], uK: 1, uSz: [8, 8], uB: [4, 4, 0, 1], uZoom: 1, uRingW: 1, uGain: 1, uHasT: 1, uHasA: 1, uRT: 2, uRA: 2, uInk: 1, uSplit: 1 }, t = { uI: rg, uT: one, uO: one, uMap: one, uF: one };
+    if ( name === "ink" || name === "fig" ) {
+      target(a); if ( name === "fig" ) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+      for ( const m of name === "ink" ? [0, 1, 2, 3, 4] : [0] ) use(name, { ...v, uMode: m }, t);
+      gl.disable(gl.BLEND); if ( name === "fig" ) { gl.bindTexture(gl.TEXTURE_2D, a.t); gl.generateMipmap(gl.TEXTURE_2D); }
+    } else { target(null); for ( const m of name === "art" ? [1, 2, 3, 4] : [0] ) use(name, { ...v, uMode: m }, t); }
     gl.flush();
-    free(t); free(one);
+    free(a); free(one); free(rg);
   }
 
   /* ---------- small WebGL ---------- */
@@ -327,13 +335,6 @@ export function createAnime(stats = {}) {
     if ( !mapMip ) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); mapMip = true; }
     return 1;
   }
-  let lumT = null;
-  function meanLight() {   // the board's mean light, from its smallest mip (one pixel read back while the scene stands still)
-    lumT ??= tex(1, 1, gl.RGBA8, false); target(lumT);
-    use("scene", { uRes: [1, 1], uView: [1, 1], uC: [0.5, 0.5], uD: [1, 0], uK: 1, uZoom: 1, uShove: [0, 0], uPinch: 0, uRingR: -9999, uRingA: 0, uRingW: 1, uStretch: 0, uSat: 1, uDim: 0, uInk: 0, uSplit: 0, uRT: 0, uRA: 0, uBoxN: 0, uFlip: 0, uSeed: 1 }, { uMap: map });
-    const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return (0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2]) / 255;
-  }
   /* watch the board while this blow is near: its picture is copied right after it renders */
   function watch(X) {
     if ( X.off ) return;
@@ -359,15 +360,15 @@ export function createAnime(stats = {}) {
       if ( !mapOk ) return null;
       const pin = [], add = (b) => { if ( b && pin.length < MAX_BOX * 4 ) pin.push((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2); };
       const S1 = {}; for ( const g of X.e.figs ) { const s = stand(X, g), r = Math.max(s.w, s.h) / 2, v = g === X.T ? u.sT : g === X.A ? u.sA : 0, x = s.x + X.D[0] * v, y = s.y + X.D[1] * v; add({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }); if ( g === X.T ) S1.T = s; if ( g === X.A ) S1.A = s; }
-      for ( const b of X.boxes() ) add(b);
+      const bodies = pin.length / 4; for ( const b of X.boxes() ) add(b);
       const n = pin.length / 4; while ( pin.length < MAX_BOX * 4 ) pin.push(0);
       const I = u.ink > 0 ? field(X, Math.floor(ph.t / 41.7) % 2 ? "windB" : "windA") : null;
       gl.disable(gl.BLEND); target(null);
       use("scene", { ...base(X, size[0], size[1], 1), uShove: u.shove, uZoom: u.zoom, uPinch: u.pinch, uRingR: u.ringR, uRingA: u.ringA, uRingW: u.ringW, uStretch: u.stretch, uSat: u.sat, uDim: u.dim, uInk: u.ink, uSplit: u.split,
-        uTc: S1.T ? [S1.T.x, S1.T.y] : [0, 0], uAc: S1.A ? [S1.A.x, S1.A.y] : [0, 0], uRT: S1.T ? X.RT : 0, uRA: S1.A ? X.RA : 0, uMT: [X.D[0] * u.sT, X.D[1] * u.sT], uMA: [X.D[0] * u.sA, X.D[1] * u.sA], uBend: u.bend, uBox: pin, uBoxN: n }, { uMap: map, uI: I ?? fields.values().next().value ?? map });
+        uTc: S1.T ? [S1.T.x, S1.T.y] : [0, 0], uAc: S1.A ? [S1.A.x, S1.A.y] : [0, 0], uRT: S1.T ? X.RT : 0, uRA: S1.A ? X.RA : 0, uMT: [X.D[0] * u.sT, X.D[1] * u.sT], uMA: [X.D[0] * u.sA, X.D[1] * u.sA], uBend: u.bend, uBox: pin, uBoxN: n, uBodyN: bodies }, { uMap: map, uI: I ?? fields.values().next().value ?? map });
     } else if ( X.last !== i ) {   // a drawing stands still: put together once
       const I = field(X, L.field); layFigs(X, u);
-      let gain = 0; if ( L.mode === 2 && mapLight() ) { X.light ??= meanLight(); gain = Math.max(0.5, Math.min(5, 0.42 / Math.max(0.04, X.light))); }
+      const gain = L.mode === 2 ? mapLight() : 0;   // (nothing is ever read back from the card: a read would wait for it)
       target(null);
       use("art", { ...base(X, size[0], size[1], 1), uMode: L.mode, uShove: u.shove, uZoom: u.zoom, uGain: gain, uHasT: X.T && X.Tp ? 1 : 0, uHasA: X.A && X.Ap ? 1 : 0, uTc: X.Tp ?? [0, 0], uAc: X.Ap ?? [0, 0], uRT: X.RT, uRA: X.RA }, { uI: I, uT: rt.t, uO: rt.o, uMap: gain ? map : I });
     }

@@ -74,7 +74,7 @@ function fakeGL(log) {
   const made = new Set(), n = (k) => { const o = { k }; made.add(o); return o; }, listeners = {};
   const base = { made, listeners, drawingBufferWidth: 8, getExtension: (k) => (log.noExt ? null : { COMPLETION_STATUS_KHR: "done" }), createTexture: () => n("tex"), createFramebuffer: () => n("fb"), createVertexArray: () => ({}), createShader: () => ({}), createProgram: () => ({}),
     deleteTexture: (o) => made.delete(o), deleteFramebuffer: (o) => made.delete(o), getProgramParameter: (p, k) => { if ( k === "done" ) { log.polls++; return log.done; } if ( k === "LINK" ) { if ( !log.done && !log.noExt ) log.waited++; return !log.broken; } return 0; },
-    getProgramInfoLog: () => "", getShaderInfoLog: () => "broken", LINK_STATUS: "LINK", ACTIVE_UNIFORMS: "AU", drawArrays: () => { log.draws++; }, readPixels: (...a) => a.at(-1).fill(90) };
+    getProgramInfoLog: () => "", getShaderInfoLog: () => "broken", LINK_STATUS: "LINK", ACTIVE_UNIFORMS: "AU", drawArrays: () => { log.draws++; }, readPixels: () => { log.waited++; } };
   return new Proxy(base, { get: (t, k) => (k in t ? t[k] : /^[A-Z0-9_]+$/.test(String(k)) ? String(k) : () => null) });
 }
 async function life(ok) {
@@ -107,7 +107,8 @@ async function life(ok) {
   ok(on > 30 && most === 1 && log.draws - d0 > 20, `anime life: its canvas is shown through the blow (${on} frames, ${log.draws - d0} draws)`);
   ok(!h.alive && kids() === 0 && post.size === 0 && started, "anime life: at the end nothing is left: canvas, listener, held scene");
   for ( const how of ["stop", "scene"] ) { await E.tick(1500); h = I.play({ ...sp, seed: how }); await E.tick(260); ok(post.size === 1, "anime life: the board is watched while a blow shows"); if ( how === "stop" ) h.stop(); else I.stopAll?.(); ok(!h.alive && kids() === 0 && post.size === 0 && started, `anime life: ${how}: undone at once`); }
-  await E.tick(30000); ok(gls.at(-1).made.size <= 2, `anime life: the view-sized pictures are given back between fights (${gls.at(-1).made.size} left; a 1 px one and its frame stay)`);
+  await E.tick(30000); ok(gls.at(-1).made.size <= 0, `anime life: the view-sized pictures are given back between fights (${gls.at(-1).made.size} left)`);
+  ok(log.waited === 0, "anime life: nothing is read back from the card (a read waits for it)");
   /* two in a row, the second one named while the first still shows: one canvas, the second one waits for it */
   { const T = performance.now(), a = I.play({ ...sp, seed: "a", blowAt: T + 300 }), b = I.play({ ...sp, seed: "b", blowAt: T + 1500 }); ok(!!a.gl && !!b.gl, "anime life: two named blows"); await E.tick(3200); ok(!a.alive && !b.alive && kids() === 0 && post.size === 0, "anime life: two in a row leave nothing"); }
   /* a calm seat never asks its card */
