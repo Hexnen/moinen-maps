@@ -121,13 +121,20 @@ A picture that cannot be read (another origin) falls back to its alpha and a fil
 
 Every ink shape carries a keyline of the opposite value: speed and focus lines too (1.8.2), so they read on a dark busy map.
 
-## The drawn cut (1.9.43, 1.9.44 ANIME): every kind but the blast and the landing
+## The drawn cut (1.9.43 - 1.9.45 ANIME): every kind
 
-`crit`, `ko`, `hit`, `heavy`, `slash`, `shock`, `stress` and `word` are not comic drawings on the token. Each is one short cut over the whole
+The kinds are not comic drawings on the token. Each is one short cut over the whole
 view, drawn on the graphics card. The critical is the full set: `wind` (up to 3 ticks: the board darkens and is pulled in) -> `crack` (black, a
 white split) -> `flare` (white; the figures as ink, thick brush lines, long shadows) -> `hold` (black; one white brush stroke through the struck
 one, standing still) -> `nega` (black on blue) -> `recoil` (the board itself bends away from the blow and settles). No stars, dots, splats, rings or
 token recolouring. The strongest is 24 ticks. It ends on the clean scene.
+
+**Blast and landing (1.9.45)**: no pair, the point is the lamp. `wind` -> `core` (black, a ball of light with rays; a landing: black round the one
+who came down, the ground's strokes running in) -> `blaze` (the light everywhere, every figure inked with a long shadow thrown away from the point,
+the map's own darks drawn out the same way) -> `nova` (step 5 alone: deep blue, the white ball) -> `recoil` (a wave runs out from the point). Step 1 is the
+wave alone (followers of a volley). `reachOf(step, area on this screen)` (anime.mjs) = how far the light gets: past it the living map goes on, with no
+edge; only step 5 always takes the view. Pass the figures round it as `also` (at most 8): they are what throws the shadows. The point may lie off the
+view. A caller's `area` therefore matters: it is the size the eye reads.
 
 **A weaker blow is the same cut with less of it**, never other ornaments: step 0 has no drawing (`jolt`: the picture gives a little), step 1 one
 drawing and the recoil, step 2 crack, flare, hold, recoil in 8 ticks (one flash); from step 3 the holds and the bend grow, the negative comes at
@@ -328,7 +335,7 @@ of the screen. Now:
 ## Kinds
 
 `hit`, `heavy`, `crit`, `ko`, `slash`, `shock`, `stress`, `word` (the drawn cut, see above; their tones show only on the 2D twins and the calm
-variants), `blast` (fire; radial, a white frame first), `landing` (dust; lines from above, flattened rings, cracks). Each has SIX strengths (`KINDS[kind].steps`; `tiers` is kept as a view of four of them); no two strengths of a kind
+variants), `blast` and `landing` (the drawn cut from a point, below). Each has SIX strengths (`KINDS[kind].steps`; `tiers` is kept as a view of four of them); no two strengths of a kind
 draw the same, and the strongest are longer and hold longer. `I.gallery()` plays them all.
 
 Ticks / flash drawings / hit-stop ticks per step 0..5:
@@ -338,15 +345,15 @@ Ticks / flash drawings / hit-stop ticks per step 0..5:
 | hit | 3/0/0 | 5/1/1 | 7/1/3 | 9/1/4 | 14/1/5 | 17/2/6 |
 | heavy | 4/0/0 | 5/1/1 | 8/1/3 | 11/1/5 | 15/1/7 | 18/2/7 |
 | crit | 6/1/2 | 8/1/3 | 10/2/5 | 17/2/7 | 19/2/8 | 24/2/8 |
-| blast | 6/0/0 | 8/0/0 | 10/2/0 | 11/2/2 | 15/2/2 | 22/2/5 |
+| blast | 4/0/0 | 6/0/0 | 8/1/0 | 11/1/3 | 16/1/4 | 23/2/6 |
 | slash | 3/0/0 | 5/1/1 | 7/1/3 | 9/1/4 | 14/2/6 | 18/2/7 |
-| landing | 6/0/0 | 8/0/0 | 10/1/0 | 11/1/2 | 15/2/2 | 21/2/4 |
+| landing | 4/0/0 | 6/0/0 | 7/1/0 | 11/1/3 | 15/1/4 | 21/2/6 |
 | ko | 6/2/2 | 7/2/3 | 9/2/4 | 15/2/7 | 19/2/8 | 24/2/8 |
 | shock | 3/0/0 | 5/1/1 | 7/1/3 | 9/1/4 | 13/2/5 | 17/2/6 |
 | stress | 4/0/0 | 5/1/1 | 6/1/2 | 9/1/2 | 13/1/4 | 16/1/5 |
 | word | 3/0/0 | 5/1/1 | 7/1/3 | 8/1/3 | 10/1/4 | 13/1/5 |
 
-History, true today only for `blast` and `landing` (and a caller's own `frames` of the old types): 1.9.20 IMPACT3 rebuilt the ladders in
+History, true today only for a caller's own `frames` of the old types: 1.9.20 IMPACT3 rebuilt the ladders in
 hand-drawn timing (the owner: more like sakuga MAD, colour inversions on the tokens, accents on their edges, more effects, more dynamic).
 (1.9.21 IMPACT4; 1.9.20 had 9-12 ticks at steps 3-5 with a 4-tick hold. Still at most 2 flash drawings at every step: the longer cut adds
 held palette drawings, pops, slices and own-art frames, not flashes. Step 3 stays at most 11 ticks so a rapid series ~0.48 s apart

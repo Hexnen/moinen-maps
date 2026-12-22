@@ -35,8 +35,8 @@ export async function run(ok) {
     for ( const i of [3, 4, 5] ) {
       const st = K.steps[i], pk = peakOf({ frames: st });
       if ( drawn(st) ) {
-        /* 1.9.44: a shot has no slash to hold on (its light holds, three drawings), a blade holds on its line, stress in its waves */
-        ok(st.filter((s) => FRAMES[s.type].full).every((s) => s.stop && s.fig) && st.filter((s) => ["hold", "cut", "mind", "flare"].includes(s.type)).reduce((a, s) => a + s.ticks, 0) >= 2, `figures: ${id} step ${i}: the drawings do not hold on the figures`);
+        /* 1.9.44: a shot has no slash to hold on (its light holds, three drawings), a blade holds on its line, stress in its waves; 1.9.45: a blast on its ball of light */
+        ok(st.filter((s) => FRAMES[s.type].full).every((s) => s.stop && s.fig) && st.filter((s) => ["hold", "cut", "mind", "flare", "core", "blaze"].includes(s.type)).reduce((a, s) => a + s.ticks, 0) >= 2, `figures: ${id} step ${i}: the drawings do not hold on the figures`);
         const ng = st.findIndex((s) => s.type === "nega"); ok(ng < 0 ? !["crit", "ko"].includes(id) : ng > st.findIndex((s) => ["hold", "cut", "flare"].includes(s.type)), `figures: ${id} step ${i}: no negative after the still`);
         ok(["recoil", "ripple"].includes(st.at(-1).type) && st[0].type === "wind", `figures: ${id} step ${i}: no tension before or recoil after`);
         if ( ["hit", "heavy", "crit", "ko"].includes(id) ) ok(st.slice(pk.index + 1).some((s) => s.fig === "i" || s.fig === "p"), `figures: ${id} step ${i}: the twins have no palette jump after the blow`);
@@ -500,16 +500,17 @@ async function life(ok) {
         return { data: d }; };
       return el; };
     const c1 = tok("c1", 1900, 1000), c2 = tok("c2", 1500, 1000), w1 = tok("w1", 1900, 1000), w2 = tok("w2", 1500, 1000);
-    /* (ANIME: on a blow that still paints palette figures; the drawn critical has its own check) */ const cold = I.play({ kind: "landing", magnitude: 1.9, seed: 8, subject: c1, from: c2 }); const coldJobs = cold.jobN, coldPlan = JSON.stringify(cold.plan.frames.map((f) => [f.type, f.fig, f.seed, f.at, f.ms])); cold.stop();
+    /* (ANIME: since 1.9.45 no kind paints palette figures any more; a caller's own list of drawings still may, Talking Heads does) */ const old = [["lines", "k"], ["window", "o"], ["slam", "o"], ["fig", "i"], ["fig", "p"], ["fig", "h"], ["cracks", "n"], ["ring", "r"], ["fade", "r"]].map(([type, fig]) => ({ type, fig, stop: type === "fig" }));
+    const cold = I.play({ kind: "landing", frames: old, magnitude: 1.9, seed: 8, subject: c1, from: c2 }); const coldJobs = cold.jobN, coldPlan = JSON.stringify(cold.plan.frames.map((f) => [f.type, f.fig, f.seed, f.at, f.ms])); cold.stop();
     await E.tick(600);
     const flashes0 = I.stats.played, done0 = I.stats.warmFor ?? 0;
-    const n = I.warmFor({ kind: "landing", magnitude: 1.9, seed: 8, subject: w1, from: w2 });
+    const n = I.warmFor({ kind: "landing", frames: old, magnitude: 1.9, seed: 8, subject: w1, from: w2 });
     ok(n >= 2 && kidsNow() === 0 && (I.stats.warmFor ?? 0) === done0, `figures life: warmFor queues its work and does none of it in the call (${n} pieces, ${kidsNow()} elements)`);
     let most = 0, last = I.stats.warmFor ?? 0;
     for ( let t = 0; t < 3000; t += 16 ) { await E.tick(16); const d = (I.stats.warmFor ?? 0) - last; last += d; if ( d > most ) most = d; }
     ok((I.stats.warmFor ?? 0) - done0 >= n && most === 1, `figures life: the named blow's art is worked out one piece per idle moment (${(I.stats.warmFor ?? 0) - done0} pieces, ${most} at most at once)`);
     ok(kidsNow() === 0 && I.stats.played === flashes0, "figures life: warmFor shows nothing and counts no impact");
-    const hw = I.play({ kind: "landing", magnitude: 1.9, seed: 8, subject: w1, from: w2 });
+    const hw = I.play({ kind: "landing", frames: old, magnitude: 1.9, seed: 8, subject: w1, from: w2 });
     ok(coldJobs >= 3 && hw.jobN === 0, `figures life: after warmFor the play queues no art job (${hw.jobN}; without it ${coldJobs})`);
     ok(JSON.stringify(hw.plan.frames.map((f) => [f.type, f.fig, f.seed, f.at, f.ms])) === coldPlan, "figures life: the play after warmFor plans the very same drawings");
     hw.stop(); await E.tick(600);

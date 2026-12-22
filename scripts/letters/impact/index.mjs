@@ -56,6 +56,9 @@ export function createImpact(L, tools = null) {
   const tokenObj = (a) => { const t = typeof a === "string" ? globalThis.canvas?.tokens?.get?.(a) : a?.documentName === "Token" ? a.object : a; return t && !t.destroyed && t.center && t.document ? t : null; };
   const drawable = (s) => !!s && ["HTMLImageElement", "HTMLCanvasElement", "ImageBitmap", "HTMLVideoElement", "OffscreenCanvas"].some((n) => globalThis[n] && s instanceof globalThis[n]);
   const boardRect = () => { try { return canvas.app.view.getBoundingClientRect(); } catch { return { left: 0, top: 0 }; } };
+  /* where a point of the map given as the subject is on this screen NOW (null: the subject is no point of the map) */
+  const pointOf = (spec) => { const a = spec.subject; return spec.space === "world" && a && !isTokenRef(a) && !isWord(a) && Number.isFinite(a.x) && Number.isFinite(a.y) && typeof a.getBoundingClientRect !== "function"
+    ? () => { try { const p = toClient({ x: a.x + (a.w ?? a.width ?? 0) / 2, y: a.y + (a.h ?? a.height ?? 0) / 2 }); return [p.x, p.y]; } catch { return null; } } : null; };
   const toClient = (p) => { const g = canvas.stage.toGlobal(p), r = boardRect(); return { x: r.left + g.x, y: r.top + g.y }; };
   function silOf(src, frame, w, h, rot = 0) {
     if ( !drawable(src) ) return null;
@@ -201,6 +204,7 @@ export function createImpact(L, tools = null) {
     if ( e.local && Number.isFinite(nearR(e)) ) e.local.r = Math.min(e.local.r, Math.max(e.R * 1.6, nearR(e) / 1.12));
     const rim = sub.sil && plan.step <= 2 ? (plan.step <= 1 ? 0.95 : 0.85) : 0.7;
     const ha = dir != null ? dir : (sub.sil && plan.step <= 2 ? -Math.PI * (0.2 + ((plan.seed >>> 3) % 60) / 100) : null);
+    e.ax = sub.cx; e.ay = sub.cy;   // a blast's own point, also just off this view
     e.hx = ha != null ? cx - Math.cos(ha) * R * rim : cx; e.hy = ha != null ? cy - Math.sin(ha) * R * rim : cy;
     return e;
   }
@@ -367,7 +371,7 @@ export function createImpact(L, tools = null) {
 <feMerge><feMergeNode in="drop"/><feMergeNode in="ink"/><feMergeNode in="paper"/><feMergeNode in="SourceGraphic"/></feMerge>`;
   }
   function keepWords(h, f) {
-    const words = keepList(h.spec).filter(isWord);
+    const words = h.gl && f.type === "wind" && (h.plan.kind === "blast" || h.plan.kind === "landing") ? [] : keepList(h.spec).filter(isWord);   // (a word still flying in while a blast draws breath: the scene's own is enough, a copy would stand beside it)
     if ( !words.length ) return 0;
     h.copies ??= new Map();
     if ( !h.top ) { h.top = document.createElement("div"); Object.assign(h.top.style, { position: "absolute", inset: "0", zIndex: "2", pointerEvents: "none" }); h.wrap.appendChild(h.top); }
@@ -697,7 +701,7 @@ export function createImpact(L, tools = null) {
     const card = plan.mode === "full" && isAnime(plan) && !armed?.twin && ani.ready();   // (a play of a prepare made in twins keeps them)
     if ( !card && isAnime(plan) ) { twinPlan(plan); if ( plan.mode === "full" ) ani.boot(); }
     h.env = envOf(spec, plan, sub);
-    if ( card ) h.gl = ani.session(h, trackOf, () => keepList(spec).filter(isWord).map((a) => boxOf(a, spec)).filter(Boolean));
+    if ( card ) h.gl = ani.session(h, trackOf, () => keepList(spec).filter(isWord).map((a) => boxOf(a, spec)).filter(Boolean), pointOf(spec));   // (a blast's point follows the map: a view that moves during it)
     /* IMPACT5 (item 2): the figures' art is worked out NOW, at the call (usually ahead of the blow), never in a frame of the impact */
     /* ENG24 (CALLER5-E3/E4): only the figures' base at the call; every other art the drawings need is a job worked off one per task
        between frames (never in a frame of the impact), then the drawings are painted ahead the same way */

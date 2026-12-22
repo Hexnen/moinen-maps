@@ -4,13 +4,13 @@
 // Run from check-impact.mjs (`run`), or alone: node scripts/letters/impact/check-anime.mjs -> "impact anime: N checks, F failed".
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FRAMES, KIND_IDS, KINDS, LIMITS, TICK, planImpact, safety, twinPlan, trimWind, isFlash } from "./plan.mjs";
-import { ANIME, FIELDS, ampOf, isAnime, lookOf, phaseOf, poseAt } from "./anime.mjs";
+import { reachOf, areaKind, ANIME, FIELDS, ampOf, isAnime, lookOf, phaseOf, poseAt } from "./anime.mjs";
 import { cutFigureG, inkMapG } from "./cutout.mjs";
 import { runSteps } from "./draw.mjs";
 
 const P0 = { enabled: true, motion: "full", flashes: true, photosafe: true };
 /* the light of a whole-view drawing, measured on rendered frames (mean luminance, rounded); the scene in between = 0.35, a jolt = the scene */
-const LIGHT = { crack: 0.03, flare: 0.6, hold: 0.45, nega: 0.08, cut: 0.1, mind: 0.08, wave: 0.6, shadow: 0.03, glare: 0.8, slam: 0.5 };
+const LIGHT = { core: 0.06, blaze: 0.6, nova: 0.1, crack: 0.03, flare: 0.6, hold: 0.45, nega: 0.08, cut: 0.1, mind: 0.08, wave: 0.6, shadow: 0.03, glare: 0.8, slam: 0.5 };
 /* swings of 0.1 or more in opposite directions, the way back to the scene included; two swings = one flash */
 function flashes(frames) {
   let ref = 0.35, dir = 0, n = 0;
@@ -35,6 +35,15 @@ export async function run(ok) {
       ok(!isAnime(c) && c.frames.every((f) => !f.full), `anime: ${n}: a calm seat (${JSON.stringify(pr)}) gets no drawn full-view frame, no bent scene`);
     }
   }
+  /* 1.9.45: how far a blast's picture reaches says how big it was: it grows with the step and with the radius on this screen, a small one
+     far away stays small, only the strongest always takes the view; a blast has a point, no pair, and a word of its own for each strength */
+  { const W = 1920, H = 1080, full = Math.hypot(W, H), r = [0, 1, 2, 3, 4, 5].map((s) => reachOf(s, 60, W, H));
+    ok(r.every((v, i) => !i || v > r[i - 1]) && r[5] >= full && r[2] < H / 2 && reachOf(3, 20, W, H) < H / 5 && reachOf(4, 60, W, H) > reachOf(4, 30, W, H), `anime: a blast's reach grows with its strength and size (${r.map(Math.round)})`);
+    ok(areaKind("blast") && areaKind("landing") && !KIND_IDS.some((k) => areaKind(k) && !["blast", "landing"].includes(k)), "anime: only the blast and the landing are drawn from a point");
+    for ( const kind of ["blast", "landing"] ) {
+      const st = [0.2, 0.5, 0.7, 1.1, 1.5, 1.9].map((m) => planImpact({ kind, magnitude: m, seed: 1 })), n = st.map((p) => p.frames.filter((f) => f.full).reduce((a, f) => a + f.ticks, 0));
+      ok(n[0] === 0 && n[1] === 0 && n[2] >= 1 && n.every((v, i) => i < 2 || v > n[i - 1]) && st.every((p, i) => p.frames.some((f) => f.type === "nova") === (i === 5)), `anime: ${kind}: fewer drawings the weaker, the negative for the strongest alone (${n})`);
+    } }
   /* a carried drawing on its own is a flash like any other */
   { const p = planImpact({ frames: ["flare", "lines", "hold", "lines", "flare", "nega"] }); ok(p.frames.filter(isFlash).length === 4, "anime: a white drawing that follows no other counts as a flash");
     const g = safety(p, P0, { flashLog: [], now: 0, t0: 0 }); ok(g.frames.filter((f) => f.full).length <= 2, "anime: ... and the guard rations it"); }

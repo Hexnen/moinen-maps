@@ -47,16 +47,17 @@ export async function run(ok) {
     ok(len.every((v, i) => i === 0 || v >= len[i - 1]), `impact: kind ${id} does not get longer with strength (${len})`);
     ok(K.steps[5].some((s) => FRAMES[s.type].full) && K.steps[4].some((s) => FRAMES[s.type].full), `impact: kind ${id} at full strength has no full-field frame`);
     /* ANIME (1.9.44, the owner 2026-12-21 on the comic frames: ugly, «chodziło mi takie jak z anime», the whole family approved): a kind cut
-       from the critical's drawings (every one but blast and landing) has NO old ornament in it; its weakest blow has no drawing at all (a
+       from the critical's drawings (since 1.9.45 every one: blast and landing have their own drawings) has NO old ornament in it; its weakest blow has no drawing at all (a
        knock-down aside: it is never weak), an ordinary one exactly one, a strong one one flash; two flashes only from step 4 (a knock-down
        ends in the negative on every rung). The old rule (under 0.85 no full-field frame) held a look of many small stickers; what it
-       protected, an ordinary moment that does not glare, is the count here and the lengths below. Blast and landing keep the old rules */
+       protected, an ordinary moment that does not glare, is the count here and the lengths below. A blast's or a landing's step 1 is the wave
+       alone (the followers of a volley, a shock wave without fire), and their step 2 is a light round the point, never the view (check-anime) */
     const drawn = isAnime({ frames: K.steps[2] }), light = (t) => t.filter((s, k) => isFlash({ ...FRAMES[s.type], type: s.type }) && !(FRAMES[s.type].carries && FRAMES[t[k - 1]?.type]?.full && (FRAMES[s.type].carries !== "same" || t[k - 1].type === s.type))).length;
-    ok(drawn || ["blast", "landing"].includes(id), `impact: kind ${id} is not drawn in the anime cut`);
+    ok(drawn, `impact: kind ${id} is not drawn in the anime cut`);
     if ( drawn ) {
       ok(K.steps.every((t) => t.every((s) => ANIME.has(s.type))), `impact: kind ${id} mixes the old ornaments into the drawn cut`);
       if ( !["crit", "ko"].includes(id) ) {
-        ok(K.steps.map(light).every((n, i) => n <= [0, 1, 1, 1, 2, 2][i]) && K.steps[1].filter((s) => FRAMES[s.type].full).reduce((a, s) => a + s.ticks, 0) === 1, `impact: kind ${id} flashes more than its strength (${K.steps.map(light)})`);
+        ok(K.steps.map(light).every((n, i) => n <= [0, 1, 1, 1, 2, 2][i]) && K.steps[1].filter((s) => FRAMES[s.type].full).reduce((a, s) => a + s.ticks, 0) === (["blast", "landing"].includes(id) ? 0 : 1), `impact: kind ${id} flashes more than its strength (${K.steps.map(light)})`);
         ok(len[0] <= 4 && len[1] <= 6 && len[2] <= 8 && len[3] <= 11, `impact: kind ${id} holds the view too long for its strength (${len})`);
         /* never more than the critical of the same strength: shorter, and less time as a full-view drawing (from step 3, where a critical lives) */
         const full = (t) => t.reduce((a, s) => a + (FRAMES[s.type].full ? s.ticks : 0), 0), C = KINDS.crit.steps;
@@ -274,7 +275,7 @@ export async function run(ok) {
       ok(ctx.log.depth === 0, `impact: ${type} leaves the context saved (dir ${dir})`);
       ok(ctx.log.pts.every(Number.isFinite), `impact: ${type} draws a non-finite point (dir ${dir})`);
       const field = ctx.log.rects.find((r) => r[0] === 0 && r[1] === 0 && r[2] === 1600 && r[3] === 900);
-      if ( ["shadow", "glare", "swap", "window", "crack", "flare", "hold", "cut", "wave"].includes(type) ) ok(!!field, `impact: ${type} does not fill the frame`);
+      if ( ["shadow", "glare", "swap", "window", "crack", "flare", "hold", "cut", "wave", "core", "blaze"].includes(type) ) ok(!!field, `impact: ${type} does not fill the frame`);
       else ok(!field, `impact: ${type} fills the frame but is not listed for it`);
       if ( field ) ok(!isRed(field[4]), `impact: ${type} fills the frame with saturated red under the guard (${field[4]})`);
       /* FXI-ENGINE (ADVI 9): where a drawing changes the scene: a full-field frame anywhere; any other drawing only inside a panel of at
