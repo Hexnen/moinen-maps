@@ -1,10 +1,10 @@
 /* MAPBLAST: a map blast's IMPACT FRAME (the lettering engine's L.impact, kind "blast" / "landing"), the pure part - no Foundry, no engine.
    What it decides, from what every seat shares only (a firing's page, a moment's main event, the shared clock):
      - WHICH blasts get one and HOW STRONG (blastOfPage / blastOfMoment): the frame's strength follows the blast's size by the same
-       hierarchy as its word (the page's rank: a grenade, a shell, a bomb, the meteor), so a grenade is a panel round the blast and only a
-       bomb or the meteor takes the whole view; a landing is its own kind; a lightning strike has none (it has its own light);
+       hierarchy as its word (the page's rank: a grenade, a shell, a bomb, the meteor), so a grenade is a light round the blast and only a
+       bomb or the meteor takes the whole view (how far it reaches: the engine, from the blast's radius on the seat's screen); a landing is its own kind; a lightning strike has none (it has its own light);
      - THE VOLLEY RULE (volley): of blasts that follow each other within VOLLEY_MS only the first is drawn at its strength (the "lead");
-       the others get the engine's flash-free rung (QUIET: lines, a star, a ring - nothing done to the scene, no hit-stop), unless one is
+       the others get the engine's flash-free rung (QUIET: the wave alone - no drawing, no hit-stop), unless one is
        a whole step stronger than the lead before it. Decided on the blasts' shared moments, the same on every seat;
      - THE CALL (specOf): one seed per blast, the blow at the instant of the main word's contact, the word kept readable on the frame.
    The runtime (sfx.mjs armBlast) adds this seat's own needs, which can only LOWER: its view (a seat that does not have the blast in
@@ -61,7 +61,7 @@ export function blastOfPage(pg, rec, grid = 100) {
       break;
     // (a body coming down: the blow goes into the ground - screen-down - unless the firing names its way)
     case "thud": kind = "landing"; magnitude = within(1.0, 0.3, rG); dir ??= 90; break;
-    // (a wave alone, no fireball: lines and a ring, the scene untouched)
+    // (a wave alone, no fireball: the picture bends, no drawing)
     case "shockwave": magnitude = QUIET; soft = true; break;
     default: return null;                                     // (a lightning strike: its own flash lights the scene - question MAPBLAST-2)
   }
@@ -119,18 +119,28 @@ export function noteKey(list, b) {
 /** the strength a blast is drawn at: its own as a lead, at most QUIET as a follower */
 export const drawnMag = (b, lead) => (lead ? b.magnitude : Math.min(b.magnitude, QUIET));
 
-/** Does a seat have the blast in view? Its centre inside the seat's map view ({ x0, y0, x1, y1 } scene px). */
-export const inView = (b, v) => !!v && b.x >= v.x0 && b.x <= v.x1 && b.y >= v.y0 && b.y <= v.y1;
+/** Does a seat have the blast in view? Its centre inside the seat's map view ({ x0, y0, x1, y1 } scene px), or `past` (scene px) off its
+    edge: a blast just off the view still lights it (the engine draws it from its own point, nothing is moved onto the view). */
+export const inView = (b, v, past = 0) => !!v && b.x >= v.x0 - past && b.x <= v.x1 + past && b.y >= v.y0 - past && b.y <= v.y1 + past;
+/** how far off the view's edge a blast still shows there, in its own radii (a follower's wave alone: not at all) */
+export const PAST_K = 1.5;
+/** the tokens a blast's light throws shadows from: the nearest NEAR_MAX within NEAR_K radii (at least NEAR_SQ squares) of its point.
+    `list` = [{ x, y (the centre, scene px), ref }]; a seat hands over what it has, the engine draws only what that seat may see */
+export const NEAR_MAX = 8, NEAR_K = 9, NEAR_SQ = 5;
+export function nearBlast(b, list, grid = 100) {
+  const far = Math.max(b.r * NEAR_K, NEAR_SQ * (grid || 100));
+  return (list ?? []).map((q) => ({ q, d: Math.hypot(q.x - b.x, q.y - b.y) })).filter((e) => e.d <= far).sort((m, n) => m.d - n.d).slice(0, NEAR_MAX).map((e) => e.q.ref);
+}
 
 /**
  * The engine call of a blast (L.impact.play's spec). The table's part: kind, strength (lead or quiet), place, radius, seed, the blow's
  * instant, the way it came in. `seat` = this seat's needs, which only lower: noFlash (-> the gentle variant: no full-field drawing, no
  * hit-stop), noShake (-> no shove), reduced (-> one still). A firing that shakes the screen itself is not shoved a second time.
- * `keep`: the word(s) kept readable on the frame (an array the caller fills when the word starts).
+ * `keep`: the word(s) kept readable on the frame (an array the caller fills when the word starts). `also`: the tokens round it (nearBlast).
  */
-export function specOf(b, { lead = true, sceneId = "", blowAt = null, keep = null, seat = {} } = {}) {
+export function specOf(b, { lead = true, sceneId = "", blowAt = null, keep = null, also = null, seat = {} } = {}) {
   return { kind: b.kind, magnitude: drawnMag(b, lead), subject: { x: b.x, y: b.y }, space: "world", area: b.r, seed: `mapblast|${sceneId}|${b.id}`,
-    ...(Number.isFinite(blowAt) ? { blowAt } : {}), ...(keep ? { keep } : {}), ...(Number.isFinite(b.dir) ? { dir: b.dir } : {}),
+    ...(Number.isFinite(blowAt) ? { blowAt } : {}), ...(keep ? { keep } : {}), ...(also?.length ? { also } : {}), ...(Number.isFinite(b.dir) ? { dir: b.dir } : {}),
     ...(b.shake || seat.noShake ? { punch: false } : {}), ...(seat.noFlash ? { gentle: true } : {}), ...(seat.reduced ? { reduced: true } : {}) };
 }
 

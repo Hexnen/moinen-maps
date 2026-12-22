@@ -5,6 +5,7 @@
 // seat equality (plans with the figures' part are one pure function of the call; a hidden token never takes part), the table settings
 // full / local / off, and the cost (a picture's art is worked out once, a bounded number of draw calls per drawing).
 // Run from check-impact.mjs (`run`), or alone: node scripts/letters/impact/check-figures.mjs -> "impact figures: N checks, F failed".
+import { isAnime } from "./anime.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { planImpact, safety, isFlash, peakOf, FRAMES, KINDS, KIND_IDS, LIMITS, TONES, FIG, FIG_BRIGHT, FIG_HELD, FIG_TWIN, isRed, TICK, INK } from "./plan.mjs";
 import { paintFrame, paintFigLayers, figTreat, popOf, cutScale, cutOffset, frameEnv, starOf, nearR, morphAmt, morphStats, panelPoly, heldPixels, relY, invPixels, postPixels, origPixels, redSafePixels, rimColor, ENLARGED, unpinkRgb, artJobs, warmBase, FLASH_STAR } from "./draw.mjs";
@@ -20,20 +21,32 @@ export async function run(ok) {
     K.steps.forEach((st, i) => {
       for ( const s of st ) if ( s.fig !== undefined ) ok(Object.hasOwn(FIG, s.fig), `figures: ${id} step ${i} names an unknown figure treatment ${s.fig}`);
       /* designed inside the guard: a lone impact is never thinned (at most fullPerImpact flash drawings) */
-      const fl = st.filter((s) => isFlash({ ...FRAMES[s.type], type: s.type })).length;
+      const fl = st.filter((s, k) => isFlash({ ...FRAMES[s.type], type: s.type }) && !(FRAMES[s.type].carries && FRAMES[st[k - 1]?.type]?.full)).length;   // ANIME: a white drawing after a full-view one goes on in its light (check-impact `opens`)
       ok(fl <= LIMITS.fullPerImpact, `figures: ${id} step ${i} lists ${fl} flash drawings (the guard would thin it)`);
     });
     if ( id === "word" ) continue;
     /* every rung lets the figures take part; from step 3 the hit-stop holds on the figures, their palette jumps (at least one negative /
        posterised drawing after the blow), the figure stands in its own colours on the scene's negative */
     K.steps.forEach((st, i) => ok(st.some((s) => s.fig), `figures: ${id} step ${i} leaves the figures out`));
+    /* ANIME (1.9.43, the owner 2026-12-21 on these palette frames: ugly; «chodziło mi takie jak z anime», approved on a film): the critical
+       and the strong knock-down are the hand-drawn cut: there the figures take part as silhouettes in every full-view drawing, the
+       hit-stop holds on those drawings and the negative shows the figures cut out of it. The other kinds keep the rule below */
+    const drawn = (st) => isAnime({ frames: st });
     for ( const i of [3, 4, 5] ) {
       const st = K.steps[i], pk = peakOf({ frames: st });
+      if ( drawn(st) ) {
+        /* 1.9.44: a shot has no slash to hold on (its light holds, three drawings), a blade holds on its line, stress in its waves; 1.9.45: a blast on its ball of light */
+        ok(st.filter((s) => FRAMES[s.type].full).every((s) => s.stop && s.fig) && st.filter((s) => ["hold", "cut", "mind", "flare", "core", "blaze"].includes(s.type)).reduce((a, s) => a + s.ticks, 0) >= 2, `figures: ${id} step ${i}: the drawings do not hold on the figures`);
+        const ng = st.findIndex((s) => s.type === "nega"); ok(ng < 0 ? !["crit", "ko"].includes(id) : ng > st.findIndex((s) => ["hold", "cut", "flare"].includes(s.type)), `figures: ${id} step ${i}: no negative after the still`);
+        ok(["recoil", "ripple"].includes(st.at(-1).type) && st[0].type === "wind", `figures: ${id} step ${i}: no tension before or recoil after`);
+        if ( ["hit", "heavy", "crit", "ko"].includes(id) ) ok(st.slice(pk.index + 1).some((s) => s.fig === "i" || s.fig === "p"), `figures: ${id} step ${i}: the twins have no palette jump after the blow`);
+        continue;
+      }
       ok(st.some((s) => s.type === "fig" && s.stop) || id === "slash" && i === 3 && st.some((s) => s.stop && s.fig), `figures: ${id} step ${i}: the hit-stop does not hold on the figures`);
       ok(st.slice(pk.index + 1).some((s) => s.fig === "i" || s.fig === "p"), `figures: ${id} step ${i}: no palette jump after the blow`);
       ok(st.some((s) => (s.type === "slam" || s.type === "tear" || s.type === "window") && s.fig === "o"), `figures: ${id} step ${i}: the figures do not stand in their own colours on the negative`);
     }
-    for ( const i of [4, 5] ) ok(K.steps[i].some((s) => s.kick === -1) && K.steps[i].filter((s) => s.punch > 0).length >= 2, `figures: ${id} step ${i}: the frame does not shake (punch then kick back)`);
+    if ( !drawn(K.steps[4]) ) for ( const i of [4, 5] ) ok(K.steps[i].some((s) => s.kick === -1) && K.steps[i].filter((s) => s.punch > 0).length >= 2, `figures: ${id} step ${i}: the frame does not shake (punch then kick back)`);
     /* the figures' part builds: palette drawings (i, p, k) never fewer at a stronger step */
     const jumps = K.steps.map((st) => st.filter((s) => FIG_BRIGHT.has(s.fig)).length);
     ok(jumps.every((v, i) => i === 0 || v >= jumps[i - 1]), `figures: ${id}: the figures' palette jumps do not build with the strength (${jumps})`);
@@ -42,11 +55,15 @@ export async function run(ok) {
     /* IMPACT4 (the owner: one roll, a show the table watches for minutes): step 5 is a cut of at least 20 ticks with a hold of at least 4, the
        one-on-one blows (hit, heavy, crit, ko) the whole second (was: exactly 12 ticks, the old limit) */
     const len5 = st5.reduce((a, s) => a + s.ticks, 0);
-    ok(len5 >= 20 && len5 <= LIMITS.maxTicks && (!["hit", "heavy", "crit", "ko"].includes(id) || len5 === LIMITS.maxTicks) && st5.filter((s) => s.stop).reduce((a, s) => a + s.ticks, 0) >= 4, `figures: ${id} step 5 is not the longest held cut (${len5} ticks)`);
+    /* (a drawn kind: under the critical, check-impact) */
+    ok(drawn(st5) && !["crit", "ko"].includes(id) ? len5 >= 16 && st5.filter((s) => s.stop).reduce((a, s) => a + s.ticks, 0) >= 4 : len5 >= 20 && len5 <= LIMITS.maxTicks && (!["hit", "heavy", "crit", "ko"].includes(id) || len5 === LIMITS.maxTicks) && st5.filter((s) => s.stop).reduce((a, s) => a + s.ticks, 0) >= 4, `figures: ${id} step 5 is not the longest held cut (${len5} ticks)`);
     /* step 3 stays short enough that a rapid series (blows ~0.48 s apart) still plays: at most 11 ticks */
-    ok(K.steps[3].reduce((a, s) => a + s.ticks, 0) <= 11, `figures: ${id} step 3 is longer than 11 ticks`);
+    /* (ANIME: the hand-drawn cut is longer: 17 ticks; in a rapid series it still plays, its tension gives way: trimWind, check-seats) */
+    ok(K.steps[3].reduce((a, s) => a + s.ticks, 0) <= (drawn(K.steps[3]) ? 17 : 11), `figures: ${id} step 3 is longer than 11 ticks`);
   }
-  { const c5 = KINDS.crit.steps[5], spect = (st) => st.filter((s) => s.fig).length + st.filter((s) => s.punch > 0).length + st.filter((s) => FRAMES[s.type].full).length;
+  /* ANIME: "the most" is the time the view itself is a drawing or bent (was: how many effects are piled up; the drawn critical has fewer
+     pictures, each of them the whole screen) */
+  { const c5 = KINDS.crit.steps[5], spect = (st) => st.reduce((a, s) => a + s.ticks * (FRAMES[s.type].full ? 3 : ["recoil", "wind", "ripple"].includes(s.type) ? 1 : 0), 0);
     ok(KIND_IDS.every((id) => spect(KINDS[id].steps[5]) <= spect(c5)), "figures: the strongest critical is the most spectacular picture of all kinds"); }
   /* frames differ from hit to hit: the palette order and the rim's accent change with the seed (the same seed, the same everywhere) */
   { const seqs = new Set(), tones = new Set();
@@ -483,16 +500,17 @@ async function life(ok) {
         return { data: d }; };
       return el; };
     const c1 = tok("c1", 1900, 1000), c2 = tok("c2", 1500, 1000), w1 = tok("w1", 1900, 1000), w2 = tok("w2", 1500, 1000);
-    const cold = I.play({ kind: "crit", magnitude: 1.9, seed: 8, subject: c1, from: c2 }); const coldJobs = cold.jobN, coldPlan = JSON.stringify(cold.plan.frames.map((f) => [f.type, f.fig, f.seed, f.at, f.ms])); cold.stop();
+    /* (ANIME: since 1.9.45 no kind paints palette figures any more; a caller's own list of drawings still may, Talking Heads does) */ const old = [["lines", "k"], ["window", "o"], ["slam", "o"], ["fig", "i"], ["fig", "p"], ["fig", "h"], ["cracks", "n"], ["ring", "r"], ["fade", "r"]].map(([type, fig]) => ({ type, fig, stop: type === "fig" }));
+    const cold = I.play({ kind: "landing", frames: old, magnitude: 1.9, seed: 8, subject: c1, from: c2 }); const coldJobs = cold.jobN, coldPlan = JSON.stringify(cold.plan.frames.map((f) => [f.type, f.fig, f.seed, f.at, f.ms])); cold.stop();
     await E.tick(600);
     const flashes0 = I.stats.played, done0 = I.stats.warmFor ?? 0;
-    const n = I.warmFor({ kind: "crit", magnitude: 1.9, seed: 8, subject: w1, from: w2 });
+    const n = I.warmFor({ kind: "landing", frames: old, magnitude: 1.9, seed: 8, subject: w1, from: w2 });
     ok(n >= 2 && kidsNow() === 0 && (I.stats.warmFor ?? 0) === done0, `figures life: warmFor queues its work and does none of it in the call (${n} pieces, ${kidsNow()} elements)`);
     let most = 0, last = I.stats.warmFor ?? 0;
     for ( let t = 0; t < 3000; t += 16 ) { await E.tick(16); const d = (I.stats.warmFor ?? 0) - last; last += d; if ( d > most ) most = d; }
     ok((I.stats.warmFor ?? 0) - done0 >= n && most === 1, `figures life: the named blow's art is worked out one piece per idle moment (${(I.stats.warmFor ?? 0) - done0} pieces, ${most} at most at once)`);
     ok(kidsNow() === 0 && I.stats.played === flashes0, "figures life: warmFor shows nothing and counts no impact");
-    const hw = I.play({ kind: "crit", magnitude: 1.9, seed: 8, subject: w1, from: w2 });
+    const hw = I.play({ kind: "landing", frames: old, magnitude: 1.9, seed: 8, subject: w1, from: w2 });
     ok(coldJobs >= 3 && hw.jobN === 0, `figures life: after warmFor the play queues no art job (${hw.jobN}; without it ${coldJobs})`);
     ok(JSON.stringify(hw.plan.frames.map((f) => [f.type, f.fig, f.seed, f.at, f.ms])) === coldPlan, "figures life: the play after warmFor plans the very same drawings");
     hw.stop(); await E.tick(600);

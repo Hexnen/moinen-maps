@@ -23,6 +23,8 @@ import * as P from "../scripts/sfx/sfx-page.mjs";
 import * as BL from "../scripts/sfx/sfx-blast.mjs";
 import * as T from "../scripts/sfx/sfx-table.mjs";
 
+import { reachOf } from "../scripts/letters/impact/anime.mjs";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -162,8 +164,14 @@ await group("ENGINE", async () => {
   }
   for ( const id of ["grenade", "rocket", "bomb", "meteor"] ) {
     const b = fire(id).bl, p = I.plan(BL.specOf(b, { lead: true, sceneId: "S" }));
-    ok(p.step === BL.stepOf(b.magnitude) && p.frames.filter((f) => f.full).length <= 2, `${id}: step ${p.step}, at most two full-field drawings`);
-    if ( id === "grenade" ) ok(p.frames.every((f) => !f.full) && !p.frames.some((f) => f.stop), "a grenade never takes the whole view and never holds the scene");
+    /* (engine 1.9.45: a blast's light holds over its drawings: a black one, then the light, one swing. What counts is the swings of the
+       view's light, not the number of drawings; the longest whole-view stretch stays under a third of a second) */
+    const lit = p.frames.map((f) => (!f.full ? 0.35 : f.cls === "light" ? 0.6 : 0.08)); let ref = 0.35, dirs = 0, last = 0;
+    for ( const v of [...lit, 0.35] ) { if ( Math.abs(v - ref) < 0.1 ) continue; const d = Math.sign(v - ref); if ( d !== last ) { dirs++; last = d; } ref = v; }
+    ok(p.step === BL.stepOf(b.magnitude) && Math.ceil(dirs / 2) <= 2 && p.frames.filter((f) => f.full).reduce((s, f) => s + f.ticks, 0) <= 7, `${id}: step ${p.step}, at most two swings of the view's light (${dirs})`);
+    /* (engine 1.9.45: a grenade's drawing is no panel but a light round its point: it is a full-view TYPE, drawn only as far as reachOf says) */
+    if ( id === "grenade" ) ok(reachOf(p.step, b.r, 1920, 1080) > 0 && reachOf(p.step, b.r, 1920, 1080) < 1080 / 2 && !p.frames.some((f) => f.stop), "a grenade never takes the whole view and never holds the scene");
+    if ( id === "meteor" ) ok(!reachOf(p.step, b.r, 1920, 1080) || reachOf(p.step, b.r, 1920, 1080) >= Math.hypot(1920, 1080) / 2, "a meteor takes the whole view");
     if ( id === "bomb" || id === "meteor" ) ok(p.frames.some((f) => f.full), `${id} takes the whole view`);
     // a seat's "no flash": inside a panel, nothing full, no hold
     const g = I.plan(BL.specOf(b, { lead: true, sceneId: "S", seat: { noFlash: true } }));
@@ -171,11 +179,18 @@ await group("ENGINE", async () => {
     const r = I.plan(BL.specOf(b, { lead: true, sceneId: "S", seat: { reduced: true } }));
     ok(r.frames.filter((f) => f.type !== "rest").length <= 1, `${id}: a reduced-motion seat gets one still at most`);
   }
+  // just off the view's edge a blast still shows; the tokens its light finds: the nearest first, never more than the engine takes
+  const o = { x: -100, y: 500, r: 100 }, vw = { x0: 0, y0: 0, x1: 1000, y1: 1000 };
+  ok(!BL.inView(o, vw) && BL.inView(o, vw, o.r * BL.PAST_K) && !BL.inView({ ...o, x: -200 }, vw, o.r * BL.PAST_K), "a blast off the view's edge by up to PAST_K radii still shows");
+  const near = BL.nearBlast(o, Array.from({ length: 20 }, (_, i) => ({ x: -100 + (19 - i) * 60, y: 500, ref: 19 - i })), 100);
+  ok(near.length === BL.NEAR_MAX && near.every((v, i) => v === i) && !BL.nearBlast(o, [{ x: 5000, y: 500, ref: 1 }], 100).length, "nearBlast: the nearest, at most NEAR_MAX, none far away");
   // a volley of three bombs 300 ms apart, called the way sfx.mjs calls them: no more flash spent than by the one lead
   const bomb = fire("bomb").bl, t0 = E.now() + 400, v = BL.volley([0, 1, 2].map((i) => ({ ...bomb, id: `v${i}`, t: 1000 + i * 300 })));
   const hs = [0, 1, 2].map((i) => I.play(BL.specOf({ ...bomb, id: `v${i}` }, { lead: v.get(`v${i}`) === "lead", sceneId: "S", blowAt: t0 + i * 300 })));
   const leadFlash = hs[0].plan.frames.filter(changesScene).length;
-  ok(leadFlash >= 1 && leadFlash <= 2 && tools.state.flashLog.length === leadFlash, `a volley of three spends the lead's ${leadFlash} flash drawings, no more (${tools.state.flashLog.length})`);
+  /* (engine 1.9.45: the light that follows the black drawing belongs to the same flash: the window counts flashes, not drawings) */
+  const spent = hs[0].plan.frames.filter((f) => changesScene(f) && f.cls !== "light").length;
+  ok(leadFlash >= 1 && spent <= 2 && tools.state.flashLog.length === spent, `a volley of three spends the lead's ${leadFlash} flash drawings, no more (${tools.state.flashLog.length})`);
   ok(hs.slice(1).every((h) => !h.plan || h.plan.frames.filter(changesScene).length === 0), "the followers change nothing of the scene");
   await E.tick(2500);
   ok(hs.every((h) => !h.alive), "all gone");
@@ -187,7 +202,7 @@ await group("ENGINE", async () => {
     const clean = safety(planImpact(spec), P0, { flashLog: [], now: 10000, t0: 10000 + BL.AHEAD_MS });
     const dirty = safety(planImpact(spec), P0, { flashLog: [10000 + BL.AHEAD_MS - 850, 10000 + BL.AHEAD_MS - 849], now: 10000 + BL.AHEAD_MS - 140, t0: 10000 + BL.AHEAD_MS });
     ok(clean.guard.kept === 2 && clean.frames.some((f) => f.full), "asked ahead of every word: the meteor's frame keeps its two flash drawings");
-    ok(dirty.guard.kept === 0 && !dirty.frames.some((f) => f.full), "(the fault it answers: a word that flashed under a second before on one seat took the frame's flash drawings there)");
+    ok(dirty.guard.kept < 2 && !dirty.frames.some((f) => f.type === "core" || f.type === "blaze"), "(the fault it answers: a word that flashed under a second before on one seat took the frame's flash drawings there)");
     const idx = fs.readFileSync(path.join(root, "scripts/letters/impact/index.mjs"), "utf8"), early = Number(idx.match(/FEED_EARLY = (\d+)/)?.[1]);
     ok(BL.AHEAD_MS >= LIMITS.windowMs + BL.CONTACT_MS + 2 * TICK + 100, `AHEAD_MS ${BL.AHEAD_MS} covers the engine's flash window (${LIMITS.windowMs} ms) before the blow, the word's contact and a margin`);
     ok(early >= BL.AHEAD_MS, `AHEAD_MS ${BL.AHEAD_MS} is inside the engine's paint-ahead window (FEED_EARLY ${early}): its drawings are painted in idle time`);
@@ -240,8 +255,8 @@ await group("WIRING", () => {
   const lead = section("scripts/sfx/sfx.mjs", "function blastLead(", "const seatOpt");
   ok(/L\.impact\.mode\?\.\(\) === "off"\s*\) return null;/.test(lead) && /const key = noteBlast\(b\), lead = BL\.volley\(blasts\)\.get\(key\) === "lead"/.test(lead) && /if \( lead \) w\.noFlash = true;/.test(lead), "the table's impact switch off: none; the volley rule; a lead's word marked");
   const arm = section("scripts/sfx/sfx.mjs", "function armBlast(", "function reBlast(");
-  ok(arm.length > 100 && /const vw = mapView\(\)/.test(arm) && /!BL\.inView\(b, vw\)/.test(arm) && /!hereVisible\(b\.x, b\.y\)/.test(arm), "only a seat that has the blast in view and may see the place");
-  ok(/L\.contactAt\(L\.measure\(w\.text, \{ \.\.\.optsOf\(w\), reduced: false \}\)\?\.plan, w\.t\)/.test(arm) && /seat: seatNeeds\(\)/.test(arm) && /keep, seat/.test(arm), "the blow at the word's contact on the table's clock; the seat's needs passed");
+  ok(arm.length > 100 && /const vw = mapView\(\)/.test(arm) && /!BL\.inView\(b, vw, lead \? b\.r \* BL\.PAST_K : 0\)/.test(arm) && /!hereVisible\(b\.x, b\.y\)/.test(arm), "only a seat that has the blast in view and may see the place");
+  ok(/L\.contactAt\(L\.measure\(w\.text, \{ \.\.\.optsOf\(w\), reduced: false \}\)\?\.plan, w\.t\)/.test(arm) && /seat: seatNeeds\(\)/.test(arm) && /keep, also: BL\.nearBlast\(b, tokensHere\(\), grid\(\)\), seat/.test(arm), "the blow at the word's contact on the table's clock; the seat's needs passed");
   ok(!/vision:|setMode|gentle: false|reduced: false \}\)\)\s*;?\s*$/m.test(arm.replace(/reduced: false \}\)\?\.plan/, "")), "nothing in the call raises a seat");
   ok(/w\.blast\.keep\?\.push\(h\);/.test(s), "the word's handle joins the frame's keep when it starts");
   ok(/for \( const h of impacts \) \{ try \{ h\.stop\(\); \}/.test(s), "a scene change stops the frames");

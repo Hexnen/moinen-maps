@@ -1158,7 +1158,7 @@ function play(w) {
        its flash to the frame on every seat alike, and the engine paints the drawings in idle time, not in the word's first frame); a
        blast that is no firing is asked with its word. The blow is at the word's contact on the shared clock (the engine's own measure
        of the table's word); the word is kept readable (an array the word's handle joins when it starts);
-     - this seat: only when it has the blast's centre in its map view and may see the place; its opt-outs lower the frame (specOf);
+     - this seat: only when it has the blast's centre in its map view (or just off its edge, sfx-blast PAST_K) and may see the place; its opt-outs lower the frame (specOf);
        a view that moved between the asking and the word is asked again (reBlast). */
 let blasts = [];               // the blasts known lately ({ id, t (shared ms), magnitude, soft }): the volley rule reads them
 let blastLog = [];             // this seat's log of the impact frames it was asked for (api.sfx.blasts())
@@ -1187,13 +1187,15 @@ const seatOpt = (k) => { try { return game.settings.get(MODULE_ID, k); } catch {
 const seatNeeds = () => ({ noFlash: !!seatOpt("cinNoFlash"), noShake: !!seatOpt("cinNoShake"), reduced: reducedMotion() || seatOpt("cinReduced") === "on" });
 /** this seat's camera: the centre of its window on the scene, its zoom, its window's width in scene px */
 const camNow = () => { try { const v = view(); return { x: (v.x0 + v.x1) / 2, y: (v.y0 + v.y1) / 2, z: canvas.stage?.scale?.x || 1, w: v.x1 - v.x0 }; } catch { return null; } };
+/** the tokens on this seat's canvas a blast's light can throw a shadow from (the ones it shows; the engine asks again what it may see) */
+const tokensHere = () => (canvas.tokens?.placeables ?? []).filter((t) => t.visible && t.center).map((t) => ({ x: t.center.x, y: t.center.y, ref: t }));
 /** This seat's part: the impact frame of blast `b` with its main word `w` (a table word about to be played here). */
 function armBlast(w, { b, lead }, re = false) {
   const vw = mapView(), at = camNow();
   w.blast = { b, lead, at, keep: null, h: null, blowAt: null, ent: null };
   const ent = w.blast.ent = { ...(re ? { re: true } : {}), ...(w.text ? {} : { alone: true }), seat: game.user?.id ?? "", id: b.id, kind: b.kind, magnitude: BL.drawnMag(b, lead), lead, ts: Math.round(b.t), text: w.text, rule: "ok" };
   try {
-    if ( !BL.inView(b, vw) ) ent.rule = "view";
+    if ( !BL.inView(b, vw, lead ? b.r * BL.PAST_K : 0) ) ent.rule = "view";
     else if ( !hereVisible(b.x, b.y) ) ent.rule = "fog";
     else {
       let blowAt = null;
@@ -1201,7 +1203,7 @@ function armBlast(w, { b, lead }, re = false) {
       if ( w.text ) { try { blowAt = L.contactAt(L.measure(w.text, { ...optsOf(w), reduced: false })?.plan, w.t); } catch { blowAt = null; } }
       if ( !Number.isFinite(blowAt) ) blowAt = w.t + BL.CONTACT_MS;
       const keep = [], t0 = performance.now();
-      const h = L.impact.play(BL.specOf(b, { lead, sceneId: canvas.scene?.id ?? "", blowAt, keep, seat: seatNeeds() }));
+      const h = L.impact.play(BL.specOf(b, { lead, sceneId: canvas.scene?.id ?? "", blowAt, keep, also: BL.nearBlast(b, tokensHere(), grid()), seat: seatNeeds() }));
       stats.blastMs = (stats.blastMs ?? 0) + performance.now() - t0; stats.blasts = (stats.blasts ?? 0) + 1;
       Object.assign(w.blast, { keep, h, blowAt });
       // (guard: the flash drawings the engine kept / thinned on this seat - its own photosensitivity ration)
@@ -1221,6 +1223,7 @@ function reBlast(w) {
   try {
     const B = w.blast;
     if ( !B?.at || !BL.viewMoved(B.at, camNow()) ) return;
+    if ( B.h?.alive && B.h.trace?.length ) return;   // (already showing: its point follows the map; stopped now, the blast would lose its frame)
     if ( B.h ) { try { B.h.stop(); } catch {} impacts.delete(B.h); }
     armBlast(w, { b: B.b, lead: B.lead }, true);
   } catch ( err ) { console.warn(`${MODULE_ID} | sfx: a blast's impact frame was not asked again`, err); }

@@ -8,8 +8,11 @@
    ink (stars, lines, silhouettes, halftone, splashes) is painted ahead of time on 2D canvases, one per drawing, and a drawing change
    only swaps which canvas shows. Nothing of Foundry's is kept changed: the frame punch (a shove of the board element) and the
    hit-stop (the canvas ticker held) are undone at the last drawing, by a watchdog timer too. */
-import { planImpact, safety, frameAt, punchAt, localRadius, pick, modeFor, TICK, LIMITS, FRAMES, FRAME_IDS, KINDS, KIND_IDS, TONES, STEP_AT, SERIES_STEP, SERIES_MAX, INK, PAPER, stepOf, tierOf, TIER_AT, seriesBoost, isFlash, peakOf } from "./plan.mjs";
+import { planImpact, safety, frameAt, punchAt, localRadius, pick, modeFor, TICK, LIMITS, FRAMES, FRAME_IDS, KINDS, KIND_IDS, TONES, STEP_AT, SERIES_STEP, SERIES_MAX, INK, PAPER, stepOf, tierOf, TIER_AT, seriesBoost, isFlash, peakOf, twinPlan, trimWind } from "./plan.mjs";
 import { paintFrame, backClip, paintFigLayers, frameEnv, warmBase, artJobs, PAINTERS, nearR, deferCtx, paintFigLayersG, warmFigsG, warmBaseG, runSteps } from "./draw.mjs";
+import { ANIME, isAnime } from "./anime.mjs";       // ANIME (1.9.43): the hand-drawn critical, its pure part
+import { SIDE_MAX } from "./cutout.mjs";
+import { createAnime, figureG } from "./anime-gl.mjs";   // ... and its drawer on the graphics card
 
 const NS = "moinen-letters", KEY = "impact", MODES = ["full", "local", "off"];
 const MAX_PIX = 2.2e6;        // backing pixels of one drawing (a 4K screen is painted at about 1080p: ink is flat, nobody sees it in 40 ms)
@@ -23,7 +26,7 @@ const BACK = {
 
 export function createImpact(L, tools = null) {
   const stats = { played: 0, paintMs: 0, paintMax: 0, painted: 0, showMax: 0, frameMax: 0, last: null };
-  const roots = new Map();
+  const roots = new Map(), ani = createAnime(stats);
   /* FIN-ENGINE: the impacts alive (playing or waiting for their shared start). One AT A TIME means: no two whose time windows overlap; a
      series planned ahead (blows 1.7 s apart, all called at once) plays every blow (before, each new call replaced the waiting one) */
   const lives = new Set();
@@ -54,6 +57,9 @@ export function createImpact(L, tools = null) {
   const tokenObj = (a) => { const t = typeof a === "string" ? globalThis.canvas?.tokens?.get?.(a) : a?.documentName === "Token" ? a.object : a; return t && !t.destroyed && t.center && t.document ? t : null; };
   const drawable = (s) => !!s && ["HTMLImageElement", "HTMLCanvasElement", "ImageBitmap", "HTMLVideoElement", "OffscreenCanvas"].some((n) => globalThis[n] && s instanceof globalThis[n]);
   const boardRect = () => { try { return canvas.app.view.getBoundingClientRect(); } catch { return { left: 0, top: 0 }; } };
+  /* where a point of the map given as the subject is on this screen NOW (null: the subject is no point of the map) */
+  const pointOf = (spec) => { const a = spec.subject; return spec.space === "world" && a && !isTokenRef(a) && !isWord(a) && Number.isFinite(a.x) && Number.isFinite(a.y) && typeof a.getBoundingClientRect !== "function"
+    ? () => { try { const p = toClient({ x: a.x + (a.w ?? a.width ?? 0) / 2, y: a.y + (a.h ?? a.height ?? 0) / 2 }); return [p.x, p.y]; } catch { return null; } } : null; };
   const toClient = (p) => { const g = canvas.stage.toGlobal(p), r = boardRect(); return { x: r.left + g.x, y: r.top + g.y }; };
   function silOf(src, frame, w, h, rot = 0) {
     if ( !drawable(src) ) return null;
@@ -120,12 +126,12 @@ export function createImpact(L, tools = null) {
     if ( spec.figures === false ) return [];
     const out = [];
     if ( sub.sil ) { const a = spec.subject ?? spec.at, t = isTokenRef(a) ? tokenObj(a) : null;
-      out.push({ role: "target", cx: sub.cx, cy: sub.cy, sil: sub.sil, flipX: !!sub.flipX, flipY: !!sub.flipY, id: t ? t.id ?? t.document?.id ?? null : null, ref: t ?? (typeof a?.getBoundingClientRect === "function" ? a : null) }); }
+      out.push({ role: "target", word: isWord(a), cx: sub.cx, cy: sub.cy, sil: sub.sil, flipX: !!sub.flipX, flipY: !!sub.flipY, id: t ? t.id ?? t.document?.id ?? null : null, ref: t ?? (typeof a?.getBoundingClientRect === "function" ? a : null) }); }
     const seen = new Set(out.map((g) => g.id).filter(Boolean));
     const add = (a, role) => { if ( out.length >= FIGS_MAX ) return; const g = figOf(a, spec, role); if ( g && !(g.id && seen.has(g.id)) ) { out.push(g); if ( g.id ) seen.add(g.id); } };
     if ( spec.from ) add(spec.from, "from");
     for ( const a of (Array.isArray(spec.also) ? spec.also : spec.also ? [spec.also] : []) ) add(a, "also");
-    for ( const g of out ) g.base = trackOf(g);
+    for ( const g of out ) { g.base = trackOf(g); if ( Number(spec.detail) > 0 ) g.sil.side = Number(spec.detail); }   // 1.9.46: a figure as large as the view, drawn finer
     return out;
   }
   /* IMPACT4: where a figure's token is NOW on this screen (its picture as last rendered: a reaction pose, a knock-back, a fall, the frame's
@@ -179,7 +185,7 @@ export function createImpact(L, tools = null) {
         if ( p && Number.isFinite(p.x) && Math.hypot(sub.cx - p.x, sub.cy - p.y) > 1 ) dir = Math.atan2(sub.cy - p.y, sub.cx - p.x);
       } catch {}
     }
-    const e = { W, H, cx, cy, R, dir, mag: plan.magnitude, step: plan.step, kind: plan.kind, tone: plan.tone, sil: sub.sil, redOk: false, figLayers: plan.mode === "full",   // IMPACT4: figure layers follow their tokens; the gentle panel keeps its figures inside its clip
+    const e = { W, H, cx, cy, R, dir, mag: plan.magnitude, step: plan.step, kind: plan.kind, tone: plan.tone, sil: sub.sil, redOk: false, above: spec.above === true, figLayers: plan.mode === "full",   // IMPACT4: figure layers follow their tokens; the gentle panel keeps its figures inside its clip
       figs: figsOf(spec, sub), rimTone: plan.rimTone,   /* IMPACT3: the figures that take part on this seat (the ones it may see) */   /* ENGTABLE: the guard is always on (red stays rationed) */
       /* the gentle panel: round the subject, sized from it (FIN-ENGINE FXIT-E2: a far-zoom token gets a panel of a few token widths) */
       local: plan.mode === "full" ? null : { r: Math.min(localRadius(W, H), Math.max(R * 2.6, R > 0 ? Math.min(Math.min(W, H) * 0.2, Math.max(R * 6, Math.min(W, H) * 0.06)) : Math.min(W, H) * 0.2)) },
@@ -199,6 +205,7 @@ export function createImpact(L, tools = null) {
     if ( e.local && Number.isFinite(nearR(e)) ) e.local.r = Math.min(e.local.r, Math.max(e.R * 1.6, nearR(e) / 1.12));
     const rim = sub.sil && plan.step <= 2 ? (plan.step <= 1 ? 0.95 : 0.85) : 0.7;
     const ha = dir != null ? dir : (sub.sil && plan.step <= 2 ? -Math.PI * (0.2 + ((plan.seed >>> 3) % 60) / 100) : null);
+    e.ax = sub.cx; e.ay = sub.cy;   // a blast's own point, also just off this view
     e.hx = ha != null ? cx - Math.cos(ha) * R * rim : cx; e.hy = ha != null ? cy - Math.sin(ha) * R * rim : cy;
     return e;
   }
@@ -365,7 +372,7 @@ export function createImpact(L, tools = null) {
 <feMerge><feMergeNode in="drop"/><feMergeNode in="ink"/><feMergeNode in="paper"/><feMergeNode in="SourceGraphic"/></feMerge>`;
   }
   function keepWords(h, f) {
-    const words = keepList(h.spec).filter(isWord);
+    const words = h.gl && f.type === "wind" && (h.plan.kind === "blast" || h.plan.kind === "landing") ? [] : keepList(h.spec).filter(isWord);   // (a word still flying in while a blast draws breath: the scene's own is enough, a copy would stand beside it)
     if ( !words.length ) return 0;
     h.copies ??= new Map();
     if ( !h.top ) { h.top = document.createElement("div"); Object.assign(h.top.style, { position: "absolute", inset: "0", zIndex: "2", pointerEvents: "none" }); h.wrap.appendChild(h.top); }
@@ -426,6 +433,7 @@ export function createImpact(L, tools = null) {
     if ( key === h.keepKey ) return;
     h.keepKey = key;
     f.cv.style.clipPath = boxes.length ? holePath(null, boxes, h.env.W, h.env.H) : "";
+    if ( h.gl && ani.el ) ani.el.style.clipPath = f.cv.style.clipPath;
     if ( h.back.style.display !== "none" ) h.back.style.clipPath = boxes.length ? holePath(f.clipPts, boxes, h.env.W, h.env.H) : (f.clip || "none");
   }
 
@@ -435,25 +443,36 @@ export function createImpact(L, tools = null) {
      f.cv is set only when the whole drawing is done (every caller reads `f.cv !== undefined` as "painted"); a drawing still in steps is
      f._pg. paint(h, i) finishes it at once (a drawing due now), paintFor(h, i, ms) runs its steps while ~ms last (one step at least).
      The real canvas gets the same calls in the same order either way: the same pixels. */
+  /* ANIME: is this drawing the graphics card's on this blow? (then nothing is painted here, the 2D canvas is an empty place-holder) */
+  const glShown = (h, f) => !!h.gl && ANIME.has(f.type);
+  /* the picture of such a drawing, every display frame: the camera moves on between the drawings' ticks. What lies on top of it (a kept
+     word) goes with the camera */
+  function glFrame(h, i, t) {
+    const el = ani.el, on = glShown(h, h.plan.frames[i]);
+    const m = on ? ani.draw(h.gl, i, Math.max(0, t)) : null;
+    if ( m && el.parentNode !== h.wrap ) h.wrap.appendChild(el);
+    if ( el?.parentNode === h.wrap ) el.style.display = m ? "block" : "none";
+    if ( h.top ) { h.top.style.transformOrigin = "0 0"; h.top.style.transform = m ? `matrix(${m.zoom.toFixed(5)},0,0,${m.zoom.toFixed(5)},${m.x.toFixed(2)},${m.y.toFixed(2)})` : ""; }
+  }
   const pace = { until: Infinity };
   function* paintG(h, i) {
-    const f = h.plan.frames[i], e = h.env;
+    const f = h.plan.frames[i], e = h.env, blank = f.type === "rest" || glShown(h, f);
     const q = Math.min(globalThis.devicePixelRatio || 1, Math.sqrt(MAX_PIX / (e.W * e.H)));
-    const c = f.type === "rest" ? e.makeCanvas(1, 1) : e.makeCanvas(Math.max(1, Math.round(e.W * q)), Math.max(1, Math.round(e.H * q)));
+    const c = blank ? e.makeCanvas(1, 1) : e.makeCanvas(Math.max(1, Math.round(e.W * q)), Math.max(1, Math.round(e.H * q)));
     f._pc = c;
-    const ctx = e.gpu && f.type !== "rest" ? e.ctxLayer(c) : e.ctx2d(c);   // GPUPAINT: a card canvas (never read)
+    const ctx = e.gpu && !blank ? e.ctxLayer(c) : e.ctx2d(c);   // GPUPAINT: a card canvas (never read)
     ctx.setTransform?.(c.width / e.W, 0, 0, c.height / e.H, 0, 0);
-    if ( f.type === "rest" ) ctx.setTransform?.(1, 0, 0, 1, 0, 0);
+    if ( blank ) ctx.setTransform?.(1, 0, 0, 1, 0, 0);
     const rec = deferCtx(ctx);
-    try { paintFrame(rec.ctx, e, f); } catch ( err ) { console.warn("LETR | impact drawing failed", err); }
+    if ( !glShown(h, f) ) try { paintFrame(rec.ctx, e, f); } catch ( err ) { console.warn("LETR | impact drawing failed", err); }
     yield;
     try { yield* rec.replayG(); } catch ( err ) { console.warn("LETR | impact drawing failed", err); }
-    if ( e.gpu && f.type !== "rest" ) gpuKick(c); else rasterNow(ctx);
+    if ( e.gpu && !blank ) gpuKick(c); else rasterNow(ctx);
     Object.assign(c.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "none" });
     const clip = backClip(frameEnv(e, f), f);   // IMPACT5: a panel round the cut-in, the same polygon the drawing's ink outlines
     /* IMPACT4: the figures of this drawing, each on its own canvas that follows its token */
     let figEls = [];
-    if ( f.type !== "rest" && e.figs?.length ) {
+    if ( !blank && e.figs?.length ) {
       yield;
       try {
         figEls = (yield* paintFigLayersG(e, f, q, (L0) => (e.gpu ? gpuKick(L0.canvas) : flushLayer(L0.canvas)))).map((L0) => { const el = L0.canvas; Object.assign(el.style, { position: "absolute", left: `${L0.x.toFixed(1)}px`, top: `${L0.y.toFixed(1)}px`, width: `${L0.size}px`, height: `${L0.size}px`, display: "none", transformOrigin: "50% 50%" }); return { el, g: L0.g }; });
@@ -543,6 +562,7 @@ export function createImpact(L, tools = null) {
     if ( h.dog ) clearTimeout(h.dog);
     try { setPunch(h, null); } catch {}
     setStop(false);
+    if ( h.gl ) { try { ani.end(h.gl); } catch {} }
     for ( const f of h.plan.frames ) { if ( f.cv ) { f.cv.remove?.(); f.cv.width = 0; f.cv.height = 0; f.cv = null; } dropFigs(f); dropPaint(f); }
     if ( h.copies ) { for ( const c of h.copies.values() ) { c.filter?.remove?.(); c.cv.width = 0; c.cv.height = 0; } h.copies = null; }
     h.wrap?.remove(); h.wrap = null;
@@ -599,6 +619,7 @@ export function createImpact(L, tools = null) {
     /* FIN-ENGINE: a shared start (startAt, or blowAt - peakMs) waits; before, blowAt alone was taken for an own start and drawing 0
        stood on screen from the call to the blow (live: seconds of a full-view drawing) */
     const el = Math.max(t, h.shared ? t : h.t0) - h.t0;
+    if ( h.gl && el > -500 ) { try { ani.prepStep(h.gl); } catch {} }   // ANIME: one piece of the blow's ink a frame, ahead and under the tension
     if ( el < 0 ) {   // waiting for a shared start: paint ahead, one drawing per frame, inside the frame's shared budget
       const n = h.plan.frames.findIndex((f) => f.cv === undefined);
       const fk = ts ?? Math.floor(now() / 8); if ( fk !== aheadTs ) { aheadTs = fk; aheadUsed = 0; aheadN = 0; }
@@ -614,7 +635,8 @@ export function createImpact(L, tools = null) {
       else if ( i !== h.idx ) show(h, i);
       let a = 0; for ( let k = 0; k < i; k++ ) a += h.plan.frames[k].ticks * TICK;
       const p = punchAt(h.plan, i, Math.floor((el - a) / TICK));
-      if ( p || h.punched ) setPunch(h, p);
+      if ( h.gl ) { try { glFrame(h, i, el - a); } catch ( err ) { console.warn("LETR | impact drawing failed", err); } }
+      if ( !glShown(h, h.plan.frames[i]) && (p || h.punched) ) setPunch(h, p);
       followFigs(h);
       if ( h.spec.keep ) applyKeep(h);
       if ( h.plan.frames[i + 1] && h.plan.frames[i + 1].cv === undefined ) paint(h, i + 1);
@@ -637,6 +659,7 @@ export function createImpact(L, tools = null) {
   const ended = (plan, why, extra = {}) => ({ id: `imp${++seq}`, plan, mode: plan?.mode ?? "off", alive: false, off: why === "off", isReady: false,
     ready: Promise.resolve(false), finished: Promise.resolve(why), stop() {}, ...extra });
 
+  const figJobs = (figs) => (figs ?? []).filter((g) => g?.sil).map((g) => { const j = () => runSteps(figureG(g.sil)); j.g = () => figureG(g.sil); return j; });
   function play(spec0 = {}, over = {}) {
     const armed = spec0?._armed ? spec0 : null;
     const spec = armed ? { ...armed.spec, ...over } : { ...(spec0 && typeof spec0 === "object" ? spec0 : {}) };
@@ -652,16 +675,23 @@ export function createImpact(L, tools = null) {
        the shared clock (`wins`: every call that was planned, also one this seat shows late or cannot see), never on what happens to be
        alive on this page: before, a seat that got a call a little later (or dropped a frame) found the earlier blow already over and
        showed both, while the other seat refused one. A stronger blow cuts the earlier one AT ITS OWN START (time), not at its arrival. */
-    const a0 = startAt ?? t, a1 = a0 + plan.ms;
+    /* 1.9.46: a show over the map (`above`) owns the screen while it hits: no blow of the map under it takes its drawings away */
+    const rank = plan.magnitude + (spec.above === true ? 100 : 0);
+    let a0 = startAt ?? t; const a1 = a0 + plan.ms;
     for ( let i = wins.length - 1; i >= 0; i-- ) if ( wins[i].a1 < t - 5000 ) wins.splice(i, 1);
-    const clash = wins.filter((w) => w.a1 > w.a0 && a0 < w.a1 && w.a0 < a1);
-    if ( clash.length && !clash.every((w) => plan.magnitude > w.mag) ) return ended(plan, "busy");
+    const clashOf = () => wins.filter((w) => w.a1 > w.a0 && a0 < w.a1 && w.a0 < a1);
+    let clash = clashOf();
+    if ( clash.length && !clash.every((w) => rank > w.mag) ) {
+      const cut = startAt != null ? trimWind(plan, Math.max(...clash.map((w) => w.a1)) - a0) : 0;   // ANIME: shared times only, so every seat cuts alike
+      if ( cut ) { startAt += cut; a0 = startAt; clash = clashOf(); }
+      if ( clash.length && !clash.every((w) => rank > w.mag) ) return ended(plan, "busy");
+    }
     for ( const w of clash ) cutAt(w, a0, t);
     /* the guard runs for every planned call, shown here or not (late, hidden): a seat that cannot see one blow of a series thins the
        next blows exactly like the seat that sees it (the photosensitivity budget is spent the same on both; never less than shown) */
     safety(plan, P, { osReduced: osReduced(), callerReduced: spec.reduced, callerGentle: spec.gentle, flashLog: flashLog(), now: t, t0: a0 });
     if ( !plan.frames.length ) return ended(plan, "off");
-    const win = { a0, a1, mag: plan.magnitude, at: plan.guard?.at ?? [], h: null };
+    const win = { a0, a1, mag: rank, at: plan.guard?.at ?? [], h: null };
     wins.push(win);
     if ( startAt != null && t > startAt + plan.ms ) return ended(plan, "late");
     const sub = armed && !over.subject ? armed.sub : subjectOf(spec);
@@ -670,7 +700,11 @@ export function createImpact(L, tools = null) {
     const h = { id: `imp${++seq}`, spec, plan, mode: plan.mode, alive: true, isReady: false, idx: -1, t0: startAt, shared: startAt != null, paintMs: 0, frameMax: 0, win,
       ready: new Promise((r) => (rdy = r)), finished: new Promise((r) => (done = r)), stop: () => finish(h, "stopped") };
     h._done = done; h._ready = rdy; win.h = h;
+    /* ANIME: the graphics card's drawings when this seat has them ready, else their 2D twins on the same ticks (and the card is asked) */
+    const card = plan.mode === "full" && isAnime(plan) && !armed?.twin && ani.ready();   // (a play of a prepare made in twins keeps them)
+    if ( !card && isAnime(plan) ) { twinPlan(plan); if ( plan.mode === "full" ) ani.boot(); }
     h.env = envOf(spec, plan, sub);
+    if ( card ) h.gl = ani.session(h, trackOf, () => keepList(spec).filter(isWord).map((a) => boxOf(a, spec)).filter(Boolean), pointOf(spec));   // (a blast's point follows the map: a view that moves during it)
     /* IMPACT5 (item 2): the figures' art is worked out NOW, at the call (usually ahead of the blow), never in a frame of the impact */
     /* ENG24 (CALLER5-E3/E4): only the figures' base at the call; every other art the drawings need is a job worked off one per task
        between frames (never in a frame of the impact), then the drawings are painted ahead the same way */
@@ -678,7 +712,8 @@ export function createImpact(L, tools = null) {
        nothing); a base not made yet (a token that came on the scene a moment ago, a picture element) is worked out here only for
        CALL_STEP ms, the rest becomes the first job (in steps between frames, like every art job) and the art jobs are listed when it is
        done. A drawing due before that works out what it needs itself, as before: the same pictures either way */
-    try {
+    if ( h.gl ) { h.warmMs = 0; h.jobs = figJobs(h.env.figs); }
+    else try {
       const it = warmBaseG(h.env), t1 = now(), until = t1 + CALL_STEP;
       let base = false;
       for ( ;; ) { const r = it.next(); if ( r.done ) { base = true; break; } if ( now() >= until ) break; }
@@ -705,7 +740,7 @@ export function createImpact(L, tools = null) {
     h.back = document.createElement("div");
     Object.assign(h.back.style, { position: "absolute", inset: "0", display: "none" });
     h.wrap.appendChild(h.back);
-    (spec.parent instanceof HTMLElement ? spec.parent : rootFor(spec.over, spec.z)).appendChild(h.wrap);
+    (spec.parent instanceof HTMLElement ? spec.parent : rootFor(h.gl ? "scene" : spec.over, spec.z)).appendChild(h.wrap);   // ANIME: the bent picture of the board lies over the board only, never over the windows
     lives.add(h); stats.played++;
     /* the watchdog: whatever happens to the frame loop (a hidden tab, an error), the impact is gone and the scene is free again */
     /* ENG24: a seat that runs late (LAG_MS) and whose frame loop is alive gets up to 2 x LAG_MS more, once */
@@ -771,7 +806,9 @@ export function createImpact(L, tools = null) {
     plan.tableMs = plan.ms;
     safety(plan, P, { osReduced: osReduced(), callerReduced: spec.reduced, callerGentle: spec.gentle, flashLog: flashLog(), now: now(), t0: now(), preview: true });
     const a = { _armed: true, spec, plan, sub, env: null, play: (o2 = {}) => play(a, o2), done: true, step: () => false, cancel() {} };
-    if ( !sub.hidden && plan.frames.length ) {
+    /* ANIME: with the card ready there is nothing to paint ahead here (the play lays its own ink a frame at a time); without it the 2D twins */
+    if ( isAnime(plan) && !(plan.mode === "full" && ani.ready()) ) { twinPlan(plan); a.twin = true; }
+    if ( !sub.hidden && plan.frames.length && !isAnime(plan) ) {
       a.env = envOf(spec, plan, sub); const h = { plan, env: a.env, wrap: null, paintMs: 0 };
       if ( !o?.steps ) { for ( let i = 0; i < plan.frames.length; i++ ) paint(h, i); a.paintMs = h.paintMs; }
       else {
@@ -830,7 +867,7 @@ export function createImpact(L, tools = null) {
       const a = idleQ.shift();
       if ( !a || a.destroyed ) continue;
       const g = figOf(a, {}, "also");
-      if ( g ) yield* warmFigsG(warmEnv([g]));
+      if ( g ) { yield* warmFigsG(warmEnv([g])); if ( ani.state !== "none" && ani.state !== "off" ) yield* figureG(g.sil); }
       yield;
     }
   }
@@ -892,11 +929,12 @@ export function createImpact(L, tools = null) {
       if ( modeFor(prefs(), { osReduced: osReduced(), callerReduced: spec.reduced, callerGentle: spec.gentle }) === "off" ) return 0;
       const plan = planImpact(spec), sub = subjectOf(spec);
       if ( sub.hidden || !plan.frames.length ) return 0;
+      if ( isAnime(plan) && !(plan.mode === "full" && ani.ready()) ) twinPlan(plan);
       const env = envOf(spec, plan, sub);
       const piece = (list) => { const j = () => warmBase(env, list); j.g = () => warmBaseG(env, list); return j; };
-      const q = (env.figs ?? []).filter((g) => g?.sil).map((g) => piece([g]));
+      const q = isAnime(plan) ? figJobs(env.figs) : (env.figs ?? []).filter((g) => g?.sil).map((g) => piece([g]));
       if ( !q.length ) q.push(piece([]));
-      q.push(() => { for ( const job of artJobs(env, plan) ) q.push(job); });
+      if ( !isAnime(plan) ) q.push(() => { for ( const job of artJobs(env, plan) ) q.push(job); });
       if ( forQ.length > 3 ) forQ.splice(0, forQ.length - 3);   // (a few blows named at once at most: the older ones are made by their play)
       forQ.push(q);
       if ( !forOn ) { forOn = true; forIdle(forStep); }
@@ -944,7 +982,9 @@ export function createImpact(L, tools = null) {
      every scene) - the first impact of a session painted its first drawing cold (150-160 ms task). So the scene's warm-ups also start
      from canvasDraw (Hooks.callAll, never stopped) once the canvas is ready, unless canvasReady came first; the same work, once */
   let sceneN = 0, drawN = 0;
-  const onScene = () => { sceneN++; warmIdle(); rehearse(); };
+  /* ANIME: only a seat that shows full drawings asks its card for them (a calm seat never does) */
+  const card = () => { if ( globalThis.document && modeFor(prefs(), { osReduced: osReduced() }) === "full" ) ani.boot(); };
+  const onScene = () => { sceneN++; card(); warmIdle(); rehearse(); };
   try { globalThis.Hooks?.on?.("canvasReady", onScene); } catch {}
   try {
     globalThis.Hooks?.on?.("canvasDraw", () => {
@@ -953,8 +993,11 @@ export function createImpact(L, tools = null) {
       setTimeout(wait, 250);
     });
   } catch {}
-  try { if ( globalThis.canvas?.ready && globalThis.Hooks ) rehearse(); } catch {}   // an engine loaded after the scene was drawn
+  try { if ( globalThis.canvas?.ready && globalThis.Hooks ) { card(); rehearse(); } } catch {}   // an engine loaded after the scene was drawn
   function stopAll() { for ( const h of [...lives] ) finish(h, "stopped"); setStop(false); }
+  /* ANIME: a token put on the scene after it opened (a reinforcement, a summon) has its figure ready too: worked out in the same idle queue
+     a moment later, when its picture is loaded */
+  try { globalThis.Hooks?.on?.("createToken", (doc) => setTimeout(() => { try { const t = doc?.object; if ( t && !t.destroyed && t.visible && modeFor(prefs(), { osReduced: osReduced() }) !== "off" ) { idleQ.push(t); idleGo(); } } catch {} }, 600)); } catch {}
   try { globalThis.Hooks?.on?.("canvasTearDown", stopAll); } catch {}
 
   const api = {
@@ -969,6 +1012,10 @@ export function createImpact(L, tools = null) {
        bounds): stepOf(m) 0..5 (bounds `steps`), tierOf(m) the four tiers of the first build 0..3 (bounds `tiers`: 0.35 / 0.85 / 1.35),
        seriesBoost(n) what place n of a series adds to the strength */
     stepOf, tierOf, tiers: TIER_AT, seriesBoost,
+    /* ANIME: "ready" = this seat's card draws the critical; else the 2D twins are shown (none | booting | compiling | lost | off) */
+    get card() { return ani.state; },
+    /* 1.9.46: what a caller above the map may ask for (an older engine has no `can`): above = spec.above, detail = the finest spec.detail */
+    can: Object.freeze({ above: true, detail: SIDE_MAX }),
     get busy() { return [...lives].some((x) => x.alive); },
     /* the chromatic split needs a backdrop filter that takes an SVG filter: false turns the scene's split off (the ink still splits) */
     set chroma(v) { chromaOk = v; }, get chroma() { return chromaOk; },
