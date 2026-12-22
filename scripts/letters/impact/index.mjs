@@ -122,7 +122,7 @@ export function createImpact(L, tools = null) {
     if ( spec.figures === false ) return [];
     const out = [];
     if ( sub.sil ) { const a = spec.subject ?? spec.at, t = isTokenRef(a) ? tokenObj(a) : null;
-      out.push({ role: "target", cx: sub.cx, cy: sub.cy, sil: sub.sil, flipX: !!sub.flipX, flipY: !!sub.flipY, id: t ? t.id ?? t.document?.id ?? null : null, ref: t ?? (typeof a?.getBoundingClientRect === "function" ? a : null) }); }
+      out.push({ role: "target", word: isWord(a), cx: sub.cx, cy: sub.cy, sil: sub.sil, flipX: !!sub.flipX, flipY: !!sub.flipY, id: t ? t.id ?? t.document?.id ?? null : null, ref: t ?? (typeof a?.getBoundingClientRect === "function" ? a : null) }); }
     const seen = new Set(out.map((g) => g.id).filter(Boolean));
     const add = (a, role) => { if ( out.length >= FIGS_MAX ) return; const g = figOf(a, spec, role); if ( g && !(g.id && seen.has(g.id)) ) { out.push(g); if ( g.id ) seen.add(g.id); } };
     if ( spec.from ) add(spec.from, "from");

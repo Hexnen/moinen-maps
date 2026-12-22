@@ -5,6 +5,7 @@ import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { planImpact, safety, modeFor, frameAt, punchAt, pick, tierOf, stepOf, STEP_AT, peakOf, SERIES_STEP, SERIES_MAX, isFlash, localRadius, isRed, safeColor, SAFE_RED, TICK, LIMITS, FRAMES, FRAME_IDS, KINDS, KIND_IDS, TONES } from "./plan.mjs";
 import * as G from "./shapes.mjs";
+import { ANIME, isAnime } from "./anime.mjs";
 import { bigTone, dotsReach, burstR, flashR, nearR, nearFit, floorOf, paintFrame, backClip, panelOf, panelPoly, localPanelR, blowUp, figureMask, inkPixels, PAINTERS } from "./draw.mjs";
 
 export async function run(ok) {
@@ -45,21 +46,39 @@ export async function run(ok) {
     const len = K.steps.map((t) => t.reduce((a, s) => a + s.ticks, 0));
     ok(len.every((v, i) => i === 0 || v >= len[i - 1]), `impact: kind ${id} does not get longer with strength (${len})`);
     ok(K.steps[5].some((s) => FRAMES[s.type].full) && K.steps[4].some((s) => FRAMES[s.type].full), `impact: kind ${id} at full strength has no full-field frame`);
-    ok(!K.steps[0].some((s) => FRAMES[s.type].full && id !== "crit"), `impact: kind ${id} at its weakest already fills the frame`);
+    /* ANIME (1.9.44, the owner 2026-12-21 on the comic frames: ugly, «chodziło mi takie jak z anime», the whole family approved): a kind cut
+       from the critical's drawings (every one but blast and landing) has NO old ornament in it; its weakest blow has no drawing at all (a
+       knock-down aside: it is never weak), an ordinary one exactly one, a strong one one flash; two flashes only from step 4 (a knock-down
+       ends in the negative on every rung). The old rule (under 0.85 no full-field frame) held a look of many small stickers; what it
+       protected, an ordinary moment that does not glare, is the count here and the lengths below. Blast and landing keep the old rules */
+    const drawn = isAnime({ frames: K.steps[2] }), light = (t) => t.filter((s, k) => isFlash({ ...FRAMES[s.type], type: s.type }) && !(FRAMES[s.type].carries && FRAMES[t[k - 1]?.type]?.full && (FRAMES[s.type].carries !== "same" || t[k - 1].type === s.type))).length;
+    ok(drawn || ["blast", "landing"].includes(id), `impact: kind ${id} is not drawn in the anime cut`);
+    if ( drawn ) {
+      ok(K.steps.every((t) => t.every((s) => ANIME.has(s.type))), `impact: kind ${id} mixes the old ornaments into the drawn cut`);
+      if ( !["crit", "ko"].includes(id) ) {
+        ok(K.steps.map(light).every((n, i) => n <= [0, 1, 1, 1, 2, 2][i]) && K.steps[1].filter((s) => FRAMES[s.type].full).reduce((a, s) => a + s.ticks, 0) === 1, `impact: kind ${id} flashes more than its strength (${K.steps.map(light)})`);
+        ok(len[0] <= 4 && len[1] <= 6 && len[2] <= 8 && len[3] <= 11, `impact: kind ${id} holds the view too long for its strength (${len})`);
+        /* never more than the critical of the same strength: shorter, and less time as a full-view drawing (from step 3, where a critical lives) */
+        const full = (t) => t.reduce((a, s) => a + (FRAMES[s.type].full ? s.ticks : 0), 0), C = KINDS.crit.steps;
+        for ( const i of [3, 4, 5] ) ok(len[i] < C[i].reduce((a, s) => a + s.ticks, 0) && full(K.steps[i]) <= full(C[i]), `impact: kind ${id} step ${i} outdoes the critical`);
+      }
+    }
+    ok(drawn || !K.steps[0].some((s) => FRAMES[s.type].full), `impact: kind ${id} at its weakest already fills the frame`);
     /* the callers' bound: under 0.85 no full-field frame (the critical aside) */
-    for ( const i of [0, 1, 2] ) ok(id === "crit" || !K.steps[i].some((s) => FRAMES[s.type].full), `impact: kind ${id} step ${i} (under 0.85) fills the frame`);
+    for ( const i of [0, 1, 2] ) ok(drawn || !K.steps[i].some((s) => FRAMES[s.type].full), `impact: kind ${id} step ${i} (under 0.85) fills the frame`);
     /* FXI-ENGINE (ADVI 3): blows BUILD: no two steps of a kind are the same drawings */
     const seqs = K.steps.map((t) => t.map((s) => `${s.type}${s.ticks}${s.stop ? "s" : ""}${s.punch}`).join(","));
     ok(new Set(seqs).size === 6, `impact: kind ${id} has two steps with the same drawings`);
     /* a scratch does nothing to the scene (hit, heavy and the area kinds): no flash drawing in steps 0 and 1 */
     /* ENG24 (CALLER5-E2 = IMPCALL2-E1): the low rungs are a show too: steps 0 / 1 / 2 last at least 6 / 8 / 10 ticks (the word under a word aside) */
-    if ( id !== "word" ) ok(len[0] >= 6 && len[1] >= 8 && len[2] >= 10, `impact: kind ${id} steps 0-2 are shorter than 6 / 8 / 10 ticks (${len})`);
-    if ( ["hit", "heavy", "blast", "slash", "landing", "shock", "word"].includes(id) ) for ( const i of [0, 1] ) ok(!K.steps[i].some((s) => isFlash({ ...FRAMES[s.type], type: s.type })), `impact: kind ${id} step ${i} changes the scene`);
+    if ( !drawn ) ok(len[0] >= 6 && len[1] >= 8 && len[2] >= 10, `impact: kind ${id} steps 0-2 are shorter than 6 / 8 / 10 ticks (${len})`);
+    if ( !drawn ) for ( const i of [0, 1] ) ok(!K.steps[i].some((s) => isFlash({ ...FRAMES[s.type], type: s.type })), `impact: kind ${id} step ${i} changes the scene`);
   }
   /* the ladder the owner names (a scratch, a solid hit, a heavy hit, a knock-down, a critical): every rung a different set, and longer or
      with more full-field force than the one before */
   {
-    const ladder = [pick({ type: "damage", share: 0.05 }), pick({ type: "damage", share: 0.2 }), pick({ type: "damage", share: 0.45 }), pick({ type: "damage", share: 0.4, fatal: true }), pick({ type: "damage", share: 0.4, crit: true })];
+    const ladder = [pick({ type: "damage", share: 0.03 }), pick({ type: "damage", share: 0.2 }), pick({ type: "damage", share: 0.45 }), pick({ type: "damage", share: 0.4, fatal: true }), pick({ type: "damage", share: 0.4, crit: true })];
+    /* (1.9.44: 0.03, was 0.05: "a scratch changes nothing" is the strength under 0.35, step 0; from 0.35 on a blow has its one drawing) */
     const plans = ladder.map((x) => planImpact({ ...x, seed: 3, dir: 0 }));
     ok(new Set(plans.map((p) => p.frames.map((f) => f.type).join())).size === 5, `impact: the ladder's rungs are not all different (${plans.map((p) => p.kind + p.step).join(" ")})`);
     const force = (p) => p.frames.filter((f) => f.full).length * 100 + p.frames.filter((f) => f.stop).reduce((a, f) => a + f.ticks, 0) * 5 + p.ticks;
@@ -255,7 +274,7 @@ export async function run(ok) {
       ok(ctx.log.depth === 0, `impact: ${type} leaves the context saved (dir ${dir})`);
       ok(ctx.log.pts.every(Number.isFinite), `impact: ${type} draws a non-finite point (dir ${dir})`);
       const field = ctx.log.rects.find((r) => r[0] === 0 && r[1] === 0 && r[2] === 1600 && r[3] === 900);
-      if ( ["shadow", "glare", "swap", "window", "crack", "flare", "hold"].includes(type) ) ok(!!field, `impact: ${type} does not fill the frame`);
+      if ( ["shadow", "glare", "swap", "window", "crack", "flare", "hold", "cut", "wave"].includes(type) ) ok(!!field, `impact: ${type} does not fill the frame`);
       else ok(!field, `impact: ${type} fills the frame but is not listed for it`);
       if ( field ) ok(!isRed(field[4]), `impact: ${type} fills the frame with saturated red under the guard (${field[4]})`);
       /* FXI-ENGINE (ADVI 9): where a drawing changes the scene: a full-field frame anywhere; any other drawing only inside a panel of at

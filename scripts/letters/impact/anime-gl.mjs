@@ -59,6 +59,21 @@ vec2 ink(vec2 p){
     float e=(vn(vec2(y*.0045,9.+sign(x)*5.))-.5)*70.-46.*smoothstep(.45,.75,vn(vec2(y*.0036,abs(x)*.16+sign(x)*40.)))-(vn(vec2(y*.02,abs(x)*.35))-.5)*9.;
     float yy=x/w,b=smoothstep(-.8,.8,w+e-abs(x))*smoothstep(.0,.03,fb(vec2(yy*17.+3.,y*.0028))-mix(.02,.47,smoothstep(120.,760.,abs(y)))*(.45+.55*abs(yy)));
     k=max(k,b);g=smoothstep(.0,.04,fb(vec2(yy*15.,y*.004+4.))-mix(.05,.66,smoothstep(90.,560.,y)))*step(0.,y);}
+  if(uMode==5){                                           // waves round the figure: each one a circle drawn in one go of the brush, full where it starts, dry where it runs out
+    vec2 e=q/max(r,1.);float w=r+((fb(e*1.3+uDraw*7.+3.)-.5)*170.+(vn(e*3.1+uDraw*3.)-.5)*34.)*smoothstep(60.,420.,r);
+    float s=4.7*log(1.+max(w,0.)/125.)+uDraw*.5,ci=floor(s);
+    for(int j=-1;j<=1;j++){float id=ci+float(j),px=(125.+max(w,0.))/4.7,c=(s-id-.5-(h1(id*3.+uDraw*9.+2.)-.5)*.3)*px;
+      float u=fract(atan(q.y,q.x)/(2.*PI)+h1(id*7.+41.+uDraw*5.)),dir=h1(id+3.)>.5?u:1.-u;
+      float wd=px*(.16+.22*h1(id+31.+uDraw*9.))*smoothstep(0.,.035,dir)*(1.15-.75*smoothstep(.15,.95,dir))*smoothstep(1.,.93,dir)*(.8+.4*vn(vec2(dir*9.,id*5.)));
+      float ed=wd+(vn(vec2(dir*r*.09,id*3.+sign(c)))-.5)*min(wd*.35,5.)-abs(c),dry=fb(vec2(c/max(px*.16,1.)*3.4+id*7.,dir*(5.+id*1.6)));
+      k=max(k,step(3.,id)*smoothstep(-.8,.8,ed)*smoothstep(.0,.05,dry-mix(.10,.66,smoothstep(.2,1.,dir))*(.55+.45*smoothstep(.1,1.,abs(c)/max(wd,1.)))));}
+    }
+  if(uMode==6){                                           // one thin line through everything, a few hairs thrown along it
+    float L=abs(y),w=mix(19.,3.,smoothstep(0.,1000.,L))*(.75+.5*vn(vec2(y*.012,4.)));k=smoothstep(-.7,.7,w-abs(x+(vn(vec2(y*.004,8.))-.5)*5.));
+    for(int i=0;i<2;i++){float g0=i==0?17.:43.,ci=floor(x/g0),m=0.;
+      for(int j=-1;j<=1;j++){float c=ci+float(j),s=c*3.7+float(i)*91.,o=x-(c+.5+(h1(s)-.5)*.7)*g0,a0=(h1(s+.3)-.5)*1500.,ln=120.+520.*h1(s+.6);
+        float t=(y-a0)/ln,b=(1.-t*t)*(i==0?2.4:6.)*(.35+h1(s+.9));m=max(m,step(h1(s+.2),.7*exp(-abs(x)/(i==0?210.:460.)))*smoothstep(-.5,.7,b-abs(o)));}
+      k=max(k,m);}}
   return vec2(k,g);}
 void main(){vec2 c=vec2(0),s=uView/uRes;for(int i=0;i<4;i++){vec2 o=vec2(i==0?-.125:i==1?.375:i==2?.125:-.375,i==0?-.375:i==1?-.125:i==2?.375:.125);c+=ink((gl_FragCoord.xy+o)*s-uView*${(MARGIN / (1 + 2 * MARGIN)).toFixed(6)});}O=vec4(c*.25,0,1);}`;
 /* one figure at its place: r = its light, g = its outline; the struck one folds round the blow */
@@ -70,7 +85,7 @@ void main(){vec2 p=frag(),q=p-uB.xy,n=vec2(-uD.y,uD.x);float R=max(uSz.x,uSz.y)*
   if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)discard;vec4 f=texture(uF,u);O=vec4(f.r*f.g,f.g,0,f.g);}`;
 /* a drawing put together */
 const FS_ART = HEAD + `
-uniform sampler2D uI,uT,uO,uMap;uniform vec2 uShove,uTc,uAc;uniform float uZoom,uGain,uHasT,uHasA,uRT,uRA,uSide;uniform int uMode;
+uniform sampler2D uI,uT,uO,uMap;uniform vec2 uShove,uTc,uAc;uniform float uZoom,uSlip,uGain,uHasT,uHasA,uRT,uRA,uSide;uniform int uMode;
 vec2 fT(vec2 p){vec2 f=texture(uT,p/uView).rg;return vec2(f.r/max(f.g,.01),f.g);}
 vec2 fO(vec2 p){vec2 f=texture(uO,p/uView).rg;return vec2(f.r/max(f.g,.01),f.g);}
 float solid(vec2 p){return max(texture(uT,p/uView).g,texture(uO,p/uView).g);}
@@ -83,7 +98,7 @@ float thrown(vec2 p,vec2 c,float R,float side){           // a lamp just before 
   for(int i=0;i<72;i++){vec2 u=(L+e*mix(R*.7,far,float(i)/71.))/uView;hit=max(hit,side>0.?textureLod(uT,u,2.).g:textureLod(uO,u,2.).g);}
   return length(v)<R*.7?0.:smoothstep(.22,.42,hit);}
 void main(){
-  vec2 p=(frag()-uShove-uC)/uZoom+uC,q=p-uC,n=vec2(-uD.y,uD.x);float r=length(q)/uK;
+  vec2 p=(frag()-uShove-uC)/uZoom+uC,n=vec2(-uD.y,uD.x);p-=uD*uSlip*sign(dot(p-uC,n));vec2 q=p-uC;float r=length(q)/uK;
   vec2 I=texture(uI,(p/uView+${MARGIN.toFixed(4)})/${(1 + 2 * MARGIN).toFixed(4)}).rg,t=fT(p),o=fO(p);
   float T=smoothstep(.4,.6,t.y),A=smoothstep(.4,.6,o.y),F=max(T,A),k=I.r;
   vec3 pap=vec3(.965,.955,.93),ink=vec3(.022,.02,.035),c;float f=0.;
@@ -103,13 +118,13 @@ void main(){
 /* the live scene, bent */
 const FS_SCENE = HEAD + `
 uniform sampler2D uI,uMap;uniform vec2 uShove,uTc,uAc,uMT,uMA;uniform float uZoom,uPinch,uRingR,uRingA,uRingW,uStretch,uSat,uDim,uInk,uSplit,uRT,uRA,uBend;
-uniform vec4 uBox[${MAX_BOX}];uniform int uBoxN,uBodyN;
+uniform vec4 uRip;uniform float uSlip;uniform vec4 uBox[${MAX_BOX}];uniform int uBoxN,uBodyN;
 vec4 at(vec2 p){return texture(uMap,p/uView);}
 /* a body moved away leaves the ground, not a second body: what would be read from its old place is read from round it */
 vec2 off(vec2 s,vec2 c,float R,float d){vec2 v=s-c;float l=length(v)/R;return l<1.7?mix(s,c+v/max(l,.02)*mix(1.12,1.7,l/1.7),smoothstep(1.,1.12,d)):s;}
 void main(){
-  vec2 p=(frag()-uShove-uC)/uZoom+uC,q=p-uC,n=vec2(-uD.y,uD.x),q1=q/uK;float r=length(q1),keep=1.,word=1.;
-  for(int i=0;i<${MAX_BOX};i++){if(i>=uBoxN)break;vec2 e=max(abs(p-uBox[i].xy)-uBox[i].zw,0.);float w=max(24.*uK,min(uBox[i].z,uBox[i].w)*.9);keep=min(keep,smoothstep(0.,w,length(e)));if(i>=uBodyN)word=min(word,smoothstep(0.,14.*uK,length(e)));}
+  vec2 p0=(frag()-uShove-uC)/uZoom+uC,n=vec2(-uD.y,uD.x);float side=dot(p0-uC,n);vec2 p=p0-uD*uSlip*sign(side),q=p-uC,q1=q/uK;float r=length(q1),keep=1.,word=1.;
+  for(int i=0;i<${MAX_BOX};i++){if(i>=uBoxN)break;vec2 e=max(abs(p0-uBox[i].xy)-uBox[i].zw,0.);float w=max(24.*uK,min(uBox[i].z,uBox[i].w)*.9);keep=min(keep,smoothstep(0.,w,length(e)));if(i>=uBodyN)word=min(word,smoothstep(0.,14.*uK,length(e)));}
   vec2 s=p;                                               // the bodies are moved whole; the ground round them gives
   float dT=uRT>0.?length(p-uTc-uMT)/uRT:99.,dA=uRA>0.?length(p-uAc-uMA)/uRA:99.;
   if(uRT>0.){vec2 v=p-uTc-uMT;float a=dot(v,n)/uRT,g=smoothstep(2.7,1.1,dT)*smoothstep(1.02,1.3,dA);s-=(uMT+uD*uBend*(1.-1.9*a*a)*smoothstep(1.5,.6,length(v)/uRT))*g;}
@@ -118,10 +133,13 @@ void main(){
   s-=uD*uStretch*dot(q,uD)*exp(-abs(dot(q1,n))/320.)*keep;
   float x=(r*uK-uRingR)/uRingW,lens=exp(-x*x)*keep;s+=q/max(length(q),1.)*uRingA*lens*(x*1.6+.55);
   if(uRT>0.)s=off(s,uTc,uRT,dT);if(uRA>0.)s=off(s,uAc,uRA,min(dA,dT*step(.01,uRT)+99.*step(uRT,.01)));
-  s=mix(p,s,word);                                        // under a kept word nothing moves, a body neither: its copy on top stands still
+  float rp=r/uRip.y-uRip.z,rk=uRip.x*exp(-r/uRip.w)*smoothstep(0.,60.,r)*keep;s+=q/max(length(q),1.)*sin(rp)*rk;
+  s=mix(p0,s,word);                                        // under a kept word nothing moves, a body neither: its copy on top stands still
   vec2 o=q/max(length(q),1.)*uSplit*smoothstep(20.,600.,r)*keep;vec4 c=at(s);
   if(uSplit>.3){c.r=at(s+o).r;c.b=at(s-o).b;}
   c.rgb=mix(vec3(lum(c.rgb)),c.rgb,uSat);c.rgb+=lens*(-x)*.16*min(uRingA/(30.*uK),1.)*c.a;
+  c.rgb*=1.+cos(rp)*.10*rk/(30.*uK);
+  c.rgb=mix(c.rgb,vec3(.022,.02,.035),smoothstep(3.*uK,1.2*uK,abs(side))*min(abs(uSlip)/(5.*uK),1.)*word*c.a);
   c.rgb*=1.-uDim*(.35+.65*smoothstep(150.,1000.,r));
   if(uInk>0.){float b=texture(uI,(p/uView+${MARGIN.toFixed(4)})/${(1 + 2 * MARGIN).toFixed(4)}).r*smoothstep(-20.,20.,r-mix(1000.,430.,uInk));c=mix(c,vec4(.022,.02,.035,1),b);}
   O=c;}`;
@@ -212,10 +230,10 @@ export function createAnime(stats = {}) {
   function first(name) {
     const a = tex(8, 8, name === "ink" ? gl.RG8 : gl.RGBA8, name === "fig"), one = tex(4, 4, gl.RGBA8, true), rg = tex(8, 8, gl.RG8, false);
     gl.bindTexture(gl.TEXTURE_2D, one.t); gl.generateMipmap(gl.TEXTURE_2D);
-    const v = { uRes: [8, 8], uView: [8, 8], uC: [4, 4], uD: [1, 0], uK: 1, uSz: [8, 8], uB: [4, 4, 0, 1], uZoom: 1, uRingW: 1, uGain: 1, uHasT: 1, uHasA: 1, uRT: 2, uRA: 2, uInk: 1, uSplit: 1 }, t = { uI: rg, uT: one, uO: one, uMap: one, uF: one };
+    const v = { uRes: [8, 8], uView: [8, 8], uC: [4, 4], uD: [1, 0], uK: 1, uSz: [8, 8], uB: [4, 4, 0, 1], uZoom: 1, uRingW: 1, uGain: 1, uHasT: 1, uHasA: 1, uRT: 2, uRA: 2, uInk: 1, uSplit: 1, uRip: [1, 1, 0, 1], uSlip: 1 }, t = { uI: rg, uT: one, uO: one, uMap: one, uF: one };
     if ( name === "ink" || name === "fig" ) {
       target(a); if ( name === "fig" ) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-      for ( const m of name === "ink" ? [0, 1, 2, 3, 4] : [0] ) use(name, { ...v, uMode: m }, t);
+      for ( const m of name === "ink" ? [0, 1, 2, 3, 4, 5, 6] : [0] ) use(name, { ...v, uMode: m }, t);
       gl.disable(gl.BLEND); if ( name === "fig" ) { gl.bindTexture(gl.TEXTURE_2D, a.t); gl.generateMipmap(gl.TEXTURE_2D); }
     } else { target(null); for ( const m of name === "art" ? [1, 2, 3, 4] : [0] ) use(name, { ...v, uMode: m }, t); }
     gl.flush();
@@ -250,13 +268,13 @@ export function createAnime(stats = {}) {
   /* ---------- one blow ---------- */
   /* env = the player's env (index.mjs envOf); what the drawings need is read from it: the view, the contact, the direction, the figures */
   function session(h, track, boxes) {
-    const e = h.env, U = Math.min(e.W, e.H) / 900, T = e.figs.find((g) => g.role === "target") ?? null, A = e.figs.find((g) => g.role === "from") ?? null;
+    const e = h.env, U = Math.min(e.W, e.H) / 900, T = e.figs.find((g) => g.role === "target" && !g.word) ?? null, A = e.figs.find((g) => g.role === "from") ?? null;
     const rOf = (g) => (g ? Math.max(Math.abs(g.sil.w), Math.abs(g.sil.h)) / 2 : 0), RT = rOf(T), RA = rOf(A);
     /* no direction told (a hidden striker, a blow from nowhere): one from the seed, the same whoever is hidden */
     const a = e.dir ?? ((h.plan.seed % 628) / 100), D = [Math.cos(a), Math.sin(a)];
     const k = RT > 0 ? Math.max(0.6 * U, Math.min(1.7 * U, RT / 70)) : U;
     const gap = A ? Math.max(0, (T ? Math.hypot(T.cx - A.cx, T.cy - A.cy) - RT * 0.8 : Math.hypot(e.cx - A.cx, e.cy - A.cy) - (e.R || 0) - RA * 0.2) - RA * 0.8) : 0;
-    const X = { h, e, D, k, RT, RA, T, A, gap, mag: h.plan.magnitude, C: [e.hx, e.hy], done: new Set(), cutAt: null, off: null, track, boxes };
+    const X = { h, e, D, k, RT, RA, T, A, gap, mag: h.plan.magnitude, kind: h.plan.kind, inward: h.spec?.inward === true, C: T && (h.plan.kind === "stress" || h.plan.frames.some((f) => f.type === "ripple")) ? [e.cx, e.cy] : [e.hx, e.hy], done: new Set(), cutAt: null, off: null, track, boxes };
     X.need = [...new Set(h.plan.frames.map((f, i) => lookOf(f, i).field).filter(Boolean)), ...(h.plan.frames.some((f) => f.type === "wind") ? ["windA", "windB"] : [])];
     return X;
   }
@@ -305,6 +323,7 @@ export function createAnime(stats = {}) {
     for ( const n of ["t", "o"] ) { rt[n] ??= tex(w, h, gl.RGBA8, true); target(rt[n]); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     for ( const g of X.e.figs ) {
+      if ( g.word ) continue;   // a word is no body: its own picture lies on top of the drawing (keep)
       const t = figTex(g); if ( !t ) continue;
       const s = stand(X, g), hit = g.role === "target", at = moved(s, hit ? u.sT : g.role === "from" ? u.sA : 0);
       if ( hit ) X.Tp = at; else if ( g.role === "from" ) X.Ap = at;
@@ -346,7 +365,7 @@ export function createAnime(stats = {}) {
   function prepStep(X) {
     if ( state !== "ready" || !claim(X) ) return false;
     const n = X.need.find((f) => !X.done.has(f)); if ( n ) { field(X, n); return true; }
-    const g = X.e.figs.find((x) => !x._up); if ( g ) { g._up = true; figTex(g); return true; }
+    const g = X.e.figs.find((x) => !x._up && !x.word); if ( g ) { g._up = true; figTex(g); return true; }
     return false;
   }
   /* drawing i of the blow, t ms into it. -> { m } the camera as a CSS matrix (for what lies on top of the picture), null = nothing to show */
@@ -359,18 +378,18 @@ export function createAnime(stats = {}) {
       if ( !mapOk ) { try { const a = globalThis.canvas?.app; if ( a?.renderer && a.stage ) { a.renderer.render(a.stage); if ( !mapOk ) copyBoard(); } } catch {} }
       if ( !mapOk ) return null;
       const pin = [], add = (b) => { if ( b && pin.length < MAX_BOX * 4 ) pin.push((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2); };
-      const S1 = {}; for ( const g of X.e.figs ) { const s = stand(X, g), r = Math.max(s.w, s.h) / 2, v = g === X.T ? u.sT : g === X.A ? u.sA : 0, x = s.x + X.D[0] * v, y = s.y + X.D[1] * v; add({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }); if ( g === X.T ) S1.T = s; if ( g === X.A ) S1.A = s; }
+      const S1 = {}; for ( const g of X.e.figs ) { if ( g.word ) continue; const s = stand(X, g), r = Math.max(s.w, s.h) / 2, v = g === X.T ? u.sT : g === X.A ? u.sA : 0, x = s.x + X.D[0] * v, y = s.y + X.D[1] * v; add({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }); if ( g === X.T ) S1.T = s; if ( g === X.A ) S1.A = s; }
       const bodies = pin.length / 4; for ( const b of X.boxes() ) add(b);
       const n = pin.length / 4; while ( pin.length < MAX_BOX * 4 ) pin.push(0);
       const I = u.ink > 0 ? field(X, Math.floor(ph.t / 41.7) % 2 ? "windB" : "windA") : null;
       gl.disable(gl.BLEND); target(null);
-      use("scene", { ...base(X, size[0], size[1], 1), uShove: u.shove, uZoom: u.zoom, uPinch: u.pinch, uRingR: u.ringR, uRingA: u.ringA, uRingW: u.ringW, uStretch: u.stretch, uSat: u.sat, uDim: u.dim, uInk: u.ink, uSplit: u.split,
+      use("scene", { ...base(X, size[0], size[1], 1), uShove: u.shove, uZoom: u.zoom, uPinch: u.pinch, uRingR: u.ringR, uRingA: u.ringA, uRingW: u.ringW, uStretch: u.stretch, uSat: u.sat, uDim: u.dim, uInk: u.ink, uSplit: u.split, uSlip: u.slip, uRip: u.rip,
         uTc: S1.T ? [S1.T.x, S1.T.y] : [0, 0], uAc: S1.A ? [S1.A.x, S1.A.y] : [0, 0], uRT: S1.T ? X.RT : 0, uRA: S1.A ? X.RA : 0, uMT: [X.D[0] * u.sT, X.D[1] * u.sT], uMA: [X.D[0] * u.sA, X.D[1] * u.sA], uBend: u.bend, uBox: pin, uBoxN: n, uBodyN: bodies }, { uMap: map, uI: I ?? fields.values().next().value ?? map });
     } else if ( X.last !== i ) {   // a drawing stands still: put together once
       const I = field(X, L.field); layFigs(X, u);
       const gain = L.mode === 2 ? mapLight() : 0;   // (nothing is ever read back from the card: a read would wait for it)
       target(null);
-      use("art", { ...base(X, size[0], size[1], 1), uMode: L.mode, uShove: u.shove, uZoom: u.zoom, uGain: gain, uHasT: X.T && X.Tp ? 1 : 0, uHasA: X.A && X.Ap ? 1 : 0, uTc: X.Tp ?? [0, 0], uAc: X.Ap ?? [0, 0], uRT: X.RT, uRA: X.RA }, { uI: I, uT: rt.t, uO: rt.o, uMap: gain ? map : I });
+      use("art", { ...base(X, size[0], size[1], 1), uMode: L.mode, uShove: u.shove, uZoom: u.zoom, uSlip: u.slip, uGain: gain, uHasT: X.T && X.Tp && !L.bare ? 1 : 0, uHasA: X.A && X.Ap && !L.bare ? 1 : 0, uTc: X.Tp ?? [0, 0], uAc: X.Ap ?? [0, 0], uRT: X.RT, uRA: X.RA }, { uI: I, uT: rt.t, uO: rt.o, uMap: gain ? map : I });
     }
     X.last = i; S.draws++; const ms = performance.now() - t0; if ( ms > S.drawMax ) S.drawMax = +ms.toFixed(2);
     return { zoom: u.zoom, x: X.C[0] * (1 - u.zoom) + u.shove[0], y: X.C[1] * (1 - u.zoom) + u.shove[1] };

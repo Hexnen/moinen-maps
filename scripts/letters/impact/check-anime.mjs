@@ -3,14 +3,14 @@
 // end, on stop, on a scene change; one owner of the canvas; a card that is not there, is late or is lost = the 2D twins on the same ticks.
 // Run from check-impact.mjs (`run`), or alone: node scripts/letters/impact/check-anime.mjs -> "impact anime: N checks, F failed".
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { FRAMES, KINDS, LIMITS, TICK, planImpact, safety, twinPlan, trimWind, isFlash } from "./plan.mjs";
-import { ANIME, FIELDS, isAnime, lookOf, phaseOf, poseAt } from "./anime.mjs";
+import { FRAMES, KIND_IDS, KINDS, LIMITS, TICK, planImpact, safety, twinPlan, trimWind, isFlash } from "./plan.mjs";
+import { ANIME, FIELDS, ampOf, isAnime, lookOf, phaseOf, poseAt } from "./anime.mjs";
 import { cutFigureG, inkMapG } from "./cutout.mjs";
 import { runSteps } from "./draw.mjs";
 
 const P0 = { enabled: true, motion: "full", flashes: true, photosafe: true };
 /* the light of a whole-view drawing, measured on rendered frames (mean luminance, rounded); the scene in between = 0.35, a jolt = the scene */
-const LIGHT = { crack: 0.03, flare: 0.6, hold: 0.45, nega: 0.08, shadow: 0.03, glare: 0.8, slam: 0.5 };
+const LIGHT = { crack: 0.03, flare: 0.6, hold: 0.45, nega: 0.08, cut: 0.1, mind: 0.08, wave: 0.6, shadow: 0.03, glare: 0.8, slam: 0.5 };
 /* swings of 0.1 or more in opposite directions, the way back to the scene included; two swings = one flash */
 function flashes(frames) {
   let ref = 0.35, dir = 0, n = 0;
@@ -19,7 +19,7 @@ function flashes(frames) {
 }
 export async function run(ok) {
   const plans = [];
-  for ( const kind of ["crit", "ko"] ) for ( const m of [0.2, 0.5, 0.8, 1.1, 1.6, 2] ) for ( const seed of [1, "x"] ) { const mk = () => planImpact({ kind, magnitude: m, seed, dir: 20 }); if ( isAnime(mk()) ) plans.push([`${kind} ${m}`, mk]); }
+  for ( const kind of KIND_IDS ) for ( const m of [0.2, 0.5, 0.8, 1.1, 1.6, 2] ) for ( const seed of [1, "x"] ) { const mk = () => planImpact({ kind, magnitude: m, seed, dir: 20 }); if ( isAnime(mk()) ) plans.push([`${kind} ${m}`, mk]); }
   ok(plans.length >= 16, `anime: every critical and the strong knock-downs are the drawn cut (${plans.length})`);
   for ( const [n, mk] of plans ) {
     const raw = mk(), p = safety(mk(), P0, { flashLog: [], now: 0, t0: 0 });
@@ -29,7 +29,7 @@ export async function run(ok) {
     ok(!isAnime(tw) && flashes(tw.frames) <= LIMITS.fullPerImpact && tw.ms === raw.ms && tw.frames.every((f, i) => f.ticks === raw.frames[i].ticks), `anime: ${n}: the 2D twins keep the ticks and the flash count (${flashes(tw.frames)})`);
     /* the budget already spent: no full-view drawing at all, the carried ones fall with the one that opened them */
     const s = safety(mk(), P0, { flashLog: [-300, -200], now: 0, t0: 0 });
-    ok(s.frames.every((f) => !f.full) && s.frames.some((f) => f.type === "jolt"), `anime: ${n}: with no budget left the drawings become jolts`);
+    ok(s.frames.every((f) => !f.full) && s.frames.some((f) => f.type === "jolt" || f.type === "ripple") && !s.frames.some((f, i) => f.type === "recoil" && s.frames[i - 1]?.type === "jolt"), `anime: ${n}: with no budget left the drawings become jolts`);
     for ( const [pr, g] of [[{ ...P0, flashes: false }], [{ ...P0, motion: "gentle" }], [{ ...P0, impact: "local" }], [P0, true], [{ ...P0, motion: "reduced" }]] ) {
       const c = safety(mk(), pr, { flashLog: [], now: 0, t0: 0, callerGentle: g });
       ok(!isAnime(c) && c.frames.every((f) => !f.full), `anime: ${n}: a calm seat (${JSON.stringify(pr)}) gets no drawn full-view frame, no bent scene`);
@@ -40,7 +40,7 @@ export async function run(ok) {
     const g = safety(p, P0, { flashLog: [], now: 0, t0: 0 }); ok(g.frames.filter((f) => f.full).length <= 2, "anime: ... and the guard rations it"); }
   /* the tension gives way to an impact still showing */
   { const p = planImpact({ kind: "crit", magnitude: 1.6, seed: 1 }), pk = p.peakMs, ms = p.ms; ok(trimWind(p, 60) === 2 * TICK && Math.abs(p.peakMs - (pk - 2 * TICK)) < 1e-6 && Math.abs(p.ms - (ms - 2 * TICK)) < 1e-6 && p.frames[0].ticks === 1, "anime: trimWind cuts whole ticks off the front, the blow stays");
-    ok(trimWind(p, 500) === 0 && trimWind(p, 0) === 0 && trimWind(planImpact({ kind: "hit", magnitude: 1 }), 20) === 0 && trimWind(p, 40) === TICK && p.frames[0].type === "crack", "anime: trimWind never cuts into the drawings"); }
+    ok(trimWind(p, 500) === 0 && trimWind(p, 0) === 0 && trimWind(planImpact({ kind: "hit", magnitude: 0.5 }), 20) === 0 && trimWind(p, 40) === TICK && p.frames[0].type === "crack", "anime: trimWind never cuts into the drawings"); }
 
   /* the motion: finite, settles to nothing, the bodies keep their size (no scale of a body exists), bounded shove */
   { let bad = 0, end = 0;
@@ -49,6 +49,18 @@ export async function run(ok) {
       if ( ![...u.shove, ...Object.values(u).filter((v) => typeof v === "number")].every(Number.isFinite) || Math.hypot(...u.shove) > 80 * S.k || u.zoom < 1 || u.zoom > 1.08 || "scale" in u ) bad++;
       if ( type === "recoil" && t === 500 && (Math.hypot(...u.shove) > 0.6 || u.zoom > 1.001 || u.split > 0.2 || Math.abs(u.stretch) > 1e-3 || Math.abs(u.sT) > 0.5 || Math.abs(u.sA) > 0.5 || u.sat < 1 || Math.abs(u.ringA) > 0.5) ) end++;
     }
+    /* short cuts of every kind end on the scene as it is too (nothing is cut off in mid-swing) */
+    let cutOff = 0;
+    for ( const kind of KIND_IDS ) for ( const mag of [0.2, 0.5, 0.8, 2] ) for ( const [type, ms] of [["recoil", 167], ["jolt", 125], ["recoil", 330], ["ripple", 167], ["ripple", 330]] ) {
+      const u = poseAt(type, { t: ms, ms }, { D: [0.6, -0.8], k: 1.3, mag, RT: 100, RA: 60, gap: 30, kind }, 1);
+      if ( Math.hypot(...u.shove) > 0.6 || u.zoom > 1.001 || u.split > 0.2 || Math.abs(u.stretch) > 1e-3 || Math.abs(u.sT) > 0.5 || Math.abs(u.sA) > 0.5 || Math.abs(u.slip) > 0.3 || Math.abs(u.rip[0]) > 0.3 || Math.abs(u.ringA) > 0.5 || u.sat < 0.99 || u.dim > 0.01 ) cutOff++;
+    }
+    ok(!cutOff, `anime: short cuts end on the scene as it is (${cutOff})`);
+    /* the weaker the blow the less it moves; no blow = nothing struck, nobody lunges */
+    { const A = [0.25, 0.5, 0.75, 1.05, 1.6, 2].map(ampOf), S = { D: [1, 0], k: 1, mag: 1, RT: 70, RA: 70, gap: 200 };
+      ok(A.every((v, i) => i === 0 || v > A[i - 1]) && A[0] < A[4] * 0.4, `anime: the distortion grows with the strength (${A.map((v) => v.toFixed(2))})`);
+      ok(["stress", "word"].every((kind) => ["wind", "mind", "hold", "recoil", "ripple"].every((type) => { const u = poseAt(type, { t: 60, ms: 160 }, { ...S, kind }); return u.sT === 0 && u.sA === 0; })), "anime: stress and a word strike no body");
+      ok(poseAt("cut", { t: 0, ms: 40 }, S).slip > 0 && poseAt("recoil", { t: 20, ms: 160 }, { ...S, kind: "slash" }).slip > 0 && poseAt("recoil", { t: 20, ms: 160 }, { ...S, kind: "hit" }).slip === 0, "anime: only a blade slips the picture along its line"); }
     ok(!bad, `anime: the motion is finite and bounded (${bad})`); ok(!end, `anime: the recoil ends on the scene as it is (${end})`);
     const f = planImpact({ kind: "crit", magnitude: 2, seed: 1 }).frames; ok(phaseOf(f, 0, 10).ms === f[0].ticks * TICK && f.every((x, i) => x.type === "wind" || !ANIME.has(x.type) || lookOf(x, i).mode === 0 || FIELDS[lookOf(x, i).field]), "anime: every drawing has its ink"); }
 

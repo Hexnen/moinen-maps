@@ -124,6 +124,13 @@ export const FRAMES = {
   flare:   { full: true,  cls: "light", back: null,     safe: "jolt", twin: "glare",  calm: "fig",  carries: true, pl: "Pod światło, rzucone cienie", en: "Backlit, thrown shadows" },
   hold:    { full: true,  cls: "light", back: null,     safe: "jolt", twin: "glare",  calm: "fig",  carries: true, pl: "Bezruch, biała smuga", en: "Stillness, a white slash" },
   nega:    { full: true,  cls: "inv",   back: null,     safe: "jolt", twin: "slam",   calm: "dots", pl: "Błękitny negatyw", en: "Blue negative" },
+  /* 1.9.44: the rest of the family. cut = a blade's drawing (one thin white line through the view, the two sides slipped along it); mind = the
+     negative with brush waves round the figure instead of a blow's streaks (stress); wave = the same waves in ink on white (a challenge
+     overcome); ripple = the live scene in waves round the figure, which stands still in them */
+  cut:     { full: true,  cls: "dark",  back: null,     safe: "jolt", twin: "shadow", calm: "rip",  carries: true, pl: "Czerń rozcięta jedną linią", en: "Black, cut by one line" },
+  mind:    { full: true,  cls: "inv",   back: null,     safe: "ripple", twin: "slam", calm: "dots", carries: "same", pl: "Negatyw z falami", en: "Negative in waves" },
+  wave:    { full: true,  cls: "light", back: null,     safe: "ripple", twin: "glare", calm: "ring", carries: "same", pl: "Fale tuszu na bieli", en: "Ink waves on white" },
+  ripple:  { full: false, cls: "scene", back: null,     twin: "ring",  calm: "ring",  pl: "Fale na obrazie", en: "The picture in waves" },
   recoil:  { full: false, cls: "scene", back: null,     twin: "ring",  calm: "ring",  pl: "Odrzut (fala, drżenie kadru)", en: "Recoil (the wave, the frame rings)" },
   jolt:    { full: false, cls: "scene", back: null,     twin: "fig",   calm: "fig",   pl: "Szarpnięcie bez błysku", en: "A jolt without a flash" }
 };
@@ -131,8 +138,8 @@ export const FRAME_IDS = Object.keys(FRAMES);
 /* a drawing the guard counts: a full-field frame, or any drawing that changes the scene's brightness behind it (even in a panel) */
 export const isFlash = (f) => !!f && ((!!f.full && !f.carry) || f.back === "bw" || f.back === "bwinv" || f.back === "split");
 /* which flash drawing is kept first when the guard allows fewer (and which drawing is an impact's peak) */
-const KEEP = { crack: 7, nega: 5.5, slam: 6, shadow: 5, tear: 5, window: 4, swap: 3, glare: 2, ink: 1.5, shatter: 1 };
-const PEAK = { ...KEEP, flare: 3, hold: 2, wind: 0.1, recoil: 0.3, jolt: 0.45, pop: 0.8, chroma: 0.6, dots: 0.5, splat: 0.5, smear: 0.5, rip: 0.5, ring: 0.4, fig: 0.45, cracks: 0.45, lines: 0.1, fade: 0, rest: -1 };
+const KEEP = { crack: 7, nega: 5.5, mind: 5.5, slam: 6, shadow: 5, tear: 5, window: 4, swap: 3, glare: 2, ink: 1.5, shatter: 1 };
+const PEAK = { ...KEEP, flare: 3, hold: 2, cut: 2, wave: 3, ripple: 0.4, wind: 0.1, recoil: 0.3, jolt: 0.45, pop: 0.8, chroma: 0.6, dots: 0.5, splat: 0.5, smear: 0.5, rip: 0.5, ring: 0.4, fig: 0.45, cracks: 0.45, lines: 0.1, fade: 0, rest: -1 };
 
 /* ---------- IMPACT3 (1.9.20): the figures take part ----------
    Each drawing may carry `fig`, what happens to the FIGURES (the struck token, the attacker a `from` names, the tokens `also` names) at
@@ -177,6 +184,17 @@ const S = (type, ticks = 1, flags = "", fig = "") => {
   if ( flags.includes("Z") ) s.z = 1.55; else if ( flags.includes("z") ) s.z = 1.25;
   return s;
 };
+/* ANIME (1.9.44, the owner: «działaj ze wszystkimi etapami»): every kind that belongs to a roll or a token is now cut from the critical's own
+   drawings; blast and landing keep the older ones until their stage. WEAKER = fewer drawings and less distortion (anime.mjs ampOf), never
+   another ornament:
+     0  a graze: the picture gives a little, no drawing (3 ticks)
+     1  an ordinary blow: ONE drawing and the recoil (5 ticks, 208 ms): it comes often and must not tire
+     2  a strong one: the short critical: black, light, the slash, recoil (7-8 ticks)
+     3  heavy: with the tension before it and a longer hold (9-11 ticks: a rapid series, 0.48 s apart, must still play)
+     4-5 the critical's shape, still shorter than the critical of that strength
+   A kind differs by WHICH drawings: hit / heavy the slash; shock (a shot, energy) needles of light and the split colours, no slash; slash one
+   thin line and the picture slipped along it; ko ends in the negative; stress is no blow: the negative and waves, nothing struck; word (a
+   result that hits nobody) light from behind the word. */
 /* ENG24 (1.9.24, CALLER5-E2 = IMPCALL2-E1, the owner: an impact is a show for its full length, also on the low rungs): steps 0 / 1 / 2 last
    6 / 8 / 10 ticks (were 2-4 / 4-6 / 5-7): speed lines lead in, the blow, then the figures held in their twins, rings, halftone and the
    settle; no flash drawing and no bright palette jump added (the guard's count and the build of the strength stay as they were). Step 3
@@ -190,19 +208,19 @@ const S = (type, ticks = 1, flags = "", fig = "") => {
    drawings, so the guard never thins a lone impact. */
 export const KINDS = {
   hit: { tone: "hero", pl: "Cios", en: "Hit", steps: [
-    [S("lines", 1, "", "r"), S("pop", 1, "qz", "n"), S("fig", 1, "", "h"), S("ring", 1, "", "d"), S("splat", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("pop", 1, "qz", "i"), S("fig", 1, "", "n"), S("splat", 1, "", "h"), S("fig", 1, "", "o"), S("ring", 1, "", "d"), S("dots", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("ink", 1, "pZ", "o"), S("fig", 1, "z", "i"), S("fig", 1, "bz", "p"), S("fig", 1, "", "h"), S("ring", 1, "", "n"), S("dots", 1, "", "d"), S("splat", 1, "", "r"), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("shadow", 2, "s"), S("slam", 1, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbz", "p"), S("fig", 1, "", "h"), S("dots", 1, "", "n"), S("ring", 1, "", "d"), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("smear", 1, "", "n"), S("shadow", 2, "s"), S("slam", 1, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbz", "p"), S("fig", 1, "spz", "h"), S("chroma", 1, "b", "i"), S("cracks", 2, "", "d"), S("dots", 2, "", "p"), S("ring", 2, "", "n"), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("lines", 1, "", "n"), S("shadow", 2, "s"), S("slam", 1, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbZ", "p"), S("fig", 1, "spz", "h"), S("fig", 1, "sbz", "i"), S("fig", 1, "s", "d"), S("chroma", 1, "p", "i"), S("cracks", 2, "b", "p"), S("dots", 2, "", "h"), S("ring", 2, "", "n"), S("fig", 2, "", "o"), S("splat", 1, "", "d"), S("fade", 2, "", "r"), S("fade", 2, "", "r")] ] },
+    [S("jolt", 3, "p", "r")],
+    [S("hold", 1, "s", "i"), S("recoil", 4, "", "o")],
+    [S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 1, "s", "i"), S("recoil", 4, "", "o")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 2, "s", "i"), S("recoil", 4, "", "o")],
+    [S("wind", 2), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 3, "s", "i"), S("recoil", 4, "", "o"), S("recoil", 3, "", "r")],
+    [S("wind", 3), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 3, "s", "i"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 4, "", "r")] ] },
   heavy: { tone: "fire", pl: "Ciężki cios", en: "Heavy blow", steps: [
-    [S("lines", 1, "", "r"), S("pop", 1, "qz", "n"), S("fig", 1, "", "d"), S("splat", 1, "", "h"), S("ring", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("pop", 1, "pz", "i"), S("fig", 1, "", "n"), S("splat", 1, "", "h"), S("ring", 1, "", "d"), S("cracks", 1, "", "r"), S("dots", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("ink", 1, "pZ", "o"), S("fig", 1, "z", "i"), S("shatter", 1, "bz", "p"), S("fig", 1, "", "h"), S("ring", 1, "", "r"), S("cracks", 1, "", "d"), S("dots", 1, "", "n"), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("shadow", 2, "s"), S("slam", 1, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sb", "p"), S("cracks", 2, "", "h"), S("ring", 1, "", "d"), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("shadow", 2, "s"), S("slam", 2, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbz", "p"), S("fig", 1, "sp", "n"), S("cracks", 1, "b", "i"), S("ring", 2, "", "d"), S("cracks", 2, "", "h"), S("dots", 1, "", "p"), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("smear", 1, "", "n"), S("shadow", 2, "s"), S("slam", 1, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbZ", "p"), S("fig", 1, "spz", "h"), S("fig", 1, "sbz", "i"), S("fig", 1, "s", "d"), S("cracks", 1, "p", "i"), S("ring", 2, "", "p"), S("cracks", 2, "b", "h"), S("dots", 2, "", "n"), S("ring", 2, "", "r"), S("splat", 1, "", "d"), S("fade", 2, "", "r"), S("fade", 2)] ] },
+    [S("jolt", 4, "p", "r")],
+    [S("hold", 1, "s", "i"), S("recoil", 4, "", "o")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 1, "s", "i"), S("recoil", 4, "", "o")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 3, "s", "i"), S("recoil", 4, "", "o"), S("recoil", 1, "", "r")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("hold", 4, "s", "i"), S("recoil", 4, "", "o"), S("recoil", 3, "", "r")],
+    [S("wind", 3), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("hold", 3, "s", "i"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 4, "", "r")] ] },
   /* ANIME (1.9.43, the owner 2026-12-21 on the old frames: ugly, «chodziło mi takie jak z anime», approved on a film): tension, full-view
      brush drawings with both silhouettes, a held breath, the negative, the recoil. The strength adds drawings and time, never a flash:
      two on every rung with the negative (the black opens the white ones, the negative closes them). The tension is at most 3 ticks: a blow
@@ -222,12 +240,12 @@ export const KINDS = {
     [S("window"), S("slam", 2, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbz", "p"), S("cracks", 1, "b", "h"), S("ring", 2, "", "r"), S("chroma", 1, "", "n"), S("dots", 2, "", "d"), S("ring", 2), S("fade", 2)],
     [S("lines", 1, "", "k"), S("window", 2, "s"), S("slam", 1, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbZ", "p"), S("fig", 1, "spz", "h"), S("cracks", 1, "", "i"), S("ring", 2, "", "r"), S("chroma", 1, "", "n"), S("cracks", 2, "b", "d"), S("ring", 2, "", "h"), S("dots", 2, "", "p"), S("splat"), S("fade", 2, "", "r"), S("fade", 2)] ] },
   slash: { tone: "blood", pl: "Cięcie", en: "Slash", steps: [
-    [S("lines", 1, "", "r"), S("smear", 1, "", "n"), S("rip", 1, "", "h"), S("splat", 1, "", "d"), S("splat", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("smear", 1, "", "i"), S("rip", 1, "q", "r"), S("fig", 1, "", "n"), S("splat", 1, "", "h"), S("splat", 1, "", "d"), S("dots", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("smear", 1, "", "i"), S("rip", 1, "pz", "p"), S("fig", 1, "b", "o"), S("fig", 1, "", "h"), S("splat", 1, "", "n"), S("rip", 1, "", "d"), S("splat", 2, "", "r"), S("fade", 1, "", "r")],
-    [S("smear", 1, "", "k"), S("tear", 2, "spZ", "o"), S("fig", 2, "sz", "i"), S("fig", 1, "", "h"), S("splat", 1, "b", "p"), S("rip", 1, "", "n"), S("splat", 1, "", "d"), S("fade", 2, "", "r")],
-    [S("smear", 1, "", "n"), S("lines", 1, "", "k"), S("shadow", 1, "s"), S("tear", 2, "spZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbz", "h"), S("chroma", 1, "b", "p"), S("splat", 2, "", "n"), S("rip", 1, "", "d"), S("splat", 2), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("smear", 1, "", "n"), S("shadow", 2, "s"), S("tear", 2, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbZ", "p"), S("fig", 1, "spz", "h"), S("fig", 1, "sbz", "i"), S("chroma", 1, "", "d"), S("splat", 2, "", "r"), S("rip", 1, "", "n"), S("splat", 2, "", "p"), S("fig", 2, "", "o"), S("fade", 2, "", "r"), S("fade", 2)] ] },
+    [S("jolt", 3, "p", "r")],
+    [S("cut", 1, "s", "i"), S("recoil", 4, "", "o")],
+    [S("crack", 1, "s", "o"), S("cut", 2, "s", "i"), S("recoil", 4, "", "o")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("cut", 3, "s", "i"), S("recoil", 4, "", "o")],
+    [S("wind", 2), S("crack", 1, "s", "o"), S("cut", 4, "s", "i"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 2, "", "r")],
+    [S("wind", 3), S("crack", 2, "s", "o"), S("cut", 4, "s", "i"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 4, "", "r")] ] },
   landing: { tone: "dust", pl: "Lądowanie / uderzenie z góry", en: "Landing / strike from above", steps: [
     [S("lines", 1, "", "r"), S("pop", 1, "qz", "n"), S("ring", 1, "", "h"), S("cracks", 1, "", "d"), S("dots", 1, "", "r"), S("fade", 1, "", "r")],
     [S("lines", 1, "", "r"), S("pop", 1, "p", "i"), S("ring", 1, "", "n"), S("cracks", 1, "", "h"), S("dots", 1, "", "d"), S("ring", 1, "", "r"), S("fig", 1, "", "o"), S("fade", 1, "", "r")],
@@ -236,27 +254,35 @@ export const KINDS = {
     [S("window"), S("slam", 2, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbz", "h"), S("cracks", 2, "b", "p"), S("ring", 1, "", "r"), S("dots", 1, "", "i"), S("ring", 2, "", "n"), S("cracks", 2, "", "d"), S("fade", 2)],
     [S("lines", 1, "", "k"), S("window", 1, "s"), S("slam", 2, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbZ", "p"), S("fig", 1, "spz", "h"), S("cracks", 1, "", "n"), S("ring", 2, "", "r"), S("dots", 1, "", "d"), S("cracks", 2, "b", "i"), S("ring", 2, "", "h"), S("dots", 2), S("fade", 2, "", "r"), S("fade", 2)] ] },
   ko: { tone: "blood", pl: "Powalenie", en: "Knock-out", steps: [
-    [S("lines", 1, "", "r"), S("ink", 1, "pz", "o"), S("pop", 1, "z", "i"), S("fig", 1, "", "h"), S("splat", 1, "", "d"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("ink", 1, "pZ", "o"), S("pop", 1, "z", "i"), S("fig", 1, "", "h"), S("splat", 2, "", "p"), S("fig", 1, "", "n"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("ink", 1, "pZ", "o"), S("fig", 1, "z", "i"), S("fig", 1, "", "h"), S("splat", 2, "b", "p"), S("fig", 1, "", "d"), S("splat", 1, "", "n"), S("fade", 2, "", "r")],
+    [S("crack", 1, "s", "o"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o")],
+    [S("crack", 1, "s", "o"), S("hold", 1, "s", "i"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 1, "s", "i"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o")],
     /* ANIME: going down is the critical's cut with a longer negative (its last picture before the fall) */
     [S("wind", 2), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 3, "s", "i"), S("nega", 2, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 2, "", "r")],
     [S("wind", 3), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 4, "s", "i"), S("nega", 2, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 4, "", "r")],
     [S("wind", 3), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 4, "s", "i"), S("nega", 2, "sb", "o"), S("recoil", 4, "b", "o"), S("recoil", 4, "", "n"), S("recoil", 3, "", "p"), S("recoil", 2, "", "r")] ] },
   shock: { tone: "volt", pl: "Wyładowanie / energia", en: "Shock / energy", steps: [
-    [S("lines", 1, "", "r"), S("chroma", 1, "", "n"), S("pop", 1, "", "h"), S("ring", 1, "", "d"), S("dots", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("chroma", 1, "", "r"), S("pop", 1, "qz", "i"), S("ring", 1, "", "n"), S("dots", 1, "", "h"), S("fig", 1, "", "d"), S("ring", 1, "", "r"), S("fade", 1, "", "r")],
-    [S("lines", 1, "", "r"), S("chroma", 1, "", "i"), S("ink", 1, "qZ", "o"), S("ring", 1, "", "p"), S("fig", 1, "", "h"), S("chroma", 1, "", "n"), S("ring", 1, "", "d"), S("dots", 1, "", "r"), S("fade", 2, "", "r")],
-    [S("chroma", 1, "", "k"), S("slam", 1, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "s", "h"), S("chroma", 1, "b", "p"), S("ring", 1, "", "n"), S("dots", 2, "", "d"), S("fade", 2, "", "r")],
-    [S("lines", 1, "", "k"), S("glare"), S("slam", 2, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbz", "h"), S("chroma", 1, "b", "p"), S("ring", 1, "", "r"), S("dots", 2, "", "n"), S("chroma", 1, "", "d"), S("ring", 2), S("fade", 2)],
-    [S("lines", 1, "", "k"), S("glare", 1, "s"), S("slam", 2, "pZ", "o"), S("fig", 1, "sZ", "i"), S("fig", 1, "sbZ", "p"), S("fig", 1, "spz", "h"), S("chroma", 2, "", "i"), S("ring", 1, "", "r"), S("fig", 1, "", "n"), S("chroma", 1, "b", "d"), S("dots", 2, "", "h"), S("ring", 2, "", "n"), S("dots"), S("fade", 2, "", "r"), S("fade", 2)] ] },
+    [S("jolt", 3, "p", "r")],
+    [S("crack", 1, "s", "o"), S("recoil", 4, "", "o")],
+    [S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("recoil", 4, "", "o")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("flare", 1, "s", "k"), S("recoil", 4, "", "o")],
+    [S("wind", 2), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("flare", 1, "s", "k"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 2, "", "r")],
+    [S("wind", 3), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("hold", 2, "s", "i"), S("nega", 1, "sb", "o"), S("recoil", 4, "", "o"), S("recoil", 4, "", "r")] ] },
+  /* no blow: the figure stands still, the world goes in waves round it; the strength adds the negative and time */
+  stress: { tone: "void", pl: "Stres", en: "Stress", steps: [
+    [S("ripple", 4, "", "o")],
+    [S("mind", 1, "s", "o"), S("ripple", 4, "", "o")],
+    [S("mind", 2, "s", "o"), S("ripple", 4, "", "o")],
+    [S("wind", 1), S("mind", 2, "s", "o"), S("ripple", 4, "", "o"), S("ripple", 2, "", "o")],
+    [S("wind", 2), S("mind", 2, "s", "o"), S("mind", 2, "s", "o"), S("ripple", 4, "", "o"), S("ripple", 3, "", "o")],
+    [S("wind", 3), S("mind", 3, "s", "o"), S("mind", 2, "s", "o"), S("ripple", 4, "", "o"), S("ripple", 4, "", "o")] ] },
   word: { tone: "hero", pl: "Pod napisem", en: "Behind a word", steps: [
-    [S("lines"), S("fade")],
-    [S("lines", 2), S("fade")],
-    [S("ink", 2, "q"), S("fade")],
-    [S("slam", 2, "q"), S("dots"), S("fade")],
-    [S("shadow"), S("slam", 2, "p"), S("dots", 2), S("fade")],
-    [S("lines"), S("shadow"), S("slam", 2, "p"), S("dots", 2), S("ring"), S("fade")] ] }
+    [S("jolt", 3, "p", "r")],
+    [S("hold", 1, "s", "i"), S("recoil", 4, "", "o")],
+    [S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("recoil", 4, "", "o")],
+    [S("wind", 1), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("recoil", 4, "", "o")],
+    [S("wind", 2), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("hold", 2, "s", "i"), S("recoil", 4, "", "o")],
+    [S("wind", 2), S("crack", 1, "s", "o"), S("flare", 1, "sp", "k"), S("flare", 1, "sb", "k"), S("hold", 2, "s", "i"), S("recoil", 4, "", "o"), S("recoil", 2, "", "r")] ] }
 };
 /* the four strengths of the first build (contract v10: callers aimed at their bounds 0.35 / 0.85 / 1.35): kept as a view of the six */
 for ( const K of Object.values(KINDS) ) Object.defineProperty(K, "tiers", { enumerable: false, get: () => [K.steps[0], K.steps[2], K.steps[3], K.steps[4]] });
@@ -342,7 +368,7 @@ export function planImpact(spec = {}) {
     const def = FRAMES[s.type];
     const punch = spec.punch === false ? 0 : clamp((s.punch || 0) * (Number.isFinite(spec.punch) ? spec.punch : 1), 0, 1.5);
     const fr = { type: s.type, ticks, stop, punch, seed: R.seed(), full: def.full, cls: def.cls, back: def.back, local: !!def.local };
-    if ( def.carries && frames.at(-1)?.full ) fr.carry = true;   // only right after another full-view drawing; on its own it is a flash like any other
+    if ( def.carries && frames.at(-1)?.full && (def.carries !== "same" || frames.at(-1).type === s.type) ) fr.carry = true;   // only right after another full-view drawing; on its own it is a flash like any other
     if ( s.fig ) fr.fig = s.fig;
     if ( s.fig && s.z > 1 ) fr.z = s.z;
     if ( s.kick < 0 && punch > 0 ) fr.kick = -1;
@@ -479,6 +505,8 @@ export function safety(plan, prefs = {}, env = {}) {
   }
   /* ANIME: a drawing that carries another's light on goes with it when the guard refused that one */
   { let open = true; for ( const f of plan.frames ) { if ( f.carry ) { if ( !open ) toSafe(f); } else if ( isFlash(f) ) open = true; else if ( f.was && FRAMES[f.was].full ) open = false; } }
+  /* 1.9.44: a recoil after a refused drawing goes on as that jolt (one movement, the colours never left), it does not start over in grey */
+  for ( let i = 1; i < plan.frames.length; i++ ) if ( plan.frames[i].type === "recoil" && plan.frames[i - 1].type === "jolt" ) setType(plan.frames[i], "jolt");
   if ( !env.preview ) log.push(...mine);
   /* KEEPBOX: `at` = the shared instants this impact took in the log (the player gives back those of a blow cut short before they show) */
   plan.guard = { kept, dropped: flash.length - kept, at: mine };
