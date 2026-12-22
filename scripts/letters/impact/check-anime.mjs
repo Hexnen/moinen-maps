@@ -144,7 +144,12 @@ async function life(ok) {
       h = I.play({ ...sp, ...s, seed: s.kind, above: true, detail: 640 }); ok(!!h.gl && h.gl.above && h.gl.reach === 0, `anime life: over the map: ${s.kind} is drawn, on the whole view`);
       const d = log.draws; let watched = 0; for ( let t = 0; t < h.plan.ms + 100; t += 16 ) { await E.tick(16); watched = Math.max(watched, post.size); }
       ok(watched === 0 && renders === 0 && log.draws > d && !h.alive && kids() === 0, `anime life: over the map: the board is left alone (${watched} watchers, ${renders} renders, ${log.draws - d} draws)`); await E.tick(1500); }
-    R.render = r0; }
+    R.render = r0;
+    /* its hit is its own: a stronger blow of the map inside it is refused, one begun before ends where it starts */
+    const T = performance.now(), up = I.play({ ...sp, kind: "hit", frames: ["crack", "flare", "nega"], seed: "up", above: true, blowAt: T + 1000 }), before = I.play({ ...sp, kind: "crit", magnitude: 2, seed: "under", blowAt: T + 900 }), late = I.play({ ...sp, kind: "crit", magnitude: 2, seed: "under2", blowAt: T + 1060 });
+    ok(up.alive && !before.alive && !late.alive && (await late.finished) === "busy", "anime life: over the map: a critical under it does not replace it"); await E.tick(3000);
+    const T2 = performance.now(), old = I.play({ ...sp, kind: "crit", magnitude: 2, seed: "o", blowAt: T2 + 200 }), over = I.play({ ...sp, kind: "hit", frames: ["crack", "flare", "nega"], seed: "p", above: true, blowAt: T2 + 700 });
+    await E.tick(1500); ok((await old.finished) === "replaced" && (await over.finished) === "done", "anime life: over the map: a critical begun before it ends where it starts"); await E.tick(1500); }
   /* a calm seat never asks its card */
   { const n = gls.length; for ( const o of [{ motion: "reduced" }, { flashes: false }] ) { Object.assign(P, P0, o); const J = mk(); const x = J.play(sp); await E.tick(3000); ok(!x.gl && J.card === "none" && gls.length === n, `anime life: ${JSON.stringify(o)}: no card, no drawn frame`); } Object.assign(P, P0); }
   /* the card is lost in the middle of a blow: the blow ends clean, the next one is drawn in twins, and after it comes back in full */

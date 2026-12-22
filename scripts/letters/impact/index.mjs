@@ -675,21 +675,23 @@ export function createImpact(L, tools = null) {
        the shared clock (`wins`: every call that was planned, also one this seat shows late or cannot see), never on what happens to be
        alive on this page: before, a seat that got a call a little later (or dropped a frame) found the earlier blow already over and
        showed both, while the other seat refused one. A stronger blow cuts the earlier one AT ITS OWN START (time), not at its arrival. */
+    /* 1.9.46: a show over the map (`above`) owns the screen while it hits: no blow of the map under it takes its drawings away */
+    const rank = plan.magnitude + (spec.above === true ? 100 : 0);
     let a0 = startAt ?? t; const a1 = a0 + plan.ms;
     for ( let i = wins.length - 1; i >= 0; i-- ) if ( wins[i].a1 < t - 5000 ) wins.splice(i, 1);
     const clashOf = () => wins.filter((w) => w.a1 > w.a0 && a0 < w.a1 && w.a0 < a1);
     let clash = clashOf();
-    if ( clash.length && !clash.every((w) => plan.magnitude > w.mag) ) {
+    if ( clash.length && !clash.every((w) => rank > w.mag) ) {
       const cut = startAt != null ? trimWind(plan, Math.max(...clash.map((w) => w.a1)) - a0) : 0;   // ANIME: shared times only, so every seat cuts alike
       if ( cut ) { startAt += cut; a0 = startAt; clash = clashOf(); }
-      if ( clash.length && !clash.every((w) => plan.magnitude > w.mag) ) return ended(plan, "busy");
+      if ( clash.length && !clash.every((w) => rank > w.mag) ) return ended(plan, "busy");
     }
     for ( const w of clash ) cutAt(w, a0, t);
     /* the guard runs for every planned call, shown here or not (late, hidden): a seat that cannot see one blow of a series thins the
        next blows exactly like the seat that sees it (the photosensitivity budget is spent the same on both; never less than shown) */
     safety(plan, P, { osReduced: osReduced(), callerReduced: spec.reduced, callerGentle: spec.gentle, flashLog: flashLog(), now: t, t0: a0 });
     if ( !plan.frames.length ) return ended(plan, "off");
-    const win = { a0, a1, mag: plan.magnitude, at: plan.guard?.at ?? [], h: null };
+    const win = { a0, a1, mag: rank, at: plan.guard?.at ?? [], h: null };
     wins.push(win);
     if ( startAt != null && t > startAt + plan.ms ) return ended(plan, "late");
     const sub = armed && !over.subject ? armed.sub : subjectOf(spec);
