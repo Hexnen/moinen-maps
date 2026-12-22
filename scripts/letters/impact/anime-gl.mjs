@@ -11,7 +11,7 @@
    one a frame before it is due; the drawings themselves only put ink, figures and light together. The noise is integer-hashed: the same
    strokes on every seat whatever its card. */
 import { FIELDS, areaKind, lookOf, phaseOf, poseAt, reachOf } from "./anime.mjs";
-import { cutFigureG, inkMapG, SIDE } from "./cutout.mjs";
+import { cutFigureG, inkMapG, SIDE, SIDE_MAX } from "./cutout.mjs";
 import { runSteps } from "./draw.mjs";
 
 const MARGIN = 0.05;         // the fields reach past the view by this share (the frame's shove and turn never show their edge)
@@ -190,19 +190,20 @@ const idle = (fn, timeout = 2000) => (globalThis.requestIdleCallback ? requestId
 
 /* a token picture's figure texture source: { w, h, px (RGBA: light, outline) }, worked out once per picture, in steps */
 const CUTS = new WeakMap();
-const cutKey = (s) => `${s.sx},${s.sy},${s.sw},${s.sh}`;
+const sideOf = (s) => Math.min(SIDE_MAX, Math.max(SIDE, Math.round(Number(s.side)) || SIDE));   // 1.9.46: spec.detail
+const cutKey = (s) => `${s.sx},${s.sy},${s.sw},${s.sh}${sideOf(s) > SIDE ? `@${sideOf(s)}` : ""}`;
 export function* figureG(s) {
   if ( !s?.src || typeof s.src !== "object" ) return null;
   let m = CUTS.get(s.src); if ( !m ) { m = new Map(); CUTS.set(s.src, m); }
   const key = cutKey(s); if ( m.has(key) ) return m.get(key);
   let out = null;
   try {
-    const k = Math.min(1, SIDE / Math.max(s.sw, s.sh)), w = Math.max(2, Math.round(s.sw * k)), h = Math.max(2, Math.round(s.sh * k));
+    const k = Math.min(1, sideOf(s) / Math.max(s.sw, s.sh)), w = Math.max(2, Math.round(s.sw * k)), h = Math.max(2, Math.round(s.sh * k));
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(s.src, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
     yield;
     const d = x.getImageData(0, 0, w, h).data; c.width = 0; yield;
-    const f = yield* cutFigureG(d, w, h), ink = yield* inkMapG(d, f.mask, w, h), px = new Uint8Array(w * h * 4);
+    const f = yield* cutFigureG(d, w, h), ink = yield* inkMapG(d, f.mask, w, h, sideOf(s) > SIDE), px = new Uint8Array(w * h * 4);
     for ( let i = 0; i < w * h; i++ ) { px[i * 4] = ink[i]; px[i * 4 + 1] = f.mask[i]; px[i * 4 + 3] = 255; }
     out = { w, h, px, kind: f.kind, cut: f.cut };
   } catch { out = null; }   // a picture that may not be read (another origin): the blow is drawn without this figure
@@ -313,10 +314,11 @@ export function createAnime(stats = {}) {
     const rOf = (g) => (g ? Math.max(Math.abs(g.sil.w), Math.abs(g.sil.h)) / 2 : 0), RT = rOf(T), RA = rOf(A);
     /* no direction told (a hidden striker, a blow from nowhere): one from the seed, the same whoever is hidden */
     const a = e.dir ?? ((h.plan.seed % 628) / 100), D = [Math.cos(a), Math.sin(a)];
-    const area = areaKind(h.plan.kind), reach = area ? reachOf(h.plan.step, e.R, e.W, e.H) : 0, diag = Math.hypot(e.W, e.H);
-    const k = area ? Math.max(0.3 * U, Math.min(1.5 * U, reach / 620)) : RT > 0 ? Math.max(0.6 * U, Math.min(1.7 * U, RT / 70)) : U;
+    const above = e.above === true;   // 1.9.46: the show lies OVER the map: the map is never read, a drawing takes the whole view, nothing of the board is bent
+    const area = areaKind(h.plan.kind), reach = area && !above ? reachOf(h.plan.step, e.R, e.W, e.H) : 0, diag = Math.hypot(e.W, e.H);
+    const k = area && above ? 1.5 * U : area ? Math.max(0.3 * U, Math.min(1.5 * U, reach / 620)) : RT > 0 ? Math.max(0.6 * U, Math.min(1.7 * U, RT / 70)) : U;
     const gap = A ? Math.max(0, (T ? Math.hypot(T.cx - A.cx, T.cy - A.cy) - RT * 0.8 : Math.hypot(e.cx - A.cx, e.cy - A.cy) - (e.R || 0) - RA * 0.2) - RA * 0.8) : 0;
-    const X = { h, e, D, k, RT, RA, T, A, gap, mag: h.plan.magnitude, kind: h.plan.kind, inward: h.spec?.inward === true, C: T && (h.plan.kind === "stress" || h.plan.frames.some((f) => f.type === "ripple")) ? [e.cx, e.cy] : area ? [e.ax, e.ay] : [e.hx, e.hy], area, reach: reach >= diag ? 0 : reach, big: area ? Math.min(1, reach / (0.6 * diag)) : 1, ball: h.plan.kind === "blast" ? Math.max(e.R, 26 * k) : 0, calmShove: area && h.spec?.punch === false, done: new Set(), cutAt: null, off: null, track, boxes, point: area ? point : null };
+    const X = { h, e, D, k, RT, RA, T, A, gap, mag: h.plan.magnitude, kind: h.plan.kind, inward: h.spec?.inward === true, C: T && (h.plan.kind === "stress" || h.plan.frames.some((f) => f.type === "ripple")) ? [e.cx, e.cy] : area ? [e.ax, e.ay] : [e.hx, e.hy], area, reach: reach >= diag ? 0 : reach, big: area && !above ? Math.min(1, reach / (0.6 * diag)) : 1, above, ball: h.plan.kind === "blast" ? Math.max(e.R, 26 * k) : 0, calmShove: area && h.spec?.punch === false, done: new Set(), cutAt: null, off: null, track, boxes, point: area ? point : null };
     X.need = [...new Set(h.plan.frames.map((f, i) => lookOf(f, i, h.plan.kind).field).filter(Boolean)), ...(h.plan.frames.some((f) => f.type === "wind") ? ["windA", "windB"] : [])];
     return X;
   }
@@ -402,7 +404,7 @@ export function createAnime(stats = {}) {
   }
   /* watch the board while this blow is near: its picture is copied right after it renders */
   function watch(X) {
-    if ( X.off ) return;
+    if ( X.off || X.above ) return;
     const R = globalThis.canvas?.app?.renderer; if ( !R?.on ) return;
     const onPost = () => { if ( owner === X && X.h.alive && !R.renderTexture?.current && (!R.lastObjectRendered || R.lastObjectRendered === globalThis.canvas?.stage) ) copyBoard(); };
     R.on("postrender", onPost); X.off = () => { R.off("postrender", onPost); X.off = null; };
@@ -422,6 +424,7 @@ export function createAnime(stats = {}) {
     const u = poseAt(f.type, ph, X, i);
     { const c = X.point?.(); if ( c ) X.C = c; }
     watch(X);
+    if ( X.above && L.mode === 0 ) { X.last = i; return null; }   // (the caller bends its own show)
     if ( L.mode === 0 ) {
       if ( X.area && X.last != null && lookOf(fr[X.last], X.last, X.kind).mode !== 0 ) { try { const a = globalThis.canvas?.app; if ( a?.renderer && a.stage ) a.renderer.render(a.stage); } catch {} }   // the first look at the scene after the drawings: as it stands now (it may be shaking), once
       if ( !mapOk ) { try { const a = globalThis.canvas?.app; if ( a?.renderer && a.stage ) { a.renderer.render(a.stage); if ( !mapOk ) copyBoard(); } } catch {} }
@@ -436,8 +439,8 @@ export function createAnime(stats = {}) {
         uTc: S1.T ? [S1.T.x, S1.T.y] : [0, 0], uAc: S1.A ? [S1.A.x, S1.A.y] : [0, 0], uRT: S1.T ? X.RT : 0, uRA: S1.A ? X.RA : 0, uMT: [X.D[0] * u.sT, X.D[1] * u.sT], uMA: [X.D[0] * u.sA, X.D[1] * u.sA], uBend: u.bend, uBox: pin, uBoxN: n, uBodyN: bodies }, { uMap: map, uI: I ?? fields.values().next().value ?? map });
     } else if ( X.last !== i ) {   // a drawing stands still: put together once
       const I = field(X, L.field); layFigs(X, u);
-      if ( X.area && !mapOk ) { try { const a = globalThis.canvas?.app; if ( a?.renderer && a.stage ) { a.renderer.render(a.stage); if ( !mapOk ) copyBoard(); } } catch {} }
-      const gain = L.mode === 2 || L.mode >= 5 ? mapLight() : 0;   // (nothing is ever read back from the card: a read would wait for it)
+      if ( X.area && !mapOk && !X.above ) { try { const a = globalThis.canvas?.app; if ( a?.renderer && a.stage ) { a.renderer.render(a.stage); if ( !mapOk ) copyBoard(); } } catch {} }
+      const gain = !X.above && (L.mode === 2 || L.mode >= 5) ? mapLight() : 0;   // (nothing is ever read back from the card: a read would wait for it)
       target(null);
       use("art", { ...base(X, size[0], size[1], 1), uMode: L.mode, uShove: u.shove, uZoom: u.zoom, uSlip: u.slip, uGain: gain, ...(X.area ? { uFig: X.sh, uFigN: X.shN, uShL: X.reach ? X.reach * 0.9 : 1250 * X.k } : {}), ...(X.area && !gain ? { uReach: 0 } : {}), uDraw: i, uGrow: f.type === "blaze" ? fr.slice(0, i).filter((x) => x.type === "blaze").length : 9, uHasT: X.T && X.Tp && !L.bare ? 1 : 0, uHasA: X.A && X.Ap && !L.bare ? 1 : 0, uTc: X.Tp ?? [0, 0], uAc: X.Ap ?? [0, 0], uRT: X.RT, uRA: X.RA }, { uI: I, uT: rt.t, uO: rt.o, uMap: gain ? map : I });
     }

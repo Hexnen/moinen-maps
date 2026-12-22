@@ -5,8 +5,8 @@
      - on a round coin the RING is measured (the colour edge that runs round the centre) and dropped, and a FLAT ground inside it is let go
        by a flood from the rim; where that gives no clear figure (a painted ground) the round picture stays;
      - a coin whose art breaks out over its ring (a head, a fist) stays whole, ring and all: half a figure is worse than a coin.
-   Runs in steps (generators: the page's idle moments), on a picture of at most SIDE px a side. */
-export const SIDE = 224;
+   Runs in steps (generators: the page's idle moments), on a picture of at most SIDE px a side (a caller's `detail`: SIDE_MAX). */
+export const SIDE = 224, SIDE_MAX = 640;   // SIDE_MAX (1.9.46): a picture shown as large as the view (a portrait) may ask for a finer one
 const STEP = 4095, NA = 120, NR = 60;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
@@ -121,11 +121,15 @@ export function* cutFigureG(d, w, h) {
 }
 /* the figure's light and dark for one-bit ink: its own contrast stretched (a dark painting and a pale one ink alike) and its lines
    sharpened, so that a threshold keeps the face. -> bytes, the middle tone at 107 */
-export function* inkMapG(d, mask, w, h) {
+export function* inkMapG(d, mask, w, h, flat = false) {
   const n = w * h, L = new Float32Array(n), hist = new Uint32Array(256); let c = 0;
   for ( let i = 0; i < n; i++ ) { L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; if ( mask[i] > 128 ) { hist[L[i] | 0]++; c++; } if ( !(i & STEP) ) yield; }
   const pc = (q) => { let s = 0; for ( let k = 0; k < 256; k++ ) { s += hist[k]; if ( s >= c * q ) return k; } return 255; };
-  const lo = pc(0.04), hi = Math.max(lo + 24, pc(0.96)), mid = Math.min(hi - 8, Math.max(lo + 8, pc(0.55)));
+  const lo = pc(0.04), hi = Math.max(lo + 24, pc(0.96)), mid0 = Math.min(hi - 8, Math.max(lo + 8, pc(0.55)));
+  /* flat (1.9.46, the finer pictures): one plain tone over a third of a picture (a framed portrait's ground) would sit on the threshold
+     itself and come out grey: it goes to the dark side */
+  let even = 0; if ( flat ) for ( let k = Math.max(0, mid0 - 4); k <= mid0 + 4 && k < 256; k++ ) even += hist[k];
+  const mid = even > c * 0.33 ? Math.min(hi - 4, mid0 + Math.max(8, (hi - lo) * 0.2)) : mid0;
   for ( let i = 0; i < n; i++ ) { const v = L[i]; L[i] = v <= mid ? 107 * clamp((v - lo) / (mid - lo)) : 107 + 148 * clamp((v - mid) / (hi - mid)); }
   yield;
   const b = yield* boxG(L, w, h, Math.max(3, Math.round(Math.min(w, h) * 0.045))), out = new Uint8ClampedArray(n);

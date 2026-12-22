@@ -82,6 +82,11 @@ export async function run(ok) {
     const r = pic((x, y) => { const q = Math.hypot(x, y); return q > 46 ? null : [(x * 7 + y * 3) & 255, (x * y) & 255, (y * 9) & 255]; }), b = runSteps(cutFigureG(r, W, W)), ink = runSteps(inkMapG(r, b.mask, W, W));
     ok(at(b.mask, 0, 0) > 200 && b.mask.filter((v) => v > 127).length > W * W * 0.35 && ink.length === W * W, `anime: a painted disc stays a solid picture (${b.kind})`); }
 
+  /* 1.9.46: a framed portrait's plain ground does not sit on the ink's threshold (grey) in a finer picture; a token's stays as it was */
+  { const n = 64, d = new Uint8ClampedArray(n * n * 4); for ( let i = 0; i < n * n; i++ ) { const x = i % n, v = x < 40 ? 120 : (x * 9 + ((i / n) | 0) * 5) & 255; d.set([v, v, v, 255], i * 4); }
+    const m = new Uint8ClampedArray(n * n).fill(255), a = runSteps(inkMapG(d, m, n, n)), b = runSteps(inkMapG(d, m, n, n, true));
+    ok(Math.abs(a[32 * n + 8] - 107) <= 2 && b[32 * n + 8] < 90, `anime: a plain ground goes dark, not grey (${a[32 * n + 8]} -> ${b[32 * n + 8]})`); }
+
   if ( !process.env.LETR_ANIME_LIFE ) {
     const { spawnSync } = await import("node:child_process");
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--life"], { encoding: "utf8", env: { ...process.env, LETR_ANIME_LIFE: "1" }, timeout: 120000 });
@@ -132,6 +137,14 @@ async function life(ok) {
   ok(log.waited === 0, "anime life: nothing is read back from the card (a read waits for it)");
   /* two in a row, the second one named while the first still shows: one canvas, the second one waits for it */
   { const T = performance.now(), a = I.play({ ...sp, seed: "a", blowAt: T + 300 }), b = I.play({ ...sp, seed: "b", blowAt: T + 1500 }); ok(!!a.gl && !!b.gl, "anime life: two named blows"); await E.tick(3200); ok(!a.alive && !b.alive && kids() === 0 && post.size === 0, "anime life: two in a row leave nothing"); }
+  /* 1.9.46: a show over the map: the board is never watched, rendered or copied, whatever is drawn; the finer figure is a picture of its own */
+  { let renders = 0; const R = canvas.app.renderer, r0 = R.render; R.render = () => { renders++; r0(); };
+    ok(I.can?.above === true && I.can.detail > 224, "anime life: the options are named (I.can)");
+    for ( const s of [{ kind: "hit", frames: ["crack", "flare", "nega", "recoil"] }, { kind: "blast", frames: ["core", "blaze", "nova"] }] ) {
+      h = I.play({ ...sp, ...s, seed: s.kind, above: true, detail: 640 }); ok(!!h.gl && h.gl.above && h.gl.reach === 0, `anime life: over the map: ${s.kind} is drawn, on the whole view`);
+      const d = log.draws; let watched = 0; for ( let t = 0; t < h.plan.ms + 100; t += 16 ) { await E.tick(16); watched = Math.max(watched, post.size); }
+      ok(watched === 0 && renders === 0 && log.draws > d && !h.alive && kids() === 0, `anime life: over the map: the board is left alone (${watched} watchers, ${renders} renders, ${log.draws - d} draws)`); await E.tick(1500); }
+    R.render = r0; }
   /* a calm seat never asks its card */
   { const n = gls.length; for ( const o of [{ motion: "reduced" }, { flashes: false }] ) { Object.assign(P, P0, o); const J = mk(); const x = J.play(sp); await E.tick(3000); ok(!x.gl && J.card === "none" && gls.length === n, `anime life: ${JSON.stringify(o)}: no card, no drawn frame`); } Object.assign(P, P0); }
   /* the card is lost in the middle of a blow: the blow ends clean, the next one is drawn in twins, and after it comes back in full */

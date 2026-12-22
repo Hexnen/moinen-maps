@@ -41,6 +41,8 @@ over), `"off"` (switched off on this client).
 | `inward` | (1.9.44) `true`: the waves of `ripple` run toward the subject instead of away (something lost) |
 | `series` | (1.9.1) the blow's place in a series (0, 1, 2, ...): each later blow is drawn `I.series.step` (0.15) magnitude stronger, at most `I.series.max` (4) steps; the guard is unchanged |
 | `over` | `"scene"` (default: over the map, under bars and windows, z 4) or `"ui"` (over every window, one under the lettering's `screen` layer, so a word on that layer stays on top); `z` or `parent` (an element) override |
+| `above` | (1.9.46) `true`: the impact belongs to a show that lies over the map (an intro, a VS screen; with `parent`). The map is never read: none of its darks are drawn in, nothing of it is bent (`wind`, `recoil`, `jolt`, `ripple` show nothing: the caller bends its own show), a blast takes the whole view at any strength |
+| `detail` | (1.9.46) the longest side, in px, a figure's picture is worked out at: 224 (default) to `I.can.detail` (640); for a figure as tall as the view. `I.can` is missing in an older engine |
 | `tone` / `colors` | accent pair: `hero fire blood volt toxic void dust`, or `colors: [accent, second]` (a power's own colours). Ink and paper are fixed. Since 1.9.22 (ENGPINK) no tone is pink: `void` is blue-violet #7258ff + cyan (was #b04cff) |
 | `frames` | your own sequence instead of the kind's: `["shadow", { type: "slam", ticks: 2, punch: 1, stop: false }, "dots"]` (the limits still apply). 1.9.20: a step may carry `fig` (`"r" "i" "p" "k" "o"`, 1.9.21 also `"n" "d" "h"`, what the figures do in that drawing, see "The figures"), 1.9.21 `z` (the figures pop bigger at their place, at most 1.8; the area cap still applies) and `kick: -1` (that drawing's shove goes BACK against the blow, so a punch then a kick shakes the frame). A sequence without any `fig` gets one worked out from its peak: rims before it, own colours on it, then the negative, then posterised, rims after |
 | `also` | (1.9.20) more tokens that take part as figures (the other tokens a crowd blow struck, a thrower): up to 8 figures in all with `subject` and `from`; each one only on a seat that may see it |
@@ -121,7 +123,7 @@ A picture that cannot be read (another origin) falls back to its alpha and a fil
 
 Every ink shape carries a keyline of the opposite value: speed and focus lines too (1.8.2), so they read on a dark busy map.
 
-## The drawn cut (1.9.43 - 1.9.45 ANIME): every kind
+## The drawn cut (1.9.43 - 1.9.46 ANIME): every kind
 
 The kinds are not comic drawings on the token. Each is one short cut over the whole
 view, drawn on the graphics card. The critical is the full set: `wind` (up to 3 ticks: the board darkens and is pulled in) -> `crack` (black, a

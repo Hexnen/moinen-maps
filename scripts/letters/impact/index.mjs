@@ -11,6 +11,7 @@
 import { planImpact, safety, frameAt, punchAt, localRadius, pick, modeFor, TICK, LIMITS, FRAMES, FRAME_IDS, KINDS, KIND_IDS, TONES, STEP_AT, SERIES_STEP, SERIES_MAX, INK, PAPER, stepOf, tierOf, TIER_AT, seriesBoost, isFlash, peakOf, twinPlan, trimWind } from "./plan.mjs";
 import { paintFrame, backClip, paintFigLayers, frameEnv, warmBase, artJobs, PAINTERS, nearR, deferCtx, paintFigLayersG, warmFigsG, warmBaseG, runSteps } from "./draw.mjs";
 import { ANIME, isAnime } from "./anime.mjs";       // ANIME (1.9.43): the hand-drawn critical, its pure part
+import { SIDE_MAX } from "./cutout.mjs";
 import { createAnime, figureG } from "./anime-gl.mjs";   // ... and its drawer on the graphics card
 
 const NS = "moinen-letters", KEY = "impact", MODES = ["full", "local", "off"];
@@ -130,7 +131,7 @@ export function createImpact(L, tools = null) {
     const add = (a, role) => { if ( out.length >= FIGS_MAX ) return; const g = figOf(a, spec, role); if ( g && !(g.id && seen.has(g.id)) ) { out.push(g); if ( g.id ) seen.add(g.id); } };
     if ( spec.from ) add(spec.from, "from");
     for ( const a of (Array.isArray(spec.also) ? spec.also : spec.also ? [spec.also] : []) ) add(a, "also");
-    for ( const g of out ) g.base = trackOf(g);
+    for ( const g of out ) { g.base = trackOf(g); if ( Number(spec.detail) > 0 ) g.sil.side = Number(spec.detail); }   // 1.9.46: a figure as large as the view, drawn finer
     return out;
   }
   /* IMPACT4: where a figure's token is NOW on this screen (its picture as last rendered: a reaction pose, a knock-back, a fall, the frame's
@@ -184,7 +185,7 @@ export function createImpact(L, tools = null) {
         if ( p && Number.isFinite(p.x) && Math.hypot(sub.cx - p.x, sub.cy - p.y) > 1 ) dir = Math.atan2(sub.cy - p.y, sub.cx - p.x);
       } catch {}
     }
-    const e = { W, H, cx, cy, R, dir, mag: plan.magnitude, step: plan.step, kind: plan.kind, tone: plan.tone, sil: sub.sil, redOk: false, figLayers: plan.mode === "full",   // IMPACT4: figure layers follow their tokens; the gentle panel keeps its figures inside its clip
+    const e = { W, H, cx, cy, R, dir, mag: plan.magnitude, step: plan.step, kind: plan.kind, tone: plan.tone, sil: sub.sil, redOk: false, above: spec.above === true, figLayers: plan.mode === "full",   // IMPACT4: figure layers follow their tokens; the gentle panel keeps its figures inside its clip
       figs: figsOf(spec, sub), rimTone: plan.rimTone,   /* IMPACT3: the figures that take part on this seat (the ones it may see) */   /* ENGTABLE: the guard is always on (red stays rationed) */
       /* the gentle panel: round the subject, sized from it (FIN-ENGINE FXIT-E2: a far-zoom token gets a panel of a few token widths) */
       local: plan.mode === "full" ? null : { r: Math.min(localRadius(W, H), Math.max(R * 2.6, R > 0 ? Math.min(Math.min(W, H) * 0.2, Math.max(R * 6, Math.min(W, H) * 0.06)) : Math.min(W, H) * 0.2)) },
@@ -1011,6 +1012,8 @@ export function createImpact(L, tools = null) {
     stepOf, tierOf, tiers: TIER_AT, seriesBoost,
     /* ANIME: "ready" = this seat's card draws the critical; else the 2D twins are shown (none | booting | compiling | lost | off) */
     get card() { return ani.state; },
+    /* 1.9.46: what a caller above the map may ask for (an older engine has no `can`): above = spec.above, detail = the finest spec.detail */
+    can: Object.freeze({ above: true, detail: SIDE_MAX }),
     get busy() { return [...lives].some((x) => x.alive); },
     /* the chromatic split needs a backdrop filter that takes an SVG filter: false turns the scene's split off (the ink still splits) */
     set chroma(v) { chromaOk = v; }, get chroma() { return chromaOk; },
