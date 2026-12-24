@@ -26,7 +26,7 @@ function hunks(diff) {
     if ( line.startsWith("@@") ) { cur = []; out.push(cur); continue; }
     if ( !cur || line.startsWith("\\") ) continue;
     const t = line[0];
-    if ( t === " " || t === "+" || t === "-" ) cur.push([t, line.slice(1)]);
+    if ( t === " " || t === "+" || t === "-" ) cur.push([t, line.slice(1).replace(/\r$/, "")]);   // (a file stored with CRLF: the text is split without it)
     else if ( line === "" ) cur.push([" ", ""]);
   }
   // a trailing empty line of the diff text is not context
