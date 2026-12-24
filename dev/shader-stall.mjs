@@ -7,7 +7,7 @@
 //        [--maps-dir <tree>]          whose moinen-maps is served (default: this tree; "lane" = what the lane has)
 //        [--scenes blank,storm]       blank = an empty map | storm = rain, lightning, a tornado, the lens
 //        [--reps 1] [--no-salt] [--fire ready,12]   when a bomb goes off: at once | s after the canvas is ready
-//        [--seconds 30] [--label s] [--shots]
+//        [--seconds 30] [--label s] [--shots] [--still]   --still: a png of the settled scene with every clock held
 // Result per run: stops of the page (GL calls over 50 ms) whose program is this module's, all others in one line, the worst frame gap,
 // and <out>/<label>-<scene>-<rep>.json with every program (size, whose, linked how often, linked / done / asked times) and stack.
 // It refuses a lane that --agent does not hold and any world but "invincible". The temporary scenes and every setting of moinen-maps
@@ -134,7 +134,7 @@ const DROP = `const F = game.scenes.filter((s) => s.flags?.world?.shaderStall); 
 const MAKE = (kind) => `const was = game.scenes.active?.id ?? null, bg = "worlds/invincible/maps/warehouse-interior.webp", t = Date.now();
   const weather = ${JSON.stringify(kind)} === "storm" ? { v: 2, on: true, seed: 7, keys: [{ t: t - 60000, dur: 0, preset: "storm", level: 3 }], ground: { puddles: true }, lens: { on: true, level: "auto", strength: 1 }, storm: { on: true, bolts: true, t: t - 60000 },
     tornadoes: [{ id: "stall1", path: [[900, 600], [1500, 900], [1700, 700]], t0: t - 20000, level: 3, end: "stay", damage: false, seed: 5 }] } : null;
-  const s = await Scene.create({ name: "MM STALL ${kind}", navigation: true, width: 2400, height: 1600, padding: 0, background: { src: bg }, grid: { type: 1, size: 100 }, tokenVision: false, fog: { mode: 0 }, flags: { world: { shaderStall: { was } }, ...(weather ? { "moinen-maps": { weather } } : {}) } });
+  const s = await Scene.create({ name: "MM STALL ${kind}", navigation: true, width: 2400, height: 1600, padding: 0, background: { src: bg }, grid: { type: 1, size: 100 }, tokenVision: false, fog: { mode: 0 }, flags: { world: { shaderStall: { was, t } }, ...(weather ? { "moinen-maps": { weather } } : {}) } });
   const lv = s.levels?.contents?.[0]; if ( lv && !lv.background?.src ) await lv.update({ background: { src: bg } });
   await s.activate(); return s.id;`;
 const rows = [];
@@ -153,6 +153,17 @@ try {
         if ( has("shots") ) for ( let i = 0; i < 6; i++ ) { const r = await s.send("Page.captureScreenshot", { format: "jpeg", quality: 85 }); fs.writeFileSync(path.join(OUT, `${name}-${f}-${i}.jpg`), Buffer.from(r.result.data, "base64")); }
       }
       await sleep(Math.max(0, SECONDS * 1000 - await at()));
+      // the picture, for a comparison of two versions: the scene ten minutes after it was made, every clock held and stepped by hand
+      if ( has("still") ) {
+        await ev(`window.__stall = structuredClone(__stall); const { sharedNow } = await import("/modules/moinen-maps/scripts/shared-clock.mjs"), D = Date.now, skew = sharedNow() - D(), T0 = canvas.scene.flags.world.shaderStall.t + 600000 - skew;
+          Date.now = () => T0; await new Promise((r) => setTimeout(r, 6000));
+          const tk = canvas.app.ticker; tk.stop(); let p = 1e7, h = 7; Math.random = () => (h = (h * 16807) % 2147483647) / 2147483647; performance.now = () => p;
+          for ( let i = 0; i < 240; i++ ) { p += 1000 / 60; Date.now = () => T0 + Math.floor(i * 1000 / 60); tk.update(p); if ( i % 20 === 0 ) await new Promise((r) => setTimeout(r, 30)); }
+          canvas.app.renderer.render(canvas.stage); for ( const e of document.body.children ) if ( e.id !== "board" ) e.style.visibility = "hidden";
+          window.__again = (on) => { (CONFIG.moinenMaps ??= {}).shaderWait = on; h = 7; tk.update(p); canvas.app.renderer.render(canvas.stage); }; return true;`);
+        // (twice as it is, then with the waiting off: what a wait changes once every program is linked must be nothing)
+        for ( const [i, on] of [true, true, false].entries() ) { await ev(`__again(${on}); return true;`); await sleep(300); const r = await s.send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(OUT, `${name}-still-${["a", "a2", "nowait"][i]}.png`), Buffer.from(r.result.data, "base64")); }
+      }
       return ev(`const m = game.modules.get("moinen-maps"); return { ...__stall, version: m.version, arrival: m.api.arrival?.status?.() ?? null, blasts: game.scenes.active ? Object.keys(canvas.scene.flags["moinen-maps"] ?? {}) : [] };`);
     }, { salt, watch: true });
     const c = T.marks.canvasReady, times = new Map(); for ( const p of T.progs ) { p.whose = owner(p.key, T.src[p.key]); times.set(p.key, (times.get(p.key) ?? 0) + 1); } for ( const p of T.progs ) p.times = times.get(p.key);

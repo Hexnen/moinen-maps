@@ -45,6 +45,16 @@ export function installSharpBatch(renderer) {
   const vertex = base?.shaderGenerator?.vertexSrc;
   if ( !vertex ) return null;
   const Cls = class SharpBatchRenderer extends PIXI.BatchRenderer {
+    // (PIXI's own asks the driver how many textures a shader may branch over by compiling test shaders and waiting for each: 289 ms behind a
+    // cold scene's links. Its batch plugin has that answer for this context already)
+    contextChange() {
+      const b = renderer.plugins.batch;
+      if ( !(b?._shader && b.maxTextures > 0) ) return super.contextChange();
+      this.maxTextures = b.maxTextures;
+      this._shader = this.shaderGenerator.generateShader(this.maxTextures);
+      for ( let i = 0; i < this._packedGeometryPoolSize; i++ ) this._packedGeometries[i] = new this.geometryClass();
+      this.initFlushBuffers();
+    }
     // (not linked yet: PIXI's own batch shader, the same draw with the textures' plain LINEAR read, until it is. The first damage of a
     // session waited 0.9-3.6 s in one frame for this 16-texture program behind a cold scene's links, 2026-12-24. gl-warm.mjs drawable)
     start() {
