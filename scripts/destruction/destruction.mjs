@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../config.mjs";
+import { makeStrikes } from "./strikes.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as Model from "./model.mjs";
 import { readMeta, LIVE_PARAMS, META_FIELDS, CORE_VERSION, workOf } from "./core.mjs";
@@ -1648,6 +1649,9 @@ export const destructionApi = {
   undo: () => undoLast(), redo: () => redoLast(),
   /** Presets (scripts/presets, timed-core.mjs): paint a stroke from code (its entry at `at` on the shared clock, `ps` its firing), take strokes away with a fade, write now. */
   paintStroke: (spec) => paintStroke(spec), removeStrokes: (ids) => removeStrokes(ids), saveNow: (extra = null) => save(extra),
+  /** For other modules (strikes.mjs): marks of a named owner - strike(list, { by }), strikes(by), withdraw(ids, { by }), clearStrikes(by); `link` its version. */
+  ...makeStrikes({ ready: () => !!game.user?.isGM && !!canvas?.ready && !!canvas.scene, state: () => S, rect: () => Model.sceneRect(), grid: () => canvas.grid?.size ?? 100, now: () => now(), id: () => foundry.utils.randomID(10),
+    paint: (spec) => paintStroke(spec), remove: (ids) => (ids.length ? removeStrokes(ids) : 0), save: () => save() }),
   setParams, newVariation, setEnabled, clear: clearAll, detonate, save,
   /** Bake again; `{ force: true }` ignores the cache and the published file (determinism check). */
   rebake: ({ force = false } = {}) => rebake({ awaitPublish: false, force }),
