@@ -8,7 +8,6 @@
 //        [--scenes blank,storm]       blank = an empty map | storm = rain, lightning, a tornado, the lens
 //        [--reps 1] [--no-salt] [--fire ready,12]   when a bomb goes off: at once | s after the canvas is ready
 //        [--seconds 30] [--label s] [--shots]
-//        [--minimap no]               (free: any --key value is stored in the report)
 // Result per run: stops of the page (GL calls over 50 ms) whose program is this module's, all others in one line, the worst frame gap,
 // and <out>/<label>-<scene>-<rep>.json with every program (size, whose, linked how often, linked / done / asked times) and stack.
 // It refuses a lane that --agent does not hold and any world but "invincible". The temporary scenes and every setting of moinen-maps
@@ -26,7 +25,7 @@ const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LANE = Number(arg("lane", 8)), AGENT = arg("agent"), OUT = path.resolve(arg("out", "shader-stall")), LABEL = arg("label", "run");
 const MAPS = arg("maps-dir", HERE) === "lane" ? null : path.resolve(arg("maps-dir", HERE));
 const SCENES = arg("scenes", "blank,storm").split(","), REPS = Number(arg("reps", 1)), SECONDS = Number(arg("seconds", 30)), FIRE = arg("fire", "ready,12").split(",");
-if ( !AGENT || !(LANE >= 1 && LANE <= 20) ) die(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(0, 19).join("\n"));
+if ( !AGENT || !(LANE >= 1 && LANE <= 20) ) die(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(0, 18).join("\n"));
 if ( !process.env.RENDER_GATE ) die("no browser beside the render gate: node <scratchpad>/render.mjs <name> -- node dev/shader-stall.mjs ...");
 const lock = `C:/mmwt-ultra/slot${LANE === 5 ? "" : LANE}.lock.json`;
 if ( (fs.existsSync(lock) ? JSON.parse(fs.readFileSync(lock, "utf8")).name : null) !== AGENT ) die(`lane ${LANE} is not held by "${AGENT}"`);
@@ -34,10 +33,11 @@ fs.mkdirSync(OUT, { recursive: true });
 
 /* ---------------------------------------------------------------- the page, before anything else runs in it */
 const WATCH = (salt) => {
+  Error.stackTraceLimit = 40;
   const S = window.__stall = { slow: [], progs: [], gaps: [], long: [], marks: {}, asked: [], src: {}, err: [] };
   const now = () => performance.now(), src = new WeakMap(), of = new WeakMap(), rec = new WeakMap();
   let cur = null, n = 0;
-  const stack = () => new Error().stack.split("\n").slice(3, 13).map((l) => l.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+\//, "").replace(/\?[^:]*/, ""));
+  const stack = () => new Error().stack.split("\n").slice(3, 30).map((l) => l.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+\//, "").replace(/\?[^:]*/, ""));
   const salted = (s) => {
     if ( !salt || /gl_Position/.test(s) || s.includes(`x<-${salt.toFixed(4)}`) ) return s;
     const L = [...s.matchAll(/\bvoid\s+main\s*\([^)]*\)\s*\{/g)].at(-1);
