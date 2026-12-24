@@ -35,6 +35,7 @@ import * as FM from "../fire/model.mjs";
 import * as DM from "../fire/dust-model.mjs";
 import * as Fire from "../fire/fire.mjs";
 import { pathTimes } from "../destruction/entry-clock.mjs";
+import { isLent } from "../destruction/strikes.mjs";
 import { causeLook } from "../destruction/cause-fx.mjs";
 import * as A from "../presets/accents-core.mjs";
 import * as PG from "./sfx-page.mjs";
@@ -264,6 +265,8 @@ function onEntry(d, g, opts, start) {
   // (MAPSWITCH: the hook also stays on for the tokens group's ploughs; destruction itself switched off letters nothing here)
   // (IMPACTSW: but its explosions still get their frames - add() keeps only those)
   if ( (mode() === "off" || stepFor("destruction") === 0) && !framesAlone() ) return;
+  // (a mark another module asked for, strikes.mjs: silent - what made it has its own sound and picture)
+  if ( g.objId && isLent(canvas?.scene?.flags?.["moinen-maps"]?.destructionObjects?.[g.objId]) ) return;
   // (a damage area of a preset firing told as a page: silent - its ground tells the page what the debris lands on)
   // (MAPSFXSEAT: its ground is read from the map when the page is planned, the same on every seat - not from the first area to enter here)
   if ( g.objId && owned.d.has(g.objId) ) return;

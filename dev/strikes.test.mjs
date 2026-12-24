@@ -19,4 +19,5 @@ assert.deepEqual(await A.strike(m, { by: "y" }), ["s3"]); assert.deepEqual(await
 assert.equal(A.strikes("x").length, 2); assert.equal(A.strikes("x")[0].level, 2); assert.equal(A.strikes("x")[0].x, 60);
 assert.equal(await A.withdraw(["gm1", "s3"], { by: "x" }), 0, "never another's"); assert.equal(await A.clearStrikes("x"), 2); assert.deepEqual(S.objects.map((o) => o.id), ["gm1", "s3"]);
 gm = false; assert.deepEqual(await A.strike(m, { by: "x" }), []); assert.equal(await A.clearStrikes("y"), 0);
+{ const { isLent } = await import("../scripts/destruction/strikes.mjs"); assert.ok(isLent({ ps: ownerOf("pixel-vfx") })); assert.ok(!isLent({ ps: "abcdefghijkl" }) && !isLent({}) && !isLent(null)); }
 console.log("strikes: ok");

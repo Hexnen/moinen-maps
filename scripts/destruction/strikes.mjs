@@ -13,6 +13,7 @@ import { PR_KEYS, PR_BOOLS, MATERIALS } from "../presets/core.mjs";
  *       inMs     ms from now until it opens (default 0; at most AHEAD)
  *       by       a name [\w-]{1,28}: whose marks these are. The brush's undo leaves them alone (as a preset's), clearStrikes takes them away
  *     -> the ids ([] when nothing could be written: not a GM, no scene on this screen, no usable mark)
+ *     A mark enters silently (isLent): whoever asked for it brings the sound and the picture of the blow.
  *   strikes(by)            the marks of that name on the scene on this screen: [{ id, x, y, r (squares), level, type, at }], oldest first
  *   withdraw(ids, { by })  take marks of that name away again (a play that was cut off before its contact; the oldest of too many)
  *   clearStrikes(by)       all of them. What the GM painted and what presets fired stays
@@ -21,6 +22,9 @@ export const LINK = 1, AHEAD = 30000, MOST = 40, POINTS = 64;
 const num = Number.isFinite, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /** The `ps` of a name's marks (a firing id is 12 letters without a "by-": the two never meet). */
 export const ownerOf = (by) => (typeof by === "string" && /^[\w-]{1,28}$/.test(by) ? `by-${by}` : null);
+
+/** Is this stored stroke a mark another module asked for? It enters without a sound word or an impact frame of ours (sfx/sfx.mjs). */
+export const isLent = (ob) => typeof ob?.ps === "string" && ob.ps.startsWith("by-");
 
 const cleanLook = (pr) => {
   if ( !pr || typeof pr !== "object" ) return null;
