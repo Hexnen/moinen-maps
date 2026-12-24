@@ -6,7 +6,8 @@ const rect = { x: 0, y: 0, width: 1000, height: 1000 }, env = { grid: 100, rect,
 const one = specOf({ type: "blast", cause: "none", points: [[500, 500, 0, 0.1, 1]], dir: [3, 0], inMs: 400 }, "by-x", env);
 assert.equal(one.at, 5400); assert.deepEqual(one.discs, [[500, 500, 10, 1]]); assert.deepEqual(one.a, [495, 500]); assert.ok(!one.path);
 const many = specOf({ type: "blast", points: [[600, 500, 300, 0.1, 1], [500, 500, 100, 0.1, 9], [5000, 0, 0, 1, 1]], inMs: 100 }, "by-x", env);
-assert.equal(many.at, 5200, "opens with its first point"); assert.deepEqual(many.path, [[500, 500, 0], [600, 500, 200]]); assert.equal(many.discs[0][3], 3); assert.equal(many.discs.length, 2, "outside the scene: none");
+assert.equal(many.at, 5200, "opens with its first point"); assert.deepEqual(many.path, [[500, 500, 0], [600, 500, 200]]); assert.equal(many.discs[0][3], 3); assert.equal(many.discs.length, 2, "outside the scene: none"); assert.equal(many.pr.directional, true, "point after point: only a stroke that follows its path opens so");
+{ const env2 = { grid: 100, rect: { x: 0, y: 0, width: 1000, height: 1000 }, now: 0 }, P = (ms) => [[100, 100, 0, 0.1, 1], [300, 100, ms, 0.1, 1]], pr = (ms, look) => specOf({ type: "cracks", points: P(ms), pr: look }, "by-x", env2).pr; assert.deepEqual([pr(200), pr(0), pr(200, { directional: false, jag: 0.4 })], [{ directional: true }, { directional: false }, { jag: 0.4, directional: false }]); }
 for (const bad of [null, {}, { type: "nope", points: [[1, 1, 0, 1, 1]] }, { type: "blast", points: [] }, { type: "blast", points: [[NaN, 1, 0, 1, 1]] }]) assert.equal(specOf(bad, "by-x", env), null);
 assert.equal(ownerOf("a b"), null);
 let saves = 0, n = 0, gm = true; const S = { mpx: 5, objects: [{ id: "gm1", x0: 0, y0: 0, w: 1, h: 1, t: 0, m: Model.rleEncode(new Uint8Array([3])) }] };

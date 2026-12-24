@@ -45,7 +45,9 @@ export function specOf(m, ps, { grid, rect, now }) {
   const out = { discs: P.map(([x, y, , r, l]) => [x, y, r, l]), type: m.type, cause: Model.causeOf(m.cause), pr: cleanLook(m.pr), at, ps };
   const l = Array.isArray(m.dir) && num(m.dir[0]) && num(m.dir[1]) ? Math.hypot(...m.dir) : 0;
   // (many points: the entry runs along them, each opens at its own ms - as a gun preset's lane; one point with a way: its start and end)
-  if ( P.length > 1 ) out.path = P.map(([x, y, ms]) => [x, y, ms - P[0][2]]);
+  // (only a stroke that follows its path opens point after point (entry-clock.mjs `simul`): said here for the stroke itself, whatever the scene's
+  // brush is set to, unless whoever asked said otherwise)
+  if ( P.length > 1 ) { out.path = P.map(([x, y, ms]) => [x, y, ms - P[0][2]]); if ( out.pr?.directional === undefined ) out.pr = { ...out.pr, directional: P.at(-1)[2] > P[0][2] }; }
   else if ( l > 0 ) { const [x, y, , r] = P[0], u = m.dir[0] / l, v = m.dir[1] / l; out.a = [x - u * r * 0.5, y - v * r * 0.5]; out.b = [x + u * r * 0.5, y + v * r * 0.5]; }
   return out;
 }
