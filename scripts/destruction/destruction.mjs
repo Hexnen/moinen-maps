@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../config.mjs";
-import { makeStrikes } from "./strikes.mjs";
+import { makeStrikes, isLent } from "./strikes.mjs";
 import { api as moduleApi } from "../attrs.mjs";
 import * as Model from "./model.mjs";
 import { readMeta, LIVE_PARAMS, META_FIELDS, CORE_VERSION, workOf } from "./core.mjs";
@@ -188,7 +188,7 @@ function teardown(_canvas, options) {
   clearTimeout(compositeTimer); compositeTimer = 0; compositeTries = 0; lastDark = null; clearTimeout(settleTimer); settleTimer = 0; settleTries = 0;
   if ( display?.composite ) { display.composite.destroy(); display.composite = null; }
   compositeShown?.destroy(); compositeShown = null; reshow = null; lastShow = null; cinePlays.clear(); Cine.reset({ leaving });
-  for ( const t of timedTimers.values() ) clearTimeout(t); timedTimers.clear(); presetSeen.clear();
+  for ( const t of timedTimers.values() ) clearTimeout(t); timedTimers.clear(); presetSeen.clear(); lentSeen.clear();
   display?.destroy(); display = null;
   S = null; shownKey = ""; shownMask = null; strokes = []; again = null; forceEntry = false;
   played.clear(); entryLog.clear(); playedBlast = null; loaded = false; lastRecs = null;
@@ -281,6 +281,7 @@ let cineNow = null, lastShow = null;   // cineNow: the staged stroke whose show 
 const cinePlays = new Map();           // stroke id -> { start, o, d, real, until }: a staged stroke that goes on screen with an entry (cinematic.mjs)
 // TIMED strokes (a preset's, timed-core.mjs): off the screen until LEAD before their `at`, then entered with a start in the future
 const timedTimers = new Map();         // stroke id -> the timer that shows it again at its moment
+const lentSeen = new Set();            // ... and of the marks another module asked for (strikes.mjs isLent)
 const presetSeen = new Set();          // ids of strokes a preset owns (ps) seen here: when one goes, its areas dissolve out (display.dropsOut)
 /** Is a stroke held off this client's screen because it is timed and its moment has not come yet? (A staged stroke's show times it.) */
 const holdsTimed = (o) => !!o && !o.cin && Timed.phase(o, now(), { lead: Cin.LEAD })?.k === "hold";
@@ -879,7 +880,7 @@ function showRecs(want, objs, taken, mask, first, soft = false, allow = null) {
   for ( const w of want ) {
     // CINEMATIC: a staged stroke is baked and fetched like any other but not put on screen until its show (cinematic.mjs)
     const ob = S.objects[w.index];
-    if ( ob?.ps ) presetSeen.add(ob.id);
+    if ( ob?.ps ) { presetSeen.add(ob.id); if ( isLent(ob) ) lentSeen.add(ob.id); }
     if ( Cine.holds(ob) ) { heldIds.push(w.objId); continue; }
     // TIMED (a preset's stroke): off the screen until LEAD before its start; then shown again (armTimed) and entered (playEntries)
     if ( holdsTimed(ob) ) { heldIds.push(w.objId); armTimed(ob); continue; }
@@ -905,6 +906,7 @@ function showRecs(want, objs, taken, mask, first, soft = false, allow = null) {
   display.carry ??= carryHooks;
   display.entersNow ??= (id) => !!id && cinePlays.has(id);       // (CINEMATIC: a staged stroke's areas built to enter at once, not flattened first)
   display.onGone ??= () => tell("gone");
+  display.lent ??= (id) => lentSeen.has(id);
   display.dropsOut ??= (id) => presetSeen.has(id);      // (a preset's stroke that goes - an undone firing - dissolves out pixel by pixel)        // (an area finished fading out: the flooded holes that were kept for its water are let go)
   display.pixelSource ??= pixelSource;
   display.onDent ??= dentKnown;

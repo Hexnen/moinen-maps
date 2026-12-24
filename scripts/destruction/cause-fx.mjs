@@ -176,7 +176,8 @@ export function causeEffects(d, g, a, now, el) {
       if ( t < 0.3 ) pxLine(gr, V, x1 - ux * 4, y1 - uy * 4, x1, y1, 0xffc860, { seed: q + 13 });
     });
   }
-  if ( cl.heat ) {
+  // (a burn another module laid along a way has no middle to creep out from: a ring, a swirl as wide as the whole way is long stood round its first point)
+  if ( cl.heat && !(a.path && d.lent?.(g.objId)) ) {
     // FIRE's own anticipation (no starburst): heat shimmer - wavy warm lines wobbling up off the spot; an ember swirl rising round
     // it; a scorched ring creeping out ahead of the burn (dark char arcs with an ember edge)
     draw("shimmer", 0, 520 * k, (gr, t) => {
