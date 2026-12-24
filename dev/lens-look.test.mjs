@@ -163,7 +163,7 @@ for ( const m of (await import("node:fs")).readFileSync(new URL("../scripts/weat
   const stage = { children: [], addChild(...c) { for ( const x of c ) { const i = this.children.indexOf(x); if ( i >= 0 ) this.children.splice(i, 1); this.children.push(x); x.parent = this; } }, removeChild(x) { this.children.splice(this.children.indexOf(x), 1); x.parent = null; } };
   const renderer = { resolution: 1.25, screen: { width: 1600, height: 900 }, gl: { getExtension: () => ({}) }, state: { blendModes: [] }, render: (m, o) => renders.push([m, o]) };
   globalThis.canvas = { app: { renderer, ticker: { add() {}, remove() {}, FPS: 60 } }, stage, environment: { darknessLevel: 0 } };
-  globalThis.CONFIG = { moinenMaps: { weatherGuard: false } };
+  globalThis.CONFIG = { moinenMaps: { weatherGuard: false, shaderWait: false } };
   const M = await import("../scripts/weather/model.mjs");
   const { WeatherLens } = await import("../scripts/weather/lens.mjs?fakepixi");   // (a fresh copy: its LensShow extends this fake Mesh)
   const L = new WeatherLens(); L.now = () => 1794150006000;

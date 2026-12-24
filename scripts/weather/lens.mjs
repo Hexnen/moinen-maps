@@ -3,7 +3,7 @@ import { blendMode } from "./display.mjs";
 import { GLSL_WIND, gustEnv, dirVec } from "../wind.mjs";
 import { weatherQ } from "./guard.mjs";
 import { DEFAULT_LOOK, cleanLook, lensGrid, lensLight } from "./lens-look.mjs";
-import { warming, warmingCount } from "../gl-warm.mjs";
+import { drawable } from "../gl-warm.mjs";
 
 /**
  * The LENS: what happens ON the glass (doc 4.2-4.4), never a second copy of the world weather.
@@ -1075,7 +1075,7 @@ export class WeatherLens {
     // NOT WHILE ITS PROGRAMS LINK (cold stall 2026-12-06, a fresh profile on a heavy scene): the arrival's hold can let the scene go while
     // the lens's big programs are still linking in the background (no link finished for PROGRESS_MS); the lens's first pass then made
     // PIXI wait for that link in one frame - 2.1-2.8 s of a frozen page. Until they are linked the lens neither draws nor shows (it starts
-    // a moment later, the same picture from then on); a program no warm-up links is compiled by its first draw, as before.
+    // a moment later, the same picture from then on); a program no warm-up has yet is started here (gl-warm.mjs drawable).
     const linking = this.linking();
     this.sprite.renderable = !linking;
     if ( linking ) return;
@@ -1155,11 +1155,11 @@ export class WeatherLens {
     this.pend = null; this.stats.renders++; this.stats.passMs = P.ms;
   }
 
-  /** Is a program of the lens (pre-passes, pass, refraction, show) still linking in the background (gl-warm.mjs)? */
+  /** Is a program of the lens (pre-passes, pass, refraction, show) not linked yet? Its link then runs in the background (gl-warm.mjs). */
   linking() {
-    if ( !warmingCount() ) return false;
-    for ( const m of [this.runMesh, this.beadMesh, this.slices?.[0], this.dslices?.[0], this.sprite] ) if ( m?.shader?.program && warming(m.shader.program) ) return true;
-    return false;
+    let wait = false;
+    for ( const m of [this.runMesh, this.beadMesh, this.slices?.[0], this.dslices?.[0], this.sprite] ) if ( m?.shader?.program && !drawable(m.shader.program) ) wait = true;
+    return wait;
   }
 
   /** The whole pass at time t (s), at once (dev tools). */

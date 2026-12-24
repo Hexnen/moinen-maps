@@ -4,6 +4,7 @@ import { cachedSetting } from "../setting-cache.mjs";
 import { bandKey as bandKeyOf } from "../net/chunks.mjs";
 import { SHARP_SAMPLER_GLSL, BLEND0 } from "./sharp-sampler.mjs";
 import { arrivalSkips, arrivalHeld } from "../arrival.mjs";
+import { drawable, skipped, skipsSettled } from "../gl-warm.mjs";
 
 /**
  * STATIC CACHE of the destruction layer (PERF). Every damage object (map patch + ruin + shards, an erase stroke, ...) is a container in
@@ -250,6 +251,7 @@ export class SharpTile extends PIXI.Container {
 
   render(renderer) {
     if ( !this.visible || this.worldAlpha <= 0 || !this.renderable || !this.rt?.valid ) return;
+    if ( !drawable(this.shader.program) ) return skipped(this.shader.program);
     const M = this.worldTransform, w = this.w, h = this.h, p = this.pos, uv = this.uv, u = this.rt._uvs;
     const xs = [0, w, w, 0], ys = [0, 0, h, h];
     for ( let k = 0; k < 4; k++ ) { p[k * 2] = M.a * xs[k] + M.c * ys[k] + M.tx; p[k * 2 + 1] = M.b * xs[k] + M.d * ys[k] + M.ty; }
@@ -390,8 +392,9 @@ export class StaticCache {
 
   /** Once per frame, after the display's tick. */
   update() {
-    // a band drawn while the scene's arrival hold skipped a pass of it is blank: drawn again (all of it) once the hold is over
-    if ( this.redrawAfterHold && !arrivalHeld() ) { this.redrawAfterHold = false; this.dirty = true; }
+    // a band drawn while the scene's arrival hold skipped a pass of it, or a program of it was not linked yet (gl-warm.mjs skipped), is
+    // blank there: drawn again (all of it) once the hold is over and those programs are linked
+    if ( this.redrawAfterHold && !arrivalHeld() && skipsSettled() ) { this.redrawAfterHold = false; this.dirty = true; }
     // the zoom softening: is the scale moving?
     if ( globalThis.CONFIG?.moinenMaps?.zoomAA !== false ) zoomSoft = 0;
     else { const sc = canvas.stage?.scale?.x ?? 0, t = performance.now();
@@ -405,6 +408,9 @@ export class StaticCache {
       zoomSoft = this.movedAt ? Math.max(0, 1 - (t - this.movedAt) / (globalThis.CONFIG?.moinenMaps?.softMs ?? SOFT_MS)) : 0; }
     const d = this.d, kids = d.live.children, sr = canvas.dimensions?.sceneRect, R = canvas.app?.renderer;
     if ( !cacheEnabled() || !kids.length || !sr || !R ) return this.allLive("off");
+    // (the band tiles' program not linked yet - the first damage of a session: the layer is drawn live until it is. With areas shown from
+    // the settled composite only, live would lack them: the bands then, which leave themselves out until it is linked)
+    if ( !d.shellCount && !drawable(sharpTileProgram()) ) return this.allLive("linking");
     const same = this.fingerprint(kids, sr);
     if ( same && this.fast && !this.dirty && !this.tilesLost() && !globalThis.CONFIG?.moinenMaps?.noFastRest ) {   // (noFastRest: dev knob, A/B)            // REST: nothing the bands / runs depend on changed
       this.align(canvas.stage.scale.x * (R.resolution || 1));

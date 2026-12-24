@@ -1315,6 +1315,8 @@ function scheduleComposite(ms = 4000) {
     const strokes = S.objects.map((o, i) => { if ( o.k || held(o) ) return null; const e = M ? Store.entryOf(M, o.id) : null; return { id: o.id, sig: FS[i].sig, cid: e?.sig === FS[i].sig ? e.id : null }; }).filter(Boolean);
     // a composite can only be made of real areas: shells left (their bands waiting) get their pixels first, then the next try publishes
     if ( display.shellCount && display.cache?.waiting ) { Trace.event("composite-fill", { shells: display.shellCount }); await hydrateShells("publish"); return scheduleComposite(1500); }
+    // (a band drawn while a program of it was not linked lacks that part until it is drawn again - static-cache.mjs: never stored like that)
+    if ( display.cache?.redrawAfterHold ) return scheduleComposite(1500);
     let why;
     try { why = await Composite.publish(display, { scene, dir: Net.chunkDir(scene.id), base: Store.baseKey(scene, S, bg), strokes }); }
     catch ( err ) { why = "error"; console.warn(`${MODULE_ID} | destruction: composite not published`, err); }

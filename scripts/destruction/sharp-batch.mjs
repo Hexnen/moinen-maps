@@ -1,4 +1,5 @@
 import { SHARP_SAMPLER_GLSL, BLEND0 } from "./sharp-sampler.mjs";
+import { drawable } from "../gl-warm.mjs";
 
 /**
  * The live layer's sprites (ruin, flattened areas, CPU shards) and batched pieces drawn with THE ONE SAMPLER (sharp-sampler.mjs), the
@@ -44,6 +45,24 @@ export function installSharpBatch(renderer) {
   const vertex = base?.shaderGenerator?.vertexSrc;
   if ( !vertex ) return null;
   const Cls = class SharpBatchRenderer extends PIXI.BatchRenderer {
+    // (PIXI's own asks the driver how many textures a shader may branch over by compiling test shaders and waiting for each: 289 ms behind a
+    // cold scene's links. Its batch plugin has that answer for this context already)
+    contextChange() {
+      const b = renderer.plugins.batch;
+      if ( !(b?._shader && b.maxTextures > 0) ) return super.contextChange();
+      this.maxTextures = b.maxTextures;
+      this._shader = this.shaderGenerator.generateShader(this.maxTextures);
+      for ( let i = 0; i < this._packedGeometryPoolSize; i++ ) this._packedGeometries[i] = new this.geometryClass();
+      this.initFlushBuffers();
+    }
+    // (not linked yet: PIXI's own batch shader, the same draw with the textures' plain LINEAR read, until it is. The first damage of a
+    // session waited 0.9-3.6 s in one frame for this 16-texture program behind a cold scene's links, 2026-12-24. gl-warm.mjs drawable)
+    start() {
+      const own = this._shader, plain = drawable(own?.program) ? null : renderer.plugins.batch?._shader;
+      if ( !plain || renderer.plugins.batch.maxTextures !== this.maxTextures ) return super.start();
+      this._shader = plain;
+      try { super.start(); } finally { this._shader = own; }
+    }
     flush() {
       if ( this._shader?.uniforms ) { this._shader.uniforms.uSharpMode = sharpBatch.on ? 1 : 0; this._shader.uniforms.uSharpK = sharpBatch.k; this._shader.uniforms.uSharpB = sharpBatch.b; }
       super.flush();
@@ -80,9 +99,9 @@ export function sharpRender(container, enabled = () => true) {
   };
 }
 
-/** The batch shader a batched piece draw binds: the sharp one while the display draws to the screen, PIXI's own otherwise. */
+/** The batch shader a batched piece draw binds: the sharp one while the display draws to the screen (and is linked), PIXI's own otherwise. */
 export function batchShader(renderer) {
   const S = sharpBatch.on ? renderer.plugins?.[sharpBatch.name] : null;
-  if ( S?._shader ) { S._shader.uniforms.uSharpMode = 1; S._shader.uniforms.uSharpK = sharpBatch.k; S._shader.uniforms.uSharpB = sharpBatch.b; return S._shader; }
+  if ( S?._shader && drawable(S._shader.program) ) { S._shader.uniforms.uSharpMode = 1; S._shader.uniforms.uSharpK = sharpBatch.k; S._shader.uniforms.uSharpB = sharpBatch.b; return S._shader; }
   return renderer.plugins?.batch?._shader;
 }

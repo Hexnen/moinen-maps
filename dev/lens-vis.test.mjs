@@ -71,7 +71,7 @@ for ( const look of ["pixel", "smooth"] ) {
   const stage = { children: [], addChild(...c) { for ( const x of c ) { const i = this.children.indexOf(x); if ( i >= 0 ) this.children.splice(i, 1); this.children.push(x); x.parent = this; } }, removeChild(x) { this.children.splice(this.children.indexOf(x), 1); x.parent = null; } };
   const renderer = { resolution: 1, screen: { width: 1600, height: 900 }, gl: { getExtension: () => ({}) }, state: { blendModes: [] }, render() {} };
   globalThis.canvas = { app: { renderer, ticker: { add() {}, remove() {}, FPS: 60 } }, stage, environment: { darknessLevel: 0.9 } };
-  globalThis.CONFIG = { moinenMaps: { weatherGuard: false } };
+  globalThis.CONFIG = { moinenMaps: { weatherGuard: false, shaderWait: false } };
   const M = await import("../scripts/weather/model.mjs");
   const { WeatherLens } = await import("../scripts/weather/lens.mjs?night");
   // The Warehouse as the reviewer played it: rain 2, the scene's lens fixed at level 1, darkness 0.9

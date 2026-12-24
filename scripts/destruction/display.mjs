@@ -16,7 +16,8 @@ import { PieceBatch, RectCanvas, RectLayer, batchStats } from "./piece-batch.mjs
 import { GpuPieceBatch, STUB, gpuPiecesSupported } from "./piece-gpu.mjs";
 import { LOOK, hash2, vnoise, latticeNoise, pathTimes, clockOf, ATONCE_JITTER, plainInfo, countSort, clockUpper, timeBytes } from "./entry-clock.mjs";
 import { ClockPool } from "./clock-pool.mjs";
-import { ErodeGPU, MAX_STAGES } from "./erode-gpu.mjs";
+import { ErodeGPU, MAX_STAGES, erodeProgram } from "./erode-gpu.mjs";
+import { drawable } from "../gl-warm.mjs";
 import { dropTime, DROP_MS } from "./timed-core.mjs";
 import { sfxBus } from "../sfx/bus.mjs";
 import { dentOf, rasterDent, OPEN } from "./depth-shape.mjs";
@@ -1496,6 +1497,7 @@ export class DestructionDisplay {
   gpuFill(g, R, fr) {
     const rd = canvas.app?.renderer, tex = g.tex;
     if ( !rd || !R.time || !tex || tex.destroyed || !R.rt || R.rt.destroyed ) return false;
+    if ( !drawable(erodeProgram()) ) return false;   // (its program still links: this stays dirty and is filled once it can be, gl-warm.mjs)
     if ( tex._glTextures?.[rd.CONTEXT_UID]?.dirtyId !== tex.dirtyId && g.batch && !g.batch.destroyed && (R.waitN = (R.waitN | 0) + 1) < 90 ) return false;
     const S = R.stages, lim = R.lim ??= new Float32Array(MAX_STAGES * 4);
     for ( let s = 0; s < S.length; s++ ) {
