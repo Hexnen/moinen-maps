@@ -108,7 +108,26 @@ function tornadoGround(b) {
     + " * the weather blend's (add, k): the ground layer switches uPm when it renders, after the frame's cells were made, so the show pass\n"
     + " * (cells.mjs showSmooth) applies the switch. */\n" + line.slice(0, -1) + '\n  .replace("fragColor = vec4(add, k);", "fragColor = vec4(add, k);");');
 }
-const BASE_EDITS = { "glsl.mjs": puddleMoves, "clouds-glsl.mjs": (b) => cloudNight(cloudEdge(b)), "cells.mjs": tornadoCells, "tornado-glsl.mjs": tornadoGround };
+// (2026-12-24, the draw waits for its program: gl-warm.mjs drawable) no shader text, only when the cells are used
+function drawWaits(b) {
+  const cut = cutOnce("CELLS wait");
+  b = cut(b, "import { warming } from \"../gl-warm.mjs\";",
+    "import { drawableAll } from \"../gl-warm.mjs\";");
+  b = cut(b, "    // (both programs compiled now, with the pass's other programs, not on the first frame the view zooms in: a hitch otherwise; not\n"
+    + "    // while a background link of them runs - the arrival's or the pre-warm's, gl-warm.mjs - which PIXI then adopts: no blocking compile)\n"
+    + "    if ( this.ok && !warming(cellProg) && !warming(showProg) ) try { const r = canvas.app.renderer; r.shader.bind(this.cellShader, true); r.shader.bind(this.showShader, true); r.shader.reset(); } catch { /* compiled on first use */ }",
+    "    // (both programs linked in the background from now on, with the pass's other programs, not on the first frame the view zooms in: a hitch\n"
+    + "    // otherwise. They were compiled HERE when no warm-up had them yet - a scene that loads faster than the arrival's early links start:\n"
+    + "    // 0.3-1.6 s of a frozen page for each, 2026-12-24. Until they are linked the pass draws directly, `update`)\n"
+    + "    this.progs = [cellProg, showProg];\n"
+    + "    if ( this.ok ) drawableAll(this.progs);");
+  b = cut(b, "    if ( !want ) { this.use(false); return false; }",
+    "    // (the cells once both programs are linked; the direct pass, the same function per screen px, until then - and not even that one's\n"
+    + "    // program linked: the mesh is left out, gl-warm.mjs gateMeshes)\n"
+    + "    if ( !want || !drawableAll(this.progs) ) { this.use(false); return false; }");
+  return b;
+}
+const BASE_EDITS = { "glsl.mjs": puddleMoves, "clouds-glsl.mjs": (b) => cloudNight(cloudEdge(b)), "cells.mjs": (b) => drawWaits(tornadoCells(b)), "tornado-glsl.mjs": tornadoGround };
 for ( const f of ["glsl.mjs", "fx-glsl.mjs", "clouds-glsl.mjs", "cells.mjs", "tornado-glsl.mjs"] ) {
   let base = null;
   try { base = execFileSync("git", ["show", `${BASE}:scripts/weather/${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no git here */ }
