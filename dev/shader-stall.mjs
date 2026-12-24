@@ -153,14 +153,14 @@ try {
         if ( has("shots") ) for ( let i = 0; i < 6; i++ ) { const r = await s.send("Page.captureScreenshot", { format: "jpeg", quality: 85 }); fs.writeFileSync(path.join(OUT, `${name}-${f}-${i}.jpg`), Buffer.from(r.result.data, "base64")); }
       }
       await sleep(Math.max(0, SECONDS * 1000 - await at()));
-      // the picture, for a comparison of two versions: the scene ten minutes after it was made, every clock held and stepped by hand
+      // the picture, for a comparison of two versions: the scene ten minutes after it was made, the shared clock held and stepped by hand
       if ( has("still") ) {
         await ev(`window.__stall = structuredClone(__stall); const { sharedNow } = await import("/modules/moinen-maps/scripts/shared-clock.mjs"), D = Date.now, skew = sharedNow() - D(), T0 = canvas.scene.flags.world.shaderStall.t + 600000 - skew;
           Date.now = () => T0; await new Promise((r) => setTimeout(r, 6000));
-          const tk = canvas.app.ticker; tk.stop(); let p = 1e7, h = 7; Math.random = () => (h = (h * 16807) % 2147483647) / 2147483647; performance.now = () => p;
-          for ( let i = 0; i < 240; i++ ) { p += 1000 / 60; Date.now = () => T0 + Math.floor(i * 1000 / 60); tk.update(p); if ( i % 20 === 0 ) await new Promise((r) => setTimeout(r, 30)); }
+          const tk = canvas.app.ticker; tk.stop(); let h = 7; Math.random = () => (h = (h * 16807) % 2147483647) / 2147483647;   // (performance.now runs on: the link pool lives by it)
+          for ( let i = 0; i < 240; i++ ) { Date.now = () => T0 + Math.floor(i * 1000 / 60); tk.update(performance.now()); if ( i % 20 === 0 ) await new Promise((r) => setTimeout(r, 30)); }
           canvas.app.renderer.render(canvas.stage); for ( const e of document.body.children ) if ( e.id !== "board" ) e.style.visibility = "hidden";
-          window.__again = (on) => { (CONFIG.moinenMaps ??= {}).shaderWait = on; h = 7; tk.update(p); canvas.app.renderer.render(canvas.stage); }; return true;`);
+          window.__again = (on) => { (CONFIG.moinenMaps ??= {}).shaderWait = on; h = 7; tk.update(performance.now()); canvas.app.renderer.render(canvas.stage); }; return true;`);
         // (as it is three times, once with the waiting off, once as it is again: what a wait changes once every program is linked is nothing)
         const G = `const G = await import("/modules/moinen-maps/scripts/gl-warm.mjs").catch(() => ({})); return JSON.stringify({ gate: G.gateStats, settled: G.skipsSettled?.(), warming: G.warmingCount?.() })`;
         for ( const [i, on] of [true, true, true, false, true].entries() ) { await ev(`__again(${on}); return true;`); await sleep(300); const r = await s.send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(OUT, `${name}-still-${i}${on ? "" : "-nowait"}.png`), Buffer.from(r.result.data, "base64")); console.log(`    still ${i} ${on ? "" : "(no wait) "}${await ev(G)}`); }
