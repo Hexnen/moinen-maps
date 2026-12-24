@@ -1,6 +1,6 @@
 import { MODULE_ID } from "./config.mjs";
 import { api } from "./attrs.mjs";
-import { warmPrograms, warming, warmingCount, adoptStats, poolStats } from "./gl-warm.mjs";
+import { warmPrograms, warming, warmingCount, adoptStats, poolStats, gateStats } from "./gl-warm.mjs";
 import * as Progress from "./progress.mjs";
 import { upload, nextFrame } from "./net/reveal.mjs";
 
@@ -67,7 +67,7 @@ function arrived() { arriving = false; const w = waiters; waiters = []; for ( co
  * it) would keep a blank texture. Such a baker reads `arrivalSkips()` around its draw and, when it moved, draws again once the hold is
  * over (`arrivalHeld()` false). A per-frame pass needs nothing: its next frame draws.
  */
-export const arrivalSkips = () => skips;
+export const arrivalSkips = () => skips + gateStats.skips;   // (a draw left out for its program, gl-warm.mjs: the same)
 export const arrivalHeld = () => held;
 
 /**

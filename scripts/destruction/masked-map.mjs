@@ -11,6 +11,7 @@
  */
 import { SHARP_SAMPLER_GLSL } from "./sharp-sampler.mjs";
 import { sharpBatch } from "./sharp-batch.mjs";
+import { drawable, skipped } from "../gl-warm.mjs";
 import { floorSpritesIn, floorRev } from "./floor-tiles.mjs";
 
 const VERT = `#version 300 es
@@ -78,6 +79,7 @@ export class MaskedPatch extends PIXI.Container {
     if ( !this.visible || this.worldAlpha <= 0 || !this.renderable ) return;
     const map = this.map, mask = this.maskSprite;
     if ( !mask.texture?.valid || map.destroyed || mask.destroyed ) return;
+    if ( !drawable(this.shader.program) ) return skipped(this.shader.program);   // (left out until its program is linked: gl-warm.mjs)
     if ( this.floorAt !== null && this.floorAt !== floorRev() ) {
       // the floor tiles under the cover (scene px; the cover is placed in scene px)
       this.floorAt = floorRev();

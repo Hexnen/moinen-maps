@@ -14,7 +14,7 @@ import * as TM from "./tornado-model.mjs";
 import { TornadoDisplay, tornadoPrograms, prepareDirt } from "./tornado.mjs";
 import { SteamLayer, steamProgram } from "./steam.mjs";
 import { guardInfo } from "./guard.mjs";
-import { warmPrograms } from "../gl-warm.mjs";
+import { warmPrograms, gateMeshes } from "../gl-warm.mjs";
 import { arrivalPrograms, arrivalWork, arrivalQueues, mapUp } from "../arrival.mjs";
 import { CloudDisplay, cloudPrograms } from "./clouds.mjs";
 import { groundShown, groundStatus, blendModePm } from "./ground-layer.mjs";
@@ -155,7 +155,8 @@ async function programsOf(p, { surface = false } = {}) {
     list.push(...stormPrograms());
     if ( p.storm.bolts ) try { list.push((await import("../presets/lightning.mjs")).strikeProgram()); } catch { /* compiled on first use */ }
   }
-  return list;
+  // (a mesh of these is left out of a frame until its program is linked: gl-warm.mjs)
+  return gateMeshes(list);
 }
 async function prewarm() {
   const job = ++warmJob;

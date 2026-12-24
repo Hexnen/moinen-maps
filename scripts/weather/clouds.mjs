@@ -5,6 +5,7 @@ import { weatherQ } from "./guard.mjs";
 import { vortices } from "../wind.mjs";
 import { bindBack } from "./rt-bind.mjs";
 import { addToGround, leftGround } from "./ground-layer.mjs";
+import { drawableAll } from "../gl-warm.mjs";
 
 /**
  * THE CLOUD LAYER (the weather type Clouds, and the wind's cloud shadows: ONE field, so nothing is doubled). The look is in
@@ -161,6 +162,8 @@ export class CloudDisplay {
   tick() {
     const t0 = performance.now(), P = this.P, st = this.st;
     if ( !P || !st || !canvas.stage ) return;
+    // (its two texture passes and the meshes that read them: the clouds come once all are linked, gl-warm.mjs drawable)
+    if ( !drawableAll(this.progs ??= cloudPrograms()) ) { for ( const m of this.meshes ) m.visible = false; return; }
     const now = this.now?.() ?? Date.now(), q = weatherQ();
     const lift = st.view?.lift ?? 0.5, g = this.grid;
     // the switches (mode, godrays) fade on the shared clock

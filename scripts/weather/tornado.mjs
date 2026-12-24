@@ -8,6 +8,7 @@ import { hu, sceneWind, dirVec } from "../wind.mjs";
 import { mapPixels } from "../destruction/source.mjs";
 import { addToGround, leftGround } from "./ground-layer.mjs";
 import { stand } from "../parallax-link.mjs";
+import { drawableAll } from "../gl-warm.mjs";
 
 /**
  * Shows the scene's TORNADOES (research 3.2; the look in tornado-glsl.mjs, the pure model in tornado-model.mjs).
@@ -757,8 +758,12 @@ export class TornadoDisplay {
     if ( !canvas.stage || !this.geo ) return;
     const t0 = performance.now(), now = this.now?.() ?? Date.now(), tm = (now / 1000) % 3600, vr = this.viewRect();
     let drawn = 0, inst = 0, gone = 0;
+    // (a tornado is drawn from fifteen programs, up to 25 000 characters each: it comes whole once all are linked, never in parts and never
+    // by waiting for one in a frame; its state is a function of the time, so nothing of it is lost meanwhile. gl-warm.mjs)
+    const linked = drawableAll(this.progs ??= tornadoPrograms());
     for ( const v of this.views.values() ) {
       const alive = v.frame(now, tm, vr, this.still, this.cap);
+      if ( !linked ) v.hide();
       if ( !alive ) gone++;
       if ( v.show.visible ) { drawn++; inst += v.stats.inst; }
     }

@@ -19,6 +19,7 @@
 import { batchStats } from "./piece-batch.mjs";
 import { SHARP_SAMPLER_GLSL } from "./sharp-sampler.mjs";
 import { sharpBatch } from "./sharp-batch.mjs";
+import { drawable, skipped } from "../gl-warm.mjs";
 
 const IS = 18;
 let ROUND = null;
@@ -407,8 +408,10 @@ export class GpuPieceBatch extends PIXI.Container {
   _render(renderer) {
     const M = this.worldTransform;
     ROUND ??= !!new PIXI.Sprite()._roundPixels;
-    this.syncFold();
     const sh = shader(this.mode);
+    // (not linked yet: the pieces wait, the base is drawn by its own sprite - not folded in; gl-warm.mjs)
+    if ( !drawable(sh.program) ) return skipped(sh.program);
+    this.syncFold();
     if ( !this.tex.valid ) return;
     if ( this.base ) this.writeBase();
     let pieces = this.rest || this.now >= this.firstT;
