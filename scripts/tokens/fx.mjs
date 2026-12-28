@@ -261,6 +261,7 @@ class Rig {
   /** Foundry refreshed the token: capture what it reset and re-apply our pose in the same frame (see token-drop.mjs Drop.refreshed). */
   refreshed(flags) {
     this.ready = true;
+    if ( this.token._mmOwned && !this.fx ) { this.applied = false; this.base = null; return; }
     const f = flags ?? {}, all = !this.base || !flags || f.refresh || f.redraw || f.refreshTransform;
     this.capture({ pos: all || f.refreshPosition, scale: all || f.refreshMesh || f.refreshSize, rot: all || f.refreshRotation, alpha: all || f.refreshMesh || f.refreshState || f.refreshSize, tint: all || f.refreshMesh });
     if ( this.applied || this.wants() ) this.apply(true);
@@ -289,7 +290,7 @@ class Rig {
 
   idleAllowed(c) {
     const t = this.token;
-    if ( this.corpse || this.token._mmDead ) return false;
+    if ( this.corpse || this.token._mmDead || this.token._mmOwned ) return false;
     if ( !this.idleForce ) {
       if ( lowMode() || !tokenFxOn() || reducedMotion() || !mayAnimate(t, c) ) return false;
       if ( c.idleWhen !== "always" && (t.animationContexts?.size || t.isDragged) ) return false;
@@ -302,6 +303,7 @@ class Rig {
     const t = this.token;
     if ( t.destroyed || !t.mesh || t.mesh.destroyed ) return this.dispose(false);
     if ( tokenBusy(t) ) { if ( this.applied ) { this.applied = false; this.base = null; } return; }
+    if ( t._mmOwned && !this.fx ) { if ( this.applied ) this.release(); return; }   // another module's state draws it: we keep off its mesh
     if ( !this.ready ) { this.age += dt; if ( this.age < 2 ) return; this.ready = true; }
     if ( !this.base ) this.capture({ pos: true, scale: true, rot: true, alpha: true, tint: true });
     if ( this.idleForce && (this.idleForce.until -= dt) <= 0 ) this.idleForce = null;
@@ -754,13 +756,22 @@ export function deathFacts(doc, c = fxFor(doc)) {
   return { defeated, status, hp, hpPath };
 }
 export const isDeadDoc = (doc, c = fxFor(doc)) => !!c.death && St.deadFrom(deathFacts(doc, c), c);
+/**
+ * One owner for a token's picture: does a state of moinen-pixel-vfx (dead, dying, kneeling at Health 0, ...) draw this token? Then no death
+ * look, idle or squash of ours touches it. That module leaves a death style picked by hand (on the token, or a scene style other than the
+ * default) to us and answers false; false too without it, or with its states switched off: then all is as it always was here.
+ */
+export const ownedElsewhere = (doc) => { try { return globalThis.PixelVFX?.states?.owns?.(doc) === true; } catch { return false; } };
 
 /** Bring a token's death look in line with its state. `animate` false: the settled look only (first sight, reload, scene switch). */
 function syncDeath(token, animate, delay = 0) {
-  const doc = token.document, c = fxFor(doc), dead = isDeadDoc(doc, c);
+  const doc = token.document, c = fxFor(doc), really = isDeadDoc(doc, c), owned = ownedElsewhere(doc), dead = really && !owned;
   const prev = KNOWN.get(doc.id);
-  KNOWN.set(doc.id, dead);
+  KNOWN.set(doc.id, really);               // told or not: when the state lets go of a dead one, he lies there; he does not die again
   token._mmDead = dead;
+  token._mmOwned = owned;                  // no hop, lock-on squeeze or idle on it (token-drop.mjs, idleAllowed)
+  token._mmGone = really;                  // dead, whoever draws it: it does not leave a second time (token-drop.mjs onDeleteToken)
+  if ( owned ) return yieldTo(token);
   const change = St.deathTransition(prev, dead);
   const rig = RIGS.get(token);
   if ( dead ) {
@@ -781,6 +792,14 @@ function syncDeath(token, animate, delay = 0) {
   if ( change === "revive" && animate && c.revive === "stand" && (rig.corpse || rig.fx?.kind === "death") && mayAnimate(token, c) ) return reviveFx(token, c);
   if ( rig.fx?.kind === "death" ) rig.cutFx();   // not just dropped: its cracks and the hidden children must come back
   rig.corpse = null;
+}
+
+/** Another module's state draws the token from now on: whatever we have on it goes at once, so nothing of it is seen beside that state. */
+function yieldTo(token) {
+  const rig = RIGS.get(token); if ( !rig ) return;
+  if ( rig.fx?.kind === "death" || rig.fx?.kind === "revive" ) rig.cutFx();
+  rig.corpse = null;
+  if ( !rig.fx && rig.applied ) rig.release();
 }
 
 let pending = null;
@@ -857,6 +876,7 @@ export function registerTokenFx() {
   Hooks.on("deleteCombatant", (cb) => schedule([tokenOfCombatant(cb)]));
   Hooks.on("deleteCombat", (combat) => schedule([...(combat.combatants ?? [])].map(tokenOfCombatant)));
   Hooks.on("updateActor", (actor) => schedule(tokensOfActor(actor)));
+  Hooks.on("pixelVfxStates", (token) => { if ( token?.document?.parent?.id === canvas.scene?.id ) schedule([token]); });   // moinen-pixel-vfx takes a token over, or lets go of it
   for ( const h of ["createActiveEffect", "deleteActiveEffect", "updateActiveEffect"] ) Hooks.on(h, (eff) => { const a = eff.parent instanceof Actor ? eff.parent : eff.parent?.parent; schedule(tokensOfActor(a)); });
   Hooks.on("updateToken", (doc, changes) => {
     const t = doc.object; if ( !t ) return;
@@ -893,7 +913,7 @@ export function preview(token, kind, style = null, delay = 0) {
   } else if ( kind === "death" ) {
     style ??= c.deathStyle;
     if ( style === "none" ) style = "fall";
-    if ( token._mmDead ) return false;
+    if ( token._mmDead || token._mmOwned ) return false;
     const look = St.corpseLook(style, c.corpse === "none" ? "body" : c.corpse, rig.tilt, game.user.isGM);
     deathFx(token, style, delay, c, look);
     // ...and stands up again after a moment (only a preview)

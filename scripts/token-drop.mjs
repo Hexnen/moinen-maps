@@ -480,6 +480,7 @@ function startFx(token, kind, c, delay = 0, ready = false, extra = {}) {
   if ( cur ) { if ( cur.kind === "drop" ) return null; cur.end(); }
   // an enter / death of tokens/fx.mjs is running: it keeps the token (a hop or a lock-on would fight it)
   if ( kind !== "drop" && kind !== "pop" && runtime.busy?.(token) ) { dbg(`skip ${kind} for "${token.document.name}": a token effect is running`); return null; }
+  if ( token._mmOwned && (kind === "hop" || kind === "enter" || kind === "lock") ) { dbg(`skip ${kind} for "${token.document.name}": a state of moinen-pixel-vfx draws it`); return null; }
   if ( token._mmDead && (kind === "hop" || kind === "enter" || kind === "lock") ) { dbg(`skip ${kind} for "${token.document.name}": the token is dead`); return null; }
   Hooks.callAll("moinenMapsTokenFxBusy", token);   // tokens/fx.mjs hands the mesh back as Foundry draws it before we capture it
   return new Drop(token, kind, c, delay, ready, extra);
@@ -582,7 +583,7 @@ export function onDeleteToken(doc) {
   for ( const [t, g] of [...GHOST_BY_TOKEN] ) if ( t.document === doc ) g.end();
   for ( const r of [...RETICLES.values()] ) if ( r.token.document === doc ) r.end();
   if ( !token || token.destroyed || doc.parent?.id !== canvas.scene?.id ) return;
-  if ( token._mmDead ) { dbg(`skip leave for "${doc.name}": it is dead`); return; }
+  if ( token._mmDead || token._mmGone ) { dbg(`skip leave for "${doc.name}": it is dead`); return; }
   const c = tokenCfg(doc), style = fxFor(doc).leaveStyle;
   if ( style === "none" || !allowed(token, { ...c, leave: true }, "leave") ) return;
   const m = token.mesh;
