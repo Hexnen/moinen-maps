@@ -532,12 +532,15 @@ export function onDrawToken(token) {
   if ( token.targeted?.size ) for ( const u of token.targeted ) addReticle(u, token, true);
 }
 
+/** Does our ring stand for everybody who targets this token? Only then Foundry's own arrows may go: a target never stays without a sign. */
+export const ringed = (token, rings = RETICLES) => [...(token.targeted ?? [])].every((u) => { const r = rings.get(`${token.id}|${u.id}`); return !!r && !r.dead; });
+
 /** Foundry has just applied its refresh flags to this token: its mesh and container hold their own values again. */
 export function onRefreshToken(token, flags) {
   const d = BY_TOKEN.get(token);
   if ( d && flags && (flags.refreshMesh || flags.refreshPosition || flags.refreshSize || flags.refreshRotation || flags.refreshTransform || flags.refresh || flags.redraw) ) d.refreshed(flags);
   // (Token#target is deprecated since v13, removed in v15: the native reticle's arrows are Token#targetArrows)
-  if ( token.targeted?.size && tokenCfg(token.document).hideNative && tokenCfg(token.document).target && token.targetArrows ) token.targetArrows.visible = false;
+  if ( token.targetArrows && token.targeted?.size && tokenCfg(token.document).hideNative && ringed(token) ) token.targetArrows.visible = false;
 }
 
 export function onUpdateToken(doc, changes) {
