@@ -354,6 +354,17 @@ class Ghost {
 
 /* ================================================================== reticle: a hand-inked "locked on" mark */
 
+/**
+ * The ring lies OUTSIDE the token's picture (half its width) and the marks other modules lay on it, and it is thin: his picture stays the hero.
+ * Fractions of the token's longer side: r radius of the first ring, step the gap to the ring of the next user, line the coloured stroke;
+ * inner / outer: the four ticks, fractions of r, all outside the picture. The dark edge on both sides keeps it readable on a bright floor.
+ */
+export const RETICLE = Object.freeze({ r: 0.67, step: 0.075, line: 0.025, inner: 0.88, outer: 1.09 });
+export function reticleSize(longer, index = 0) {
+  const line = Math.max(1.2, longer * RETICLE.line);
+  return { R: longer * RETICLE.r + index * Math.max(6, longer * RETICLE.step), line, ink: line * 2.4 };
+}
+
 const hashStr = (s) => { let h = 7; for ( const c of String(s) ) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
 
 class Reticle {
@@ -361,10 +372,10 @@ class Reticle {
     this.token = token; this.user = user; this.cfg = cfg; this.index = index; this.dead = false;
     this.state = "in"; this.t = 0; this.spin = 0;
     const { width, height } = token.document.getSize();
-    const R = Math.max(width, height) * 0.58 + index * Math.max(5, width * 0.05);
+    const size = reticleSize(Math.max(width, height), index);
     const color = cfg.reticleUser === false ? Color.from(cfg.reticleColor || "#e5322d").valueOf() : Color.from(user.color ?? "#e5322d").valueOf();
     const g = this.g = new PIXI.Container();
-    g.addChild(this.#draw(R, color, hashStr(user.id) + index, cfg.reticleStyle, width));
+    g.addChild(this.#draw(size, color, hashStr(user.id) + index, cfg.reticleStyle));
     g.position.set(width / 2, height / 2);
     g.eventMode = "none"; g._mmReticle = true;
     token.addChild(g);
@@ -374,16 +385,16 @@ class Reticle {
     this.update(0);
   }
 
-  #draw(R, color, seed, style, W) {
+  #draw({ R, line, ink }, color, seed, style) {
     const gr = new PIXI.Graphics();
     let a = seed >>> 0;
     const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const ph = [rnd() * TAU, rnd() * TAU], w = Math.max(2.5, W * 0.035);
+    const ph = [rnd() * TAU, rnd() * TAU];
     const pts = [];
     const n = 44;
     for ( let i = 0; i <= n; i++ ) { const t = i / n * TAU, r = R * (1 + 0.018 * Math.sin(2 * t + ph[0]) + 0.012 * Math.sin(5 * t + ph[1])); pts.push([Math.cos(t) * r, Math.sin(t) * r]); }
     // two passes, the way the pins are inked: a chunky dark line, then the colour inside it
-    for ( const [lw, col, al] of [[w * 2.1, INK, 0.9], [w, color, 1]] ) {
+    for ( const [lw, col, al] of [[ink, INK, 0.9], [line, color, 1]] ) {
       gr.lineStyle({ width: lw, color: col, alpha: al, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
       if ( style === "brackets" ) {
         const s = R * 0.86, L = R * 0.5;
@@ -394,7 +405,7 @@ class Reticle {
           const from = Math.floor(n * (q / 4) + n * 0.04), to = Math.floor(n * ((q + 1) / 4) - n * 0.04);
           gr.moveTo(...pts[from]); for ( let i = from + 1; i <= to; i++ ) gr.lineTo(...pts[i]);
           const ang = q * Math.PI / 2 + Math.PI / 4 * 0 , cx = Math.cos(q * Math.PI / 2), cy = Math.sin(q * Math.PI / 2);
-          gr.moveTo(cx * R * 0.72, cy * R * 0.72); gr.lineTo(cx * R * 1.12, cy * R * 1.12); void ang;
+          gr.moveTo(cx * R * RETICLE.inner, cy * R * RETICLE.inner); gr.lineTo(cx * R * RETICLE.outer, cy * R * RETICLE.outer); void ang;
         }
       }
     }
@@ -480,6 +491,7 @@ function startFx(token, kind, c, delay = 0, ready = false, extra = {}) {
   if ( cur ) { if ( cur.kind === "drop" ) return null; cur.end(); }
   // an enter / death of tokens/fx.mjs is running: it keeps the token (a hop or a lock-on would fight it)
   if ( kind !== "drop" && kind !== "pop" && runtime.busy?.(token) ) { dbg(`skip ${kind} for "${token.document.name}": a token effect is running`); return null; }
+  if ( token._mmOwned && (kind === "hop" || kind === "enter" || kind === "lock") ) { dbg(`skip ${kind} for "${token.document.name}": a state of moinen-pixel-vfx draws it`); return null; }
   if ( token._mmDead && (kind === "hop" || kind === "enter" || kind === "lock") ) { dbg(`skip ${kind} for "${token.document.name}": the token is dead`); return null; }
   Hooks.callAll("moinenMapsTokenFxBusy", token);   // tokens/fx.mjs hands the mesh back as Foundry draws it before we capture it
   return new Drop(token, kind, c, delay, ready, extra);
@@ -520,12 +532,15 @@ export function onDrawToken(token) {
   if ( token.targeted?.size ) for ( const u of token.targeted ) addReticle(u, token, true);
 }
 
+/** Does our ring stand for everybody who targets this token? Only then Foundry's own arrows may go: a target never stays without a sign. */
+export const ringed = (token, rings = RETICLES) => [...(token.targeted ?? [])].every((u) => { const r = rings.get(`${token.id}|${u.id}`); return !!r && !r.dead; });
+
 /** Foundry has just applied its refresh flags to this token: its mesh and container hold their own values again. */
 export function onRefreshToken(token, flags) {
   const d = BY_TOKEN.get(token);
   if ( d && flags && (flags.refreshMesh || flags.refreshPosition || flags.refreshSize || flags.refreshRotation || flags.refreshTransform || flags.refresh || flags.redraw) ) d.refreshed(flags);
   // (Token#target is deprecated since v13, removed in v15: the native reticle's arrows are Token#targetArrows)
-  if ( token.targeted?.size && tokenCfg(token.document).hideNative && tokenCfg(token.document).target && token.targetArrows ) token.targetArrows.visible = false;
+  if ( token.targetArrows && token.targeted?.size && tokenCfg(token.document).hideNative && ringed(token) ) token.targetArrows.visible = false;
 }
 
 export function onUpdateToken(doc, changes) {
@@ -582,7 +597,7 @@ export function onDeleteToken(doc) {
   for ( const [t, g] of [...GHOST_BY_TOKEN] ) if ( t.document === doc ) g.end();
   for ( const r of [...RETICLES.values()] ) if ( r.token.document === doc ) r.end();
   if ( !token || token.destroyed || doc.parent?.id !== canvas.scene?.id ) return;
-  if ( token._mmDead ) { dbg(`skip leave for "${doc.name}": it is dead`); return; }
+  if ( token._mmDead || token._mmGone ) { dbg(`skip leave for "${doc.name}": it is dead`); return; }
   const c = tokenCfg(doc), style = fxFor(doc).leaveStyle;
   if ( style === "none" || !allowed(token, { ...c, leave: true }, "leave") ) return;
   const m = token.mesh;

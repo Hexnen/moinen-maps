@@ -43,7 +43,7 @@ export const DEFAULTS = {
   // cosmetic drop animation for tokens placed on this scene (never written to the token document)
   tokens: { enabled: true, who: "all", filter: "all", intensity: 1, dropHeight: 1, bounce: 0.55, squeeze: 0.5, shadow: true, ripple: true, hop: false,
     hide: true,                                                                   // a token hidden / revealed: ghost puff / pop-in
-    target: true, reticleStyle: "crosshair", reticleUser: true, reticleColor: "#e5322d", hideNative: false,   // targeting: a hand-inked reticle
+    target: true, reticleStyle: "crosshair", reticleUser: true, reticleColor: "#e5322d", hideNative: true,   // targeting: a hand-inked reticle
     combat: true, combatStagger: true, combatRipple: true, combatNumber: true,     // joining a combat / combat start
     ...FX_DEFAULTS },                                                             // enter / leave / idle / death styles (tokens/styles.mjs)
   label: { family: "", sizeMode: "fit", size: 36, weight: "700", italic: false, spacing: 3, caseMode: "upper", color: "auto", autoColor: true,
