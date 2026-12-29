@@ -156,21 +156,23 @@ void main(){
 /* the live scene, bent */
 const FS_SCENE = HEAD + `
 uniform sampler2D uI,uMap;uniform vec2 uShove,uTc,uAc,uMT,uMA;uniform float uZoom,uPinch,uRingR,uRingA,uRingW,uStretch,uSat,uDim,uInk,uSplit,uRT,uRA,uBend;
-uniform vec4 uRip;uniform float uSlip;uniform vec4 uBox[${MAX_BOX}];uniform int uBoxN,uBodyN;
+uniform vec4 uRip;uniform float uSlip;uniform vec4 uBox[${MAX_BOX}];uniform int uBoxN,uBodyN;uniform vec4 uST,uSA;
 vec4 at(vec2 p){return texture(uMap,p/uView);}
 /* a body moved away leaves the ground, not a second body: what would be read from its old place is read from round it */
-vec2 off(vec2 s,vec2 c,float R,float d){vec2 v=s-c;float l=length(v)/R;return l<1.7?mix(s,c+v/max(l,.02)*mix(1.12,1.7,l/1.7),smoothstep(1.,1.12,d)):s;}
+/* how far from its middle, 1 = its edge: a coin by a circle, a card by its own box as it is turned (S: half sides / R, turn, 1 = a card). By a circle the corners of a square token were ground too: it was cut round */
+float outBy(vec2 v,float R,vec4 S){if(S.w<.5)return length(v)/R;float c=cos(S.z),z=sin(S.z);vec2 a=abs(vec2(v.x*c+v.y*z,v.y*c-v.x*z))/S.xy;return max(a.x,a.y)/R;}
+vec2 off(vec2 s,vec2 c,float R,float d,vec4 S,vec2 M){vec2 v=s-c;float l=outBy(v,R,S);return l<1.7?mix(s,c+v/max(l,.02)*mix(1.12,1.7,l/1.7),smoothstep(1.,1.12,d)*smoothstep(0.,.08*R,length(M))):s;}   // one who has not moved has left no place
 void main(){
   vec2 p0=(frag()-uShove-uC)/uZoom+uC,n=vec2(-uD.y,uD.x);float side=dot(p0-uC,n);vec2 p=p0-uD*uSlip*sign(side),q=p-uC,q1=q/uK;float r=length(q1),keep=1.,word=1.;
   for(int i=0;i<${MAX_BOX};i++){if(i>=uBoxN)break;vec2 e=max(abs(p0-uBox[i].xy)-uBox[i].zw,0.);float w=max(24.*uK,min(uBox[i].z,uBox[i].w)*.9);keep=min(keep,smoothstep(0.,w,length(e)));if(i>=uBodyN)word=min(word,smoothstep(0.,14.*uK,length(e)));}
   vec2 s=p;                                               // the bodies are moved whole; the ground round them gives
-  float dT=uRT>0.?length(p-uTc-uMT)/uRT:99.,dA=uRA>0.?length(p-uAc-uMA)/uRA:99.;
+  float dT=uRT>0.?outBy(p-uTc-uMT,uRT,uST):99.,dA=uRA>0.?outBy(p-uAc-uMA,uRA,uSA):99.;
   if(uRT>0.){vec2 v=p-uTc-uMT;float a=dot(v,n)/uRT,g=smoothstep(2.7,1.1,dT)*smoothstep(1.02,1.3,dA);s-=(uMT+uD*uBend*(1.-1.9*a*a)*smoothstep(1.5,.6,length(v)/uRT))*g;}
   if(uRA>0.)s-=uMA*smoothstep(2.7,1.1,dA)*smoothstep(1.02,1.3,dT);
   s+=q*uPinch*exp(-r*r/(560.*560.))*keep;
   s-=uD*uStretch*dot(q,uD)*exp(-abs(dot(q1,n))/320.)*keep;
   float x=(r*uK-uRingR)/uRingW,lens=exp(-x*x)*keep;s+=q/max(length(q),1.)*uRingA*lens*(x*1.6+.55);
-  if(uRT>0.)s=off(s,uTc,uRT,dT);if(uRA>0.)s=off(s,uAc,uRA,min(dA,dT*step(.01,uRT)+99.*step(uRT,.01)));
+  if(uRT>0.)s=off(s,uTc,uRT,dT,uST,uMT);if(uRA>0.)s=off(s,uAc,uRA,min(dA,dT*step(.01,uRT)+99.*step(uRT,.01)),uSA,uMA);
   float rp=r/uRip.y-uRip.z,rk=uRip.x*exp(-r/uRip.w)*smoothstep(0.,60.,r)*keep;s+=q/max(length(q),1.)*sin(rp)*rk;
   s=mix(p0,s,word);
   for(int i=0;i<${MAX_BOX};i++){if(i>=uBoxN)break;if(i>=uBodyN)s=mix(p0,s,smoothstep(0.,10.*uK,length(max(abs(s-uBox[i].xy)-uBox[i].zw,0.))));}   // ... and no neighbour shows a second, bent copy of the word
@@ -356,6 +358,8 @@ export function createAnime(stats = {}) {
     }
     return t;
   }
+  /* its outline for the ground it leaves: a picture that is no coin (figureG: "alpha") is taken by its box, as it is turned now */
+  const shapeOf = (g, s, R) => (g && s && R > 0 && runSteps(figureG(g.sil))?.kind === "alpha" ? [Math.max(0.05, s.w / 2 / R), Math.max(0.05, s.h / 2 / R), s.rot, 1] : [1, 1, 0, 0]);
   /* a figure where its token stands now: { x, y, rot, w, h, flip } */
   function stand(X, g) {
     const b = g.base, c = b ? X.track(g) : null; let x = g.cx, y = g.cy, rot = g.sil.rot || 0, kx = 1, ky = 1;
@@ -436,7 +440,7 @@ export function createAnime(stats = {}) {
       const I = u.ink > 0 ? field(X, Math.floor(ph.t / 41.7) % 2 ? "windB" : "windA") : null;
       gl.disable(gl.BLEND); target(null);
       use("scene", { ...base(X, size[0], size[1], 1), uShove: u.shove, uZoom: u.zoom, uPinch: u.pinch, uRingR: u.ringR, uRingA: u.ringA, uRingW: u.ringW, uStretch: u.stretch, uSat: u.sat, uDim: u.dim, uInk: u.ink, uSplit: u.split, uSlip: u.slip, uRip: u.rip,
-        uTc: S1.T ? [S1.T.x, S1.T.y] : [0, 0], uAc: S1.A ? [S1.A.x, S1.A.y] : [0, 0], uRT: S1.T ? X.RT : 0, uRA: S1.A ? X.RA : 0, uMT: [X.D[0] * u.sT, X.D[1] * u.sT], uMA: [X.D[0] * u.sA, X.D[1] * u.sA], uBend: u.bend, uBox: pin, uBoxN: n, uBodyN: bodies }, { uMap: map, uI: I ?? fields.values().next().value ?? map });
+        uTc: S1.T ? [S1.T.x, S1.T.y] : [0, 0], uAc: S1.A ? [S1.A.x, S1.A.y] : [0, 0], uRT: S1.T ? X.RT : 0, uRA: S1.A ? X.RA : 0, uMT: [X.D[0] * u.sT, X.D[1] * u.sT], uMA: [X.D[0] * u.sA, X.D[1] * u.sA], uBend: u.bend, uBox: pin, uBoxN: n, uBodyN: bodies, uST: shapeOf(X.T, S1.T, X.RT), uSA: shapeOf(X.A, S1.A, X.RA) }, { uMap: map, uI: I ?? fields.values().next().value ?? map });
     } else if ( X.last !== i ) {   // a drawing stands still: put together once
       const I = field(X, L.field); layFigs(X, u);
       if ( X.area && !mapOk && !X.above ) { try { const a = globalThis.canvas?.app; if ( a?.renderer && a.stage ) { a.renderer.render(a.stage); if ( !mapOk ) copyBoard(); } } catch {} }

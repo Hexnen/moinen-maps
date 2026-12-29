@@ -2,6 +2,7 @@
 // swings) and its life in the player with a stand-in for the graphics card (the real card is looked at live): nothing left behind, on the
 // end, on stop, on a scene change; one owner of the canvas; a card that is not there, is late or is lost = the 2D twins on the same ticks.
 // Run from check-impact.mjs (`run`), or alone: node scripts/letters/impact/check-anime.mjs -> "impact anime: N checks, F failed".
+import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FRAMES, KIND_IDS, KINDS, LIMITS, TICK, planImpact, safety, twinPlan, trimWind, isFlash } from "./plan.mjs";
 import { reachOf, areaKind, ANIME, FIELDS, ampOf, isAnime, lookOf, phaseOf, poseAt } from "./anime.mjs";
@@ -87,6 +88,19 @@ export async function run(ok) {
     const m = new Uint8ClampedArray(n * n).fill(255), a = runSteps(inkMapG(d, m, n, n)), b = runSteps(inkMapG(d, m, n, n, true));
     ok(Math.abs(a[32 * n + 8] - 107) <= 2 && b[32 * n + 8] < 90, `anime: a plain ground goes dark, not grey (${a[32 * n + 8]} -> ${b[32 * n + 8]})`); }
 
+  /* 1.9.47: the place a figure leaves has the figure's own outline: the function of the shader itself, read as JS (a square challenge was cut to a disc) */
+  { const src = readFileSync(new URL("./anime-gl.mjs", import.meta.url), "utf8"), body = /float outBy\(vec2 v,float R,vec4 S\)\{(.*?)\}\r?\n/.exec(src)?.[1] ?? "";
+    const js = body.replace(/vec2 a=abs\(vec2\((.+?),(.+?)\)\)\/S\.xy;/, "const a={x:Math.abs($1)/S.x,y:Math.abs($2)/S.y};").replace(/float /g, "const ").replace(/length\(v\)/g, "Math.hypot(v.x,v.y)").replace(/\b(cos|sin|max)\(/g, "Math.$1(");
+    let f = null; try { f = new Function("v", "R", "S", js); } catch { /* said below */ } ok(!!f && body.length > 0, "anime: the outline of the left place can be read");
+    if ( f && body ) {
+      const R = 100, turned = (x, y, r) => ({ x: x * Math.cos(r) - y * Math.sin(r), y: x * Math.sin(r) + y * Math.cos(r) }), card = (z) => ({ x: 1, y: 1, z, w: 1 }), coin = { x: 1, y: 1, z: 0, w: 0 };
+      for ( const r of [0, 0.35, -0.8, Math.PI / 4] ) ok(f(turned(97, 97, r), R, card(r)) < 1 && f(turned(-97, 97, r), R, card(r)) < 1 && f(turned(104, 0, r), R, card(r)) > 1, `anime: a square turned by ${r.toFixed(2)} keeps its corners`);
+      ok(f({ x: 97, y: 48 }, R, { x: 1, y: 0.5, z: 0, w: 1 }) < 1 && f({ x: 0, y: 55 }, R, { x: 1, y: 0.5, z: 0, w: 1 }) > 1, "anime: an oblong picture by its own two sides");
+      ok(f({ x: 97, y: 97 }, R, coin) > 1.3 && f({ x: 0, y: 99 }, R, coin) < 1, "anime: a coin stays a circle");
+    }
+    ok(/vec2 off\(vec2 s,vec2 c,float R,float d,vec4 S,vec2 M\)\{[^}]*outBy\(v,R,S\)[^}]*smoothstep\(0\.,\.08\*R,length\(M\)\)/.test(src), "anime: who has not moved leaves no place");
+    const whole = (hole) => { const d = new Uint8ClampedArray(64 * 64 * 4); for ( let i = 0; i < 4096; i++ ) { const x = i % 64, y = i >> 6; d[i * 4] = 90 + x; d[i * 4 + 1] = 60 + y; d[i * 4 + 2] = 120; d[i * 4 + 3] = hole && Math.hypot(x - 31.5, y - 31.5) > 31 ? 0 : 255; } return d; };
+    ok(runSteps(cutFigureG(whole(false), 64, 64)).kind === "alpha", "anime: a square picture is no coin"); }
   if ( !process.env.LETR_ANIME_LIFE ) {
     const { spawnSync } = await import("node:child_process");
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--life"], { encoding: "utf8", env: { ...process.env, LETR_ANIME_LIFE: "1" }, timeout: 120000 });
