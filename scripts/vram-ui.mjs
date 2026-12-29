@@ -9,7 +9,7 @@ import { T, F } from "./util/i18n.mjs";
  *    red from 90 %;
  *  - open: the layers (size, textures), what is counted and what is estimated, the budget and where it comes from (card model,
  *    shared memory, set by the user), a field to set it, lost WebGL contexts.
- * Setting "vramMeter": auto (the GM always, players only while it warns), always, warn (everyone only while it warns), off.
+ * Setting "vramMeter" (default off, user 2026-12-29: hidden until its toggle in the left menu is pressed): auto (the GM always, players only while it warns), always, warn (everyone only while it warns), off.
  * Samples are taken at idle every 3 s while the card is on screen (2 s open, 5 s while it waits to warn); never per frame.
  */
 

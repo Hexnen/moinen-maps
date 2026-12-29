@@ -285,7 +285,7 @@ export const lastSample = () => last;
 
 export function registerVramSettings() {
   game.settings.register(MODULE_ID, "vramMeter", {
-    name: "MOINENMAPS.Setting.vramMeter", hint: "MOINENMAPS.Setting.vramMeterHint", scope: "client", config: true, type: String, default: "auto",
+    name: "MOINENMAPS.Setting.vramMeter", hint: "MOINENMAPS.Setting.vramMeterHint", scope: "client", config: true, type: String, default: "off",
     choices: { auto: "MOINENMAPS.Setting.vramAuto", always: "MOINENMAPS.Setting.vramAlways", warn: "MOINENMAPS.Setting.vramWarn", off: "MOINENMAPS.Setting.vramOff" },
     onChange: () => Hooks.callAll("moinenMapsVram")
   });

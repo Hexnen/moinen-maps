@@ -1,6 +1,6 @@
 // node dev/bar-toggles.test.mjs: TOGL - the VRAM meter's and the director bar's toggles in the map's group of the left menu
 // (scripts/bar-toggles.mjs). With small Foundry stubs (settings in memory, hooks recorded):
-//   1. the toggles are the bars' own client settings ("vramMeter", "dirBarShown"): defaults on, so nothing changes untouched;
+//   1. the toggles are the bars' own client settings ("vramMeter": hidden by default, user 2026-12-29; "dirBarShown": shown by default);
 //   2. the VRAM toggle keeps the mode it had ("warn" survives off/on), "auto" when there was none;
 //   3. who gets which toggle: the GM both, a player the meter's only, the director's not when the director is killed;
 //   4. a setting changed elsewhere (the settings window) moves the toggle; the meter's tooltip says when a player's meter shows;
@@ -52,7 +52,7 @@ const build = () => {
 ok(defs.get("vramMeter")?.scope === "client" && defs.get("dirBarShown")?.scope === "client" && defs.get("dirBarShown").default === true,
   "both toggles are client settings (this user, this browser); the director bar defaults to shown");
 let t = build();
-ok(t.mmVramBar?.toggle && t.mmVramBar.active === true && t.mmDirBar?.toggle && t.mmDirBar.active === true, "GM, untouched: both toggles on (nothing changes)");
+ok(t.mmVramBar?.toggle && defs.get("vramMeter").default === "off" && t.mmVramBar.active === false && t.mmDirBar?.toggle && t.mmDirBar.active === true, "GM, untouched: the meter hidden, the director bar on");
 ok(t.mmVramBar.icon === "fa-solid fa-memory" && t.mmDirBar.icon === "fa-solid fa-clapperboard", "icons: the meter's memory chip, the bar's clapperboard");
 
 // 2. the meter's mode survives the toggle
@@ -63,7 +63,7 @@ await VU.setVramOn(true);
 ok(game.settings.get("moinen-maps", "vramMeter") === "warn", "on again: back to the mode it had (warn)");
 store.delete("vramMeterState"); await game.settings.set("moinen-maps", "vramMeter", "off");
 await VU.setVramOn(true);
-ok(game.settings.get("moinen-maps", "vramMeter") === "auto", "on with nothing remembered: auto (the default)");
+ok(game.settings.get("moinen-maps", "vramMeter") === "auto", "on with nothing remembered: auto");
 
 // 3. the director bar's toggle and who gets what
 t = build();
